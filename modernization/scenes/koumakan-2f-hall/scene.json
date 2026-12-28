@@ -1,0 +1,43 @@
+{
+  "id": "koumakan-2f-hall",
+  "location": "紅魔館:二階廊下",
+  "displayName": "紅魔館 二階廊下",
+  "intro": "红魔馆二层的长廊，两侧是各位大小姐的房间。",
+  "exits": [
+    {
+      "commandNo": 13039,
+      "toLocation": "紅魔館:大廳",
+      "label": "前往 大廳"
+    },
+    {
+      "commandNo": 13050,
+      "toLocation": "紅魔館:咲夜私室",
+      "label": "前往 咲夜私室"
+    },
+    {
+      "commandNo": 13052,
+      "toLocation": "紅魔館:空的部屋",
+      "label": "前往 空的部屋"
+    },
+    {
+      "commandNo": 13054,
+      "toLocation": "紅魔館:二層廁所",
+      "label": "前往 二層廁所"
+    },
+    {
+      "commandNo": 13056,
+      "toLocation": "紅魔館:妖精女僕的值班室",
+      "label": "前往 妖精女僕的值班室"
+    },
+    {
+      "commandNo": 13058,
+      "toLocation": "紅魔館:大露台",
+      "label": "前往 大露台"
+    },
+    {
+      "commandNo": 13060,
+      "toLocation": "紅魔館:蕾米莉亜私室",
+      "label": "前往 蕾米莉亜私室"
+    }
+  ]
+}

@@ -1,18 +1,6 @@
 /**
- * Phase 8 (Slice 8) — ColoredMapView.
- *
- * Renders the upstream COLOR ASCII map (faithful full-width glyph grid +
- * per-cell RGB) from `colored-maps.bundle.json` (built by
- * `scripts/build-colored-maps.ts`). Room-number cells whose location is an
- * available move (adjacent, from `moveCommands`) are clickable → walk there.
- * The player's current room is highlighted. Multi-page maps get tab arrows.
- *
- * Faithful to the original `DRAW_COLOREDMAP`: the glyph carries no location
- * semantics (a green 火 glyph = forest), the COLOR carries the terrain — we
- * resolve the seasonal palette at runtime from `time.season` (P2-b MVP;
- * animation / snow / 気配 / 汚れ overlays are runtime-state effects, deferred).
- * Moves are per-edge (no warp), so only rooms adjacent to the current
- * location are clickable — same as walking.
+ * Regional travel uses the original COLOR ASCII maps. Both point selection
+ * and the directory share the scene graph. Only the runtime settles travel.
  *
  * P2-a: the map font is `map-gothic` (a subset of upstream MS Gothic — the
  * font COLOREDMAP renders with, DRAW_COLOREDMAP.ERB:28). The glyphs are
@@ -21,12 +9,17 @@
  * Saitamaar @font-face over-declared CJK ranges and rendered .notdef boxes.
  */
 
-import { type FC, useState, useRef, useLayoutEffect, useEffect } from "react";
+import { WalkRoute } from "./WalkRoute.js";
+import { type FC, useState, useRef, useMemo, useLayoutEffect, useEffect } from "react";
 import coloredMaps from "./colored-maps.bundle.json";
 import { resolvePageColors } from "./map-palettes.js";
 import { cellEmWidth } from "./map-cell-width.js";
 import { isPlaceLabelGlyph, LABEL_TEXT_COLOR } from "./map-terrain.js";
-import { findPath } from "./pathfind.js";
+import "./ascii/travel.css";
+import { walkMinutes } from "../../../modernization/runtime/world/skip-move.js";
+import { mapCanMove, mapCanApproachRoom } from "../../../modernization/runtime/world/map-can-move.js";
+import { needsPrivateDoor } from "../../../modernization/runtime/world/private-door-state.js";
+import { findPath, findPathForPlayer } from "./pathfind.js";
 import { currentMapIdForLocation } from "./regions.js";
 import {
   detectionOverlay,
@@ -97,6 +90,24 @@ const MAP_TITLE_BY_KEY = new Map<string, string>([
   ["CHIREIDEN", "地底"],
   ["TUKI", "夢之世界～月"],
 ]);
+
+// Use the source page number, not its array index (shrine page 5 has no art).
+const PAGE_NAMES: Record<string, string[]> = {
+  HAKUREI: ["神社本堂", "神社内院", "梦幻遗迹", "三妖精之家", "", "神社周边"],
+  TEMPLE: ["命莲寺", "神灵庙"],
+  SATO: ["村内", "住宅", "铃奈庵", "鲵吞亭"],
+  KOUMAKAN: ["雾之湖", "红魔馆一层", "红魔馆内", "废洋馆"],
+  TIKURIN: ["永远亭", "梦幻馆", "竹林周边"],
+  FOREST: ["林间", "人偶洋馆", "魔理沙宅", "艾伦的店"],
+  MEIKAI: ["彼岸", "是非曲直厅", "白玉楼", "八云邸", "畜生界"],
+  SANROKU: ["山麓", "秋姐妹的家", "仙人宅下层", "仙人宅上层", "圣域", "浅间净秽山"],
+  SUMMIT: ["山顶", "守矢神社", "天界", "比那名居邸", "饭纲丸邸"],
+  CHIREIDEN: ["地灵殿", "旧都", "灼热地狱"],
+  TUKI: ["月之世界", "绵月亭", "哆来咪宅", "纯狐邸"],
+};
+function pageTitle(page: MapPage) {
+  return PAGE_NAMES[page.name]?.[page.page - 1] || `分图 ${page.page}`;
+}
 
 /** Which bundled map a location string belongs to. */
 function mapNameForLocation(loc: string): string | null {
@@ -201,6 +212,34 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
     return realPageForLocation(currentLocation) ?? 0;
   })();
   const [pageIdx, setPageIdx] = useState(initialIdx);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const [magnify, setMagnify] = useState(false);
+  const directory = useMemo(() => {
+    const rooms = new Map<string, RoomCell>();
+    for (const sheet of pages ?? []) for (const r of sheet.rooms) {
+      if (r.location && (!rooms.has(r.location) || rooms.get(r.location)?.jump)) rooms.set(r.location, r);
+    }
+    return [...rooms.values()];
+  }, [pages]);
+  const walkEnabled = !!onMovePath;
+  const pathByLoc = useMemo(() => {
+    const paths = new Map<string, string[]>();
+    if (walkEnabled) for (const room of directory) {
+      const loc = room.location!;
+      if (loc === currentLocation) continue;
+      const steps = gameState ? findPathForPlayer(gameState, loc) : findPath(currentLocation, loc);
+      if (steps?.length) paths.set(loc, steps.map(step => step.toLocation));
+    }
+    return paths;
+  }, [currentLocation, directory, walkEnabled, gameState]);
+
+  function browse(index: number) {
+    setPreview(null);
+    setQuery("");
+    setPageIdx(index);
+  }
 
   // 察知模式 (FLAG:察知模式) overlay selector. Current-map presence is always
   // available; the optional dirt overlay still needs its dedicated talent.
@@ -208,30 +247,52 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
   const canSense =
     !!gameState && (canSensePresence(gameState) || canSenseDirt(gameState));
 
+  // Only index information exposed by the active Runtime overlay.
+  const overlayByLoc = useMemo(() => {
+    const cells = new Map<string, DetectionCell>();
+    if (gameState && detectMode !== DETECTION_OFF) for (const room of directory) {
+      const loc = room.location!;
+      const cell = detectionOverlay(gameState, loc, detectMode);
+      if (cell) cells.set(loc, cell);
+    }
+    return cells;
+  }, [directory, gameState, detectMode]);
+
+  const matching = term ? directory.filter(room => {
+    const loc = room.location!;
+    const people = detectMode === DETECTION_PRESENCE
+      ? overlayByLoc.get(loc)?.title.split("\n").map(line => line.split(" ")[0]).join(" ") : "";
+    return [loc, room.num, String(room.locationId), people === "谁都不在" ? "" : people]
+      .some(text => text?.toLowerCase().includes(term));
+  }) : [];
+  const focus = preview ?? matching[0]?.location;
+  const sheetIndex = term && focus ? realPageForLocation(focus) ?? pageIdx : pageIdx;
+  const page = pages?.[sheetIndex % pages.length];
+  const listed = term ? matching : page?.rooms.filter(room => room.location) ?? [];
+  const selected = page?.rooms.find(r => r.location === focus) ?? listed.find(r => r.location === focus);
+
   // When the player navigates (currentLocation changes), follow them to the
   // canonical page for the new location. Does not override manual ◀/▶
   // browsing between moves (the effect only fires on a real location change).
   useEffect(() => {
     const i = realPageForLocation(currentLocation);
-    if (i !== null) setPageIdx(i);
+    browse(i ?? 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentLocation]);
 
-  // Scale the glyph grid to fit the container width (the player asked for the
-  // map to follow the window size). The grid is `cols` full-width cells wide,
-  // so a cell of `containerWidth / cols` px makes the map exactly fill the
-  // width; we clamp to a sane [6, 22]px range and track resizes.
+  // Fit both axes inside the available map pane. Tiny panes can scroll.
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [cellPx, setCellPx] = useState(15);
   // The grid's true width in em = the widest row's summed cell advances (NOT
   // the array length — a row of half-width digits is narrower than its cell
   // count). cellPx is px-per-em, so `containerWidth / gridEmWidth` makes the
   // widest row exactly fill the width.
+  const gridRows = page?.chars.length ?? 1;
   const gridEmWidth =
-    pages && pages.length > 0
+    page
       ? Math.max(
           1,
-          ...pages[pageIdx % pages.length]!.chars.map((row) =>
+          ...page.chars.map((row) =>
             row.reduce((s, g) => s + cellEmWidth(g), 0),
           ),
         )
@@ -240,26 +301,27 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
     const el = wrapRef.current;
     if (!el) return;
     const fit = () => {
-      const w = el.clientWidth - 8; // minus padding
-      if (w > 0) setCellPx(Math.max(6, Math.min(22, Math.floor(w / gridEmWidth))));
+      const w = el.clientWidth - 12;
+      const h = el.clientHeight - 12;
+      if (w > 0 && h > 0) setCellPx(Math.max(4, Math.min(27, Math.floor(Math.min(w / gridEmWidth, h / gridRows) * 2) / 2)));
     };
-    fit();
     // ResizeObserver may be absent (jsdom / very old browsers); the one-shot
     // fit() above still scales to the initial width, so degrade gracefully.
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [gridEmWidth]);
+  }, [gridEmWidth, gridRows, page]);
 
-  if (!pages || pages.length === 0) {
+  if (!page || !pages) {
     return (
       <div className="colored-map" data-testid="colored-map">
+        {onClose && <button onClick={onClose}>[返回场景]</button>}
         <div className="colored-map__empty">（此地图暂无彩图数据）</div>
       </div>
     );
   }
-  const page = pages[pageIdx % pages.length]!;
+
 
   // P1-#4 Slice B — collect the player-zone's member-rooms for the
   // highlight pass. The bundle stamps every cell with a `zone` field
@@ -291,37 +353,10 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
       ? resolvePageColors(page.colorNames, season)
       : page.colors;
 
-  // Phase C: resolve the 察知 overlay (color + title) for every room on this
-  // page once, when a sensing mode is active and the talent gate passes.
-  const overlayByLoc = new Map<string, DetectionCell>();
-  if (detectMode !== DETECTION_OFF && gameState) {
-    for (const rm of page.rooms) {
-      if (!rm.location || overlayByLoc.has(rm.location)) continue;
-      const ov = detectionOverlay(gameState, rm.location, detectMode);
-      if (ov) overlayByLoc.set(rm.location, ov);
-    }
-  }
-
   // location → single-hop move commandNo (adjacent scene exits).
   const moveByLoc = new Map(moveCommands.map((m) => [m.toLocation, m.commandNo]));
 
-  // Pathfinding: precompute the full path to each room on THIS page once, so
-  // every reachable room is clickable (not just neighbours) — the original
-  // "click a spot and walk there". `onMovePath` issues the whole hop sequence.
-  // Falls back to the adjacent-only `moveByLoc` when no path handler is wired.
-  // Phase D (#9): store the ROOM sequence (toLocations) per reachable room, so
-  // the click hands the walk engine the path rooms (not commandNos) — it walks
-  // + narrates pass-through encounters. pathLen = hop count = rooms.length.
-  const pathByLoc = new Map<string, string[]>();
-  if (onMovePath) {
-    for (const r of page.rooms) {
-      if (!r.location || r.location === currentLocation) continue;
-      const path = findPath(currentLocation, r.location);
-      if (path && path.length > 0) pathByLoc.set(r.location, path.map((s) => s.toLocation));
-    }
-  }
-  const pathLenByLoc = new Map<string, number>();
-  for (const [loc, rooms] of pathByLoc) pathLenByLoc.set(loc, rooms.length);
+
 
   /** Resolve the click action for a room: walk the full path if we have one,
    *  else the single adjacent hop, else nothing. For a jump-symbol room (an
@@ -334,11 +369,11 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
     if (!loc) return;
     if (room.jump) {
       const dest = realPageForLocation(loc);
-      if (dest !== null) setPageIdx(dest);
+      if (dest !== null) browse(dest);
     }
     const path = pathByLoc.get(loc);
     if (path && onMovePath) { onMovePath(path); return; }
-    const hop = moveByLoc.get(loc);
+    const hop = gameState?.privateAccess?.enabled ? undefined : moveByLoc.get(loc);
     if (hop !== undefined) onMove(hop);
   }
   function isClickable(loc: string | null, isCurrent: boolean, jump = false): boolean {
@@ -346,7 +381,7 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
     // A jump symbol is always clickable — it at least switches the view to
     // the destination page, even when no walk path is wired.
     if (jump) return true;
-    return pathByLoc.has(loc) || moveByLoc.has(loc);
+    return pathByLoc.has(loc) || (!gameState?.privateAccess?.enabled && moveByLoc.has(loc));
   }
 
   // Index room cells by "row,col" of BOTH digit cells so the grid renderer
@@ -357,8 +392,36 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
     roomByCell.set(`${r.row},${r.col + 1}`, r);
   }
 
+  const goal = selected?.location ?? currentLocation;
+  const path = pathByLoc.get(goal);
+  const route = [currentLocation, ...(path ?? (moveByLoc.has(goal) ? [goal] : []))];
+  const doorGoal = !!gameState && needsPrivateDoor(gameState, goal);
+  const gate = gameState && selected && goal !== currentLocation
+    ? doorGoal ? mapCanApproachRoom(gameState, goal) : mapCanMove(gameState, goal, gameState.master) : null;
+  const hops = route.length - 1;
+  const coords = new Map<string, string>();
+  for (const room of page.rooms) {
+    if (!room.location || (room.jump && coords.has(room.location))) continue;
+    const row = page.chars[room.row]!;
+    const x = row.slice(0, room.col).reduce((width, ch) => width + cellEmWidth(ch), 0);
+    coords.set(room.location, `${x + .5},${room.row + .5}`);
+  }
+  // A page can omit the middle rooms. Never draw a shortcut over a missing hop.
+  const segments = route.slice(1).flatMap((loc, i) => {
+    const a = coords.get(route[i]!);
+    const b = coords.get(loc);
+    return a && b ? [`M${a} L${b}`] : [];
+  });
+  const status = doorGoal && path ? `到门前　约 ${walkMinutes(Math.max(0, hops - 1), gameState)} 分钟`
+    : gate && !gate.can ? gate.message || "目前无法进入"
+    : goal === currentLocation ? "当前位置"
+    : path ? `${hops} 步　约 ${walkMinutes(hops, gameState)} 分钟`
+    : hops ? "相邻出口" : selected?.jump ? "查看分图" : "暂不可达";
+  function aim(loc: string) {
+    setPreview(loc);
+  }
   return (
-    <div className="colored-map" data-testid="colored-map" ref={wrapRef}>
+    <div className="colored-map travel-map" data-testid="colored-map">
       <div className="colored-map__header">
         {onClose && (
           <button type="button" data-testid="map-close" onClick={onClose}>
@@ -366,18 +429,18 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
           </button>
         )}
         <button
-          onClick={() => setPageIdx((i) => (i - 1 + pages.length) % pages.length)}
+          onClick={() => browse((sheetIndex - 1 + pages.length) % pages.length)}
           disabled={pages.length <= 1}
           aria-label="上一页"
         >
           ◀
         </button>
         <h3>
-          {MAP_TITLE_BY_KEY.get(mapName ?? "") ?? "地圖"} 地图 {pageIdx + 1}
+          {MAP_TITLE_BY_KEY.get(mapName ?? "") ?? "地圖"} 地图 {sheetIndex + 1}
           {pages.length > 1 ? ` / ${pages.length}页` : ""}
         </h3>
         <button
-          onClick={() => setPageIdx((i) => (i + 1) % pages.length)}
+          onClick={() => browse((sheetIndex + 1) % pages.length)}
           disabled={pages.length <= 1}
           aria-label="下一页"
         >
@@ -405,6 +468,9 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
             [返回自宅]
           </button>
         )}
+        <button type="button" aria-pressed={magnify} onClick={() => setMagnify(value => !value)}>
+          {magnify ? "[全图]" : "[放大]"}
+        </button>
         {gameState && (
           <button
             type="button"
@@ -417,18 +483,29 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
                 ? "切换察知模式（关→气配→污秽）"
                 : "需要 居場所察知 / 汚部屋察知 素质（由好感度奖励解锁）"
             }
-            onClick={() => setDetectMode((m) => nextDetectionMode(m))}
+            onClick={() => { setPreview(null); setDetectMode(m => nextDetectionMode(m)); }}
           >
             [{DETECTION_LABEL[detectMode]}]
           </button>
         )}
       </div>
 
+      <nav className="travel-tabs" aria-label="区域分图">
+        {pages.map((sheet, i) => <button type="button" key={sheet.page}
+          aria-current={sheet === page ? "page" : undefined} onClick={() => browse(i)}>
+          {i === initialIdx ? "◆ " : ""}{pageTitle(sheet)}
+        </button>)}
+      </nav>
+      <div className="travel-columns">
+      <div className="travel-sheet" ref={wrapRef}>
       <div
         className="colored-map__grid"
         data-testid="colored-map-grid"
-        style={{ fontSize: `${cellPx}px` }}
-      >
+        style={{ fontSize: `${magnify ? Math.max(18, cellPx * 1.5) : cellPx}px`, width: `${gridEmWidth}em` }}>
+        {segments.length > 0 && <svg className="travel-trail" aria-hidden="true"
+          viewBox={`0 0 ${gridEmWidth} ${gridRows}`} data-testid="map-trail">
+          <path d={segments.join(" ")} /><path d={segments.join(" ")} />
+        </svg>}
         {page.chars.map((rowChars, r) => (
           <div className="colored-map__row" key={r}>
             {rowChars.map((glyph, c) => {
@@ -436,7 +513,7 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
               const isCurrent = room?.location === currentLocation;
               const loc = room?.location ?? null;
               const clickable = isClickable(loc, isCurrent, room?.jump);
-              const hops = loc ? pathLenByLoc.get(loc) : undefined;
+              const hops = loc ? pathByLoc.get(loc)?.length : undefined;
               // Parity QA P-19 — room-number cells ship `#000000` in the
               // bundle (pure black on a black map = invisible, the "编号还是黑的"
               // bug). Force a readable color for room cells: gold=current,
@@ -486,6 +563,9 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
                         : " colored-map__cell--in-zone"
                       : "")
                   }
+                  data-route={loc && loc === currentLocation ? "start" : loc && loc === goal ? "goal"
+                    : loc && route.includes(loc) ? "via" : undefined}
+                  onMouseEnter={loc ? () => aim(loc) : undefined}
                   data-room={room?.location ?? undefined}
                   data-testid={room ? "colored-map-room" : undefined}
                   style={{
@@ -517,22 +597,37 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
           </div>
         ))}
       </div>
-      {/* P-12: readable room-name overlay. The PUA terrain font isn't bundled
-          (cells show as boxes), so list every numbered room on this page by its
-          Chinese name. Current room is highlighted; reachable rooms are
-          clickable (same walk/pathfind logic as the grid cells). */}
-      <div className="colored-map__rooms" data-testid="colored-map-roomlist">
-        {page.rooms
-          .filter((r) => r.location)
+      </div>
+      <aside className="travel-index">
+        <div className="travel-plan" data-testid="map-plan">
+          <div><strong>{selected && goal !== currentLocation ? `${selected.num}　` : "◆ "}{shortRoomName(goal)}</strong>
+            <span>{status}</span></div>
+          <div className="travel-steps" title={route.map(shortRoomName).join(" › ")}>
+            {route.length > 1 ? <WalkRoute route={route} current={0} />
+              : goal === currentLocation ? "指向编号预览路线，点选即可出发" : shortRoomName(currentLocation)}
+          </div>
+          <div className="travel-sense" title={overlayByLoc.get(goal)?.title}>
+            {overlayByLoc.get(goal)?.title.replaceAll("\n","　") ?? (detectMode === DETECTION_DIRT ? "尚未习得污秽察知" : "开启气配察知可查找人物")}
+          </div>
+        </div>
+        <label className="travel-search">⌕
+          <input type="search" aria-label="搜索区域地点" value={query}
+            placeholder={detectMode === DETECTION_PRESENCE ? "地点、编号或人名" : "查找本区域地点或编号"}
+            onChange={event => { setPreview(null); setQuery(event.target.value); }} />
+          <span>{listed.length} 处</span>
+        </label>
+      <div className="colored-map__rooms" data-testid="colored-map-roomlist" key={term || page.page}>
+        {!listed.length && <p>未找到地点</p>}
+        {listed
           .map((r) => {
             const loc = r.location!;
             const isCurrent = loc === currentLocation;
             const clickable = isClickable(loc, isCurrent, r.jump);
-            const hops = pathLenByLoc.get(loc);
+            const hops = pathByLoc.get(loc)?.length;
             const ov2 = overlayByLoc.get(loc);
             return (
+              <div className="travel-row" key={`${loc}:${r.row},${r.col}`}>
               <button
-                key={`${r.row},${r.col}`}
                 type="button"
                 className={
                   "colored-map__roombtn" +
@@ -540,6 +635,9 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
                   (clickable ? " colored-map__roombtn--clickable" : "") +
                   (r.jump ? " colored-map__roombtn--jump" : "")
                 }
+                onMouseEnter={() => aim(loc)}
+                onFocus={() => aim(loc)}
+                data-preview={goal === loc || undefined}
                 data-room={loc}
                 data-testid="colored-map-roomlabel"
                 disabled={!clickable}
@@ -557,20 +655,28 @@ const ColoredMapView: FC<Props> = ({ currentLocation, onMove, moveCommands, onMo
                 }
                 onClick={clickable ? () => moveToRoom(r) : undefined}
               >
-                {r.jump ? "↦ " : ""}
-                {shortRoomName(loc)}
-                {isCurrent ? "（当前）" : ""}
+                <span className="travel-num">{r.num}</span>
+                <span>{r.jump ? "↦ " : ""}{shortRoomName(loc)}
+                {term && <small>　{pageTitle(pages[realPageForLocation(loc) ?? 0]!)}</small>}
+                {ov2?.title && ov2.title !== "谁都不在" && <small className="travel-names">{ov2.title.replaceAll("\n","　")}</small>}
+                </span>
+                <span>{isCurrent ? "当前" : hops ? `${hops}步` : clickable ? "›" : "—"}</span>
               </button>
+              {!isCurrent && <button type="button" className="travel-peek"
+                aria-label={`预览到${shortRoomName(loc)}的路线`} onClick={() => aim(loc)}>路线</button>}
+              </div>
             );
           })}
       </div>
 
+      </aside>
+      </div>
       <div className="colored-map__legend">
         {detectMode === DETECTION_PRESENCE
           ? "察知·气配：橙=工作　蓝=睡眠　粉=在场　绿=自己　（悬停看谁在）"
           : detectMode === DETECTION_DIRT
             ? "察知·污秽：绿=干净 → 黄 → 品红 → 红=最脏　（悬停看清洁度）"
-            : "绿=树林/草　棕=建筑　白=房间号　点击下方房间名即可自动寻路前往"}
+            : "朱色 ◆ 当前位置　金色 ◇ 目的地　↦ 跨页地点　·　途中遇人可能停下"}
       </div>
     </div>
   );

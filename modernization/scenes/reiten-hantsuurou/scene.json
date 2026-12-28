@@ -1,0 +1,13 @@
+{
+  "id": "reiten-hantsuurou",
+  "location": "命蓮寺:梵鐘楼",
+  "displayName": "命蓮寺 梵鐘楼",
+  "intro": "高聳的梵鐘樓，鐘聲遠播，月夜下更顯肅穆。",
+  "exits": [
+    {
+      "commandNo": 11016,
+      "toLocation": "命蓮寺:境内",
+      "label": "前往 境内"
+    }
+  ]
+}

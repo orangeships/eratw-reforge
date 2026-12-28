@@ -1,0 +1,38 @@
+{
+  "id": "forest-540-room",
+  "location": "魔法之森:古木的大樹",
+  "displayName": "魔法之森 古木的大樹",
+  "intro": "魔法之森:古木的大樹。",
+  "exits": [
+    {
+      "commandNo": 50069,
+      "toLocation": "魔法之森:岔道",
+      "label": "前往 岔道"
+    },
+    {
+      "commandNo": 50070,
+      "toLocation": "魔法之森:菌菇群生地",
+      "label": "前往 菌菇群生地"
+    },
+    {
+      "commandNo": 50071,
+      "toLocation": "魔法之森:人偶洋館前",
+      "label": "前往 人偶洋館前"
+    },
+    {
+      "commandNo": 50072,
+      "toLocation": "魔法之森:朱鷺子的棲息処",
+      "label": "前往 朱鷺子的棲息処"
+    },
+    {
+      "commandNo": 50073,
+      "toLocation": "魔法之森:莉格露的棲息処",
+      "label": "前往 莉格露的棲息処"
+    },
+    {
+      "commandNo": 50074,
+      "toLocation": "魔法之森:露米娅的棲息処",
+      "label": "前往 露米娅的棲息処"
+    }
+  ]
+}

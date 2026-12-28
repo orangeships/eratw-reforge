@@ -54,6 +54,12 @@ export async function getManifest(
   return await invoke<ManifestEnvelope>("get_manifest", { projectRoot, name });
 }
 
+/** An opt-in watcher artifact, deliberately outside the ordinary Studio
+ * manifest list and the packaged player's assets. */
+export async function getStudioKojoIndex(projectRoot: string): Promise<unknown> {
+  return (await invoke<ManifestEnvelope>("get_manifest", { projectRoot, name: "kojo-dev-index" })).data;
+}
+
 /** Allow the selected project's resources in Tauri's asset protocol scope. */
 export async function addAssetScope(projectRoot: string): Promise<string> {
   return await invoke<string>("add_asset_scope", { projectRoot });

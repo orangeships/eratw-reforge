@@ -1,0 +1,13 @@
+{
+  "id": "reiten-hondou",
+  "location": "命蓮寺:本堂",
+  "displayName": "命蓮寺 本堂",
+  "intro": "莊嚴的本堂，佛像端坐其上，檀香裊裊。",
+  "exits": [
+    {
+      "commandNo": 11019,
+      "toLocation": "命蓮寺:講堂",
+      "label": "前往 講堂"
+    }
+  ]
+}

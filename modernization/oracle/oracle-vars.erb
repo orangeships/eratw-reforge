@@ -1,0 +1,28 @@
+;============================================================================
+; oracle-vars.ERH — modernization oracle global variables (A-track)
+;
+; Emuera auto-loads every *.ERH under the ERB folder BEFORE any ERB, so this
+; declares the recording state shared across @EVENTCOMEND / @TRACE_START /
+; @TRACE_STOP in trace-state.ERB. No #INCLUDE needed.
+;
+; `GLOBAL` = session-persistent across function calls (NOT saved to global.sav
+; unless paired with SAVEDATA). That's exactly what we want: the recording
+; survives between @EVENTCOMEND invocations during a play session but doesn't
+; pollute the player's save. Prefix `G_ORACLE_` avoids colliding with the
+; eraTW / mod namespace.
+;============================================================================
+
+#DIM GLOBAL G_ORACLE_REC, 1
+#DIM GLOBAL G_ORACLE_SEQ, 1
+#DIMS GLOBAL G_ORACLE_BUF
+; 0 = dump only MASTER(0) + TARGET (fast, ~95% of command diffs).
+; 1 = dump all 168 registered charas (slow: CFLAG×10000 per chara).
+#DIM GLOBAL G_ORACLE_DUMP_ALL, 1
+; NOTE: baseline-dumps-all-charas is now UNCONDITIONAL in @TRACE_START (a ~5s
+; one-off). The old G_ORACLE_FULL_BASELINE flag was removed: `#DIM GLOBAL X, 1`
+; declares an array of SIZE 1 defaulting to value 0, so the flag never read as
+; "on" and the baseline silently fell back to master+target only.
+; Auto-incrementing trace file number. Each [9903] 结束录像 writes a NEW file
+; text<G_ORACLE_FILE_NO>.sav and bumps the counter — recordings never overwrite
+; each other. Starts at 9910; loops back to 9910 after 9999 (10-slot ring).
+#DIM GLOBAL G_ORACLE_FILE_NO, 1

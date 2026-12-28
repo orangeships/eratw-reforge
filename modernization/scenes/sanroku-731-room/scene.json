@@ -1,0 +1,18 @@
+{
+  "id": "sanroku-731-room",
+  "location": "妖怪之山・山麓:帚木",
+  "displayName": "妖怪之山・山麓 帚木",
+  "intro": "妖怪之山・山麓:帚木。",
+  "exits": [
+    {
+      "commandNo": 70057,
+      "toLocation": "妖怪之山・山麓:山道・分岐点",
+      "label": "前往 山道・分岐点"
+    },
+    {
+      "commandNo": 70058,
+      "toLocation": "仙人的宅邸　1-2F:仙人的宅邸・庭",
+      "label": "前往 仙人的宅邸・庭"
+    }
+  ]
+}

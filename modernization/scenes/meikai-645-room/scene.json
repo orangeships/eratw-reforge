@@ -1,0 +1,13 @@
+{
+  "id": "meikai-645-room",
+  "location": "畜生界:磨弓的房間",
+  "displayName": "畜生界 磨弓的房間",
+  "intro": "畜生界:磨弓的房間。",
+  "exits": [
+    {
+      "commandNo": 60118,
+      "toLocation": "畜生界:霊長園",
+      "label": "前往 霊長園"
+    }
+  ]
+}

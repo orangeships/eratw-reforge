@@ -32,18 +32,15 @@
  *     三粒の天滴 (item 402) dry-rescue + 1/4 bonus-growth arms.
  *
  * **DEFERRED (documented, faithful-not-fabricated):**
- *   - 自动洒水 action 4 (needs ITEM:簡易泳池 38 + FLAG:泳池 bit2 — the pool
- *     subsystem is unbuilt; the handler does not surface the option).
  *   - `MAGIC_DLC_大成功相关` harvest bonus (DLC arm).
- *   - 三粒の天滴 (402) is not obtainable yet (諏訪子 gift event unbuilt) —
- *     its arms are live but dormant (ITEM:402 reads 0).
  *   - GMF 幻想乡大地图 / IS_GAP_GUEST arms of `@家庭菜園可` (handler gates
  *     on `PLACE_GARDEN` place-flags — the modern ROOMDATA 場所_菜園).
  */
 
 import type { FarmPlot, GameState } from "./game-state.js";
-import { FLAG_ID, TALENT_ID, TCVAR_ID } from "./settlement.js";
+import { FLAG_ID, TALENT_ID, TCVAR_ID } from "./settlement-ids.js";
 import { addItem, hasItem, removeItem } from "./items.js";
+import { hasPoolSprinkler } from "./pool.js";
 
 /** The eraBASIC `RAND` surface this module needs (`int(max)` → RAND:max). */
 export interface FarmRng {
@@ -103,7 +100,7 @@ export const FARM_ITEM = {
   園芸用品一式: 150,
   /** 肥料 — fertilizer consumable. */
   肥料: 191,
-  /** 三粒の天滴 — 諏訪子's blessing item (dormant; not yet obtainable). */
+  /** 三粒の天滴 — 諏訪子's blessing item. */
   三粒の天滴: 402,
 } as const;
 
@@ -238,14 +235,19 @@ export function waterPlot(state: GameState, plotIndex: number): FarmActionResult
   if (plot.dry <= 0) {
     return { cost: 0, messages: ["今天已经浇够水了"] };
   }
-  if (!state.varWater) {
+  const sprinkler = hasPoolSprinkler(state);
+  if (!state.varWater && !sprinkler) {
     return { cost: 0, messages: ["还没有打水"] };
   }
-  plot.dry = 0;
+  if (sprinkler) {
+    for (const planted of getFarm(state).slice(0, plotCount(state))) planted.dry = 0;
+  } else {
+    plot.dry = 0;
+  }
   if (hasItem(state, FARM_ITEM.三粒の天滴)) {
     state.flagStore[FLAG_ID.天滴坤神] = 1;
   }
-  return { cost: 5, messages: [`对${plot.name}浇了水`] };
+  return { cost: 5, messages: [sprinkler ? "用喷淋装置给所有菜地浇了水" : `对${plot.name}浇了水`] };
 }
 
 /**
@@ -333,6 +335,9 @@ export function harvestPlot(
 
   messages.push(`收获了${yieldCount}个${plot.name}`);
   addItem(state, cropId, yieldCount);
+  const total = (state.flagStore[FLAG_ID.田地工作的成果] ?? 0) + yieldCount;
+  state.flagStore[FLAG_ID.田地工作的成果] = total;
+  if (total >= 60 && total - yieldCount < 60) messages.push("篱笆上多了一顶小草帽。今晚回家休息时，或许会有访客。");
   clearPlot(plot);
   return { cost: 20, messages };
 }

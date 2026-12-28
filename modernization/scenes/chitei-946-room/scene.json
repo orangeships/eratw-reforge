@@ -1,0 +1,23 @@
+{
+  "id": "chitei-946-room",
+  "location": "旧都:橋",
+  "displayName": "旧都 橋",
+  "intro": "旧都:橋。",
+  "exits": [
+    {
+      "commandNo": 90094,
+      "toLocation": "旧都:街道",
+      "label": "前往 街道"
+    },
+    {
+      "commandNo": 90095,
+      "toLocation": "地灵殿",
+      "label": "前往 縦穴底部"
+    },
+    {
+      "commandNo": 90096,
+      "toLocation": "旧都:川岸",
+      "label": "前往 川岸"
+    }
+  ]
+}

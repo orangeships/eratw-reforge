@@ -9,6 +9,8 @@ import {
 interface KojoChunkManifest {
   version: 1;
   charas: Record<string, { callName?: string }>;
+  guests?: Record<string, { callName?: string }>;
+  shared?: boolean;
 }
 
 export interface PlayerKojoChunkRuntime {
@@ -23,6 +25,9 @@ export interface PlayerKojoChunkRuntime {
 export interface PlayerKojoChunkRuntimeOptions {
   fetchImpl?: typeof fetch;
   moduleUrl?: string;
+  /** Current players must not mistake a stale room-only manifest for a
+   * complete opening roster. Older room-only consumers can still opt out. */
+  requireSharedRoutes?: boolean;
   /**
    * Upper bound on simultaneously parsed character chunks. The chunks are
    * 2–10 MiB of JSON each, so an unbounded fan-out trades a latency stall for
@@ -66,6 +71,8 @@ export function kojoCharaNumsForState(state: Readonly<GameState>): number[] {
     if (chara.location === masterLocation) addChara(ids, Number(charaNum));
   }
   addChara(ids, state.training?.target);
+  // A pending date response may be restored after the partner went home.
+  addChara(ids, state.dateSession?.partner);
   addChara(ids, state.walkSession?.encounter?.charaNum);
   addChara(ids, state.walkSession?.lockedDoor?.ownerCharaNum);
 
@@ -119,7 +126,23 @@ export async function createPlayerKojoChunkRuntime(
     throw new Error("invalid kojo chunk manifest");
   }
 
-  const bundle: BrowserKojoBundle = { byChara: {} };
+  if (options.requireSharedRoutes && manifest.shared !== true) {
+    throw new Error("missing shared kojo routes in player manifest");
+  }
+  // Do not publish the synchronous router until all off-room routes are
+  // present. The wizard and night settlement both inspect the entire roster.
+  const shared: BrowserKojoBundle["byChara"] = manifest.shared
+    ? (await fetchJson<BrowserKojoBundle>(playerKojoAssetUrl("shared.json", moduleUrl), fetchImpl)).byChara
+    : {};
+  if (manifest.shared && (!shared || Object.keys(shared).length !== Object.keys(manifest.charas).length
+    || Object.keys(manifest.charas).some((id) => !shared[id]?.byCommand || manifest.guests?.[id]))) {
+    throw new Error("incomplete shared kojo roster");
+  }
+
+  // Old manifests omit guests. Guest-only trees may render an activity
+  // without exposing command, encounter or roster-selection surfaces.
+  const guests: Record<string, BrowserKojoChara> = {};
+  const bundle: BrowserKojoBundle = { byChara: { ...shared }, guestSpeakers: guests };
   const loaded = new Set<number>();
   const loading = new Map<number, Promise<void>>();
   /** Characters that must stay resident: current room + active interactions. */
@@ -141,7 +164,12 @@ export async function createPlayerKojoChunkRuntime(
       const at = lru.indexOf(victim);
       if (at !== -1) lru.splice(at, 1);
       loaded.delete(victim);
-      delete bundle.byChara[String(victim)];
+      // A loaded room chunk contains the same shared trees. Eviction only
+      // drops the full chunk, never the next day's or next game's routes.
+      const key = String(victim);
+      if (shared[key]) bundle.byChara[key] = shared[key];
+      else delete bundle.byChara[key];
+      delete guests[key];
     }
   };
 
@@ -153,7 +181,8 @@ export async function createPlayerKojoChunkRuntime(
       fetchImpl,
     )
       .then((chara) => {
-        bundle.byChara[String(charaNum)] = chara;
+        const roster = manifest.charas[String(charaNum)] ? bundle.byChara : guests;
+        roster[String(charaNum)] = chara;
         loaded.add(charaNum);
         touch(charaNum);
       })
@@ -171,7 +200,7 @@ export async function createPlayerKojoChunkRuntime(
    */
   const preloadCharaNums = async (charaNums: readonly number[]): Promise<void> => {
     const wanted = charaNums.filter((charaNum) =>
-      !loaded.has(charaNum) && !!manifest.charas[String(charaNum)]);
+      !loaded.has(charaNum) && !!(manifest.charas[String(charaNum)] || manifest.guests?.[String(charaNum)]));
     if (wanted.length === 0) return;
 
     let cursor = 0;

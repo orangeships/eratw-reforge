@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-living-genmukan",
+  "location": "夢幻館:生活間",
+  "displayName": "夢幻館 生活間",
+  "intro": "梦幻馆的生活起居间，暖桌旁摆着几张沙发。",
+  "exits": [
+    {
+      "commandNo": 14148,
+      "toLocation": "夢幻館:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 14149,
+      "toLocation": "夢幻館:陽台",
+      "label": "前往 陽台"
+    },
+    {
+      "commandNo": 14150,
+      "toLocation": "夢幻館:大堂",
+      "label": "前往 大堂"
+    }
+  ]
+}

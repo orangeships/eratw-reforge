@@ -1,0 +1,33 @@
+{
+  "id": "sanroku",
+  "location": "妖怪之山・山麓",
+  "displayName": "樹海道入口",
+  "intro": "妖怪之山・山麓。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 70001,
+      "toLocation": "妖怪之山・山麓:小屋",
+      "label": "前往 小屋"
+    },
+    {
+      "commandNo": 70002,
+      "toLocation": "妖怪之山・山麓:山道・通往沼澤之道",
+      "label": "前往 山道・通往沼澤之道"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "meikai-623-room",
+  "location": "白玉楼:幽幽子私室",
+  "displayName": "白玉楼 幽幽子私室",
+  "intro": "白玉楼:幽幽子私室。",
+  "exits": [
+    {
+      "commandNo": 60056,
+      "toLocation": "白玉楼:西行妖",
+      "label": "前往 西行妖"
+    },
+    {
+      "commandNo": 60057,
+      "toLocation": "白玉楼:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 60058,
+      "toLocation": "白玉楼:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

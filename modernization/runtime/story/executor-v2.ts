@@ -7,8 +7,9 @@ import { scheduleWeatherIncident } from "../weather/narrative-incident.js";
 import type { StoryAdvanceResult } from "./executor.js";
 import type { RuntimeCapabilityOption, StoryGraphNodeV2, StoryProgramV2 } from "./types.js";
 import { validateStoryProgramV2 } from "./validator-v2.js";
-import { reconcileNarrativeState } from "./reconciliation.js";
-import { ensureArcMaintenance } from "./arc-maintenance.js";
+import { tableBeatOwner, tableRecap, type TableTurn } from "./table-turn.js";
+import { recordStoryPlayerInteraction, reconcileNarrativeState } from "./reconciliation.js";
+import { ensureArcMaintenance, finishStoryArc } from "./arc-maintenance.js";
 import { buildStoryBeatExperience, recordArcScene } from "./story-beat.js";
 import { projectDaytimeAgentFacts } from "../agent/daytime-sync.js";
 import { advanceProgramDialogue, programDialogueHookId } from "./program-dialogue.js";
@@ -193,7 +194,14 @@ function executeCapability(state: GameState, program: StoryProgramV2, capability
   if (diagnostics.length === 0) {
     recordCapabilityExperience(state, program, capability);
     program.executedCapabilityIds.push(capability.idempotencyKey);
-    if (arc) (ensureArcMaintenance(arc).executedCapabilityIds ??= []).push(capability.idempotencyKey);
+    if (arc) {
+      const maintenance = ensureArcMaintenance(arc);
+      (maintenance.executedCapabilityIds ??= []).push(capability.idempotencyKey);
+      if (arc.templateId === "free-story") {
+        maintenance.confirmedChanges.push({ id: capability.idempotencyKey, text: capability.label, atTick: state.time.tickValue });
+        maintenance.confirmedChanges = maintenance.confirmedChanges.slice(-16);
+      }
+    }
   }
   return { events, diagnostics };
 }
@@ -212,7 +220,7 @@ function acceptEndExperience(state: GameState, program: StoryProgramV2, node: Ex
   return [];
 }
 
-function settleCompletion(state: GameState, program: StoryProgramV2, outcomeId: string, summary: string): void {
+function settleCompletion(state: GameState, program: StoryProgramV2, outcomeId: string, summary: string, scheduled: boolean): void {
   const event = program.eventId ? state.narrativeEvents?.find((entry) => entry.id === program.eventId) : undefined;
   if (event) {
     event.status = "resolved";
@@ -224,28 +232,11 @@ function settleCompletion(state: GameState, program: StoryProgramV2, outcomeId: 
   arc.beatHistory = arc.beatHistory.slice(-64);
   recordArcScene(state, program, outcomeId, summary);
   const maintenance = ensureArcMaintenance(arc);
-  if (arc.templateId === "weather-anomaly") {
-    if (arc.phase >= 3) {
-      arc.status = "completed";
-      arc.unresolvedThreads = [];
-      arc.nextOpportunities = [];
-      maintenance.disposition = "conclude";
-    } else {
-      // The phase closed but the investigation stays open across days. If this
-      // phase arranged a future window, the Arc is waiting on it, not merely
-      // continuing.
-      arc.phase += 1;
-      maintenance.disposition = maintenance.nextChance ? "wait" : "continue";
-    }
+  if (scheduled || (arc.templateId === "weather-anomaly" && arc.phase < 3)) {
+    arc.phase = Math.min(32, arc.phase + 1);
+    maintenance.disposition = maintenance.nextChance ? "wait" : "continue";
   } else {
-    arc.status = "completed";
-    arc.unresolvedThreads = [];
-    arc.nextOpportunities = [];
-    maintenance.disposition = "conclude";
-  }
-  if (maintenance.disposition === "conclude") {
-    maintenance.waitOn = null;
-    maintenance.nextChance = null;
+    finishStoryArc(state, arc);
   }
 }
 
@@ -268,7 +259,7 @@ export const MAX_STORY_ROUNDS = 64;
 function archiveStoryRound(
   state: GameState,
   program: StoryProgramV2,
-  node: Extract<StoryGraphNodeV2, { kind: "end" }>,
+  node: Pick<Extract<StoryGraphNodeV2, { kind: "end" }>, "outcomeId" | "summary">,
 ): void {
   const index = (program.roundIndex ?? 0) + 1;
   const roundNodeIds = [...program.executedNodeIds];
@@ -307,6 +298,45 @@ function archiveStoryRound(
   program.status = "awaiting-player";
   delete program.continuationEvidence;
   delete program.continuationAttemptId;
+}
+
+/** A free-story player can decline all scripted paths. Close only the
+ * played prefix and let the regular continuation consume the player's words.
+ * No invented option ID, capability, end reward or NPC response. */
+export function submitOpenStoryReply(input: Readonly<GameState>, programId: string, beatId: string, text: string,
+  table?: { owner: string; turns: readonly TableTurn[] }): GameState | null {
+  const state = cloneGameState(input);
+  const program = state.storyProgram;
+  const reply = text.trim();
+  if (!program || program.version !== 2 || program.id !== programId || program.status !== "active"
+    || program.cursorNodeId !== beatId || !reply || reply.length > 200 || /[\u0000-\u001f]/u.test(reply)
+    || (program.roundIndex ?? 0) >= MAX_STORY_ROUNDS || validateStoryProgramV2(program).length) return null;
+  const arc = state.storyArcs?.find(a => a.id === program.arcId && a.status === "active" && a.templateId === "free-story");
+  const node = program.nodes.find(n => n.id === beatId);
+  if (!arc || hasPendingStoryInteraction(arc) || state.time.tickValue > arc.deadlineTick
+    || node?.kind !== "player-choice" || program.executedNodeIds.includes(beatId) || program.selectedChoices[beatId]) return null;
+  const lastSpeakers = [...program.executedNodeIds].reverse().flatMap(id => {
+    const entry = program.nodes.find(n => n.id === id);
+    return entry?.kind === "dialogue-hook" && state.narrativeHooks?.some(hook =>
+      hook.id === programDialogueHookId(program, id) && hook.lastReceipt?.disposition === "raise")
+      ? [entry.actorId] : [];
+  });
+  const speaker = [...lastSpeakers, ...program.actorIds].find(id =>
+    id > 0 && program.actorIds.includes(id) && state.charas[id]?.location === state.master.location);
+  if (!speaker) return null;
+  const recap = table && tableRecap(table.turns, table.owner, state);
+  if (table && (!recap || table.owner !== tableBeatOwner(program, beatId, state.time.tickValue)
+    || table.turns.at(-1)?.action !== reply || !state.agentRuntime?.settings.masterEnabled)) return null;
+  const id = "story-reply:" + narrativeContextHash({ programId, beatId, round: program.roundIndex ?? 0, reply });
+  const summary = `玩家另作回应：${reply}`;
+  archiveStoryRound(state, program, { outcomeId: "open-reply", summary });
+  // Keep the same bounded presentation field. Only the player's own words
+  // become interaction evidence. The GM can never grant a capability.
+  const round = program.rounds?.at(-1);
+  if (round && recap) round.narration = [...round.narration.slice(-2), ...recap.slice(-6)];
+  if (!recordStoryPlayerInteraction(state, { id, targetId: speaker, commandNo: 0, summary })) return null;
+  syncEventProgram(state, program);
+  return state;
 }
 
 /** Runtime-validate an L2/director option before a paused or restored graph
@@ -361,12 +391,19 @@ export function advanceStoryProgramV2(input: Readonly<GameState>, choiceId?: str
       const option = node.options.find((entry) => entry.id === selected);
       if (!option) return { state, events, expressionRequests, diagnostics: ["story choice is unknown"] };
       program.selectedChoices[node.id] = option.id;
-      if (state.storyArcs?.some(a => a.id === program.arcId && a.maintenance?.interaction)) {
+      const owner = arcFor(state, program.arcId);
+      if (owner?.templateId === "free-story") {
+        // Keep the choice meaning after the live nodes have been pruned or
+        // another program has taken over. It proves no subsequent action.
+        recordArcScene(state, program, `choice:${narrativeContextHash(node.id)}`, `玩家选择「${option.label}」`);
+      }
+      if (owner?.maintenance?.interaction) {
         const previousSpeaker = [...program.executedNodeIds].reverse().map(id => program.nodes.find(n => n.id === id)).find(n => n?.kind === "dialogue-hook");
         const speakerId = previousSpeaker?.kind === "dialogue-hook" ? previousSpeaker.actorId : program.actorIds.find(id => id > 0);
         if (speakerId) {
           const id = `story-choice:${narrativeContextHash({ programId: program.id, nodeId: node.id, optionId: option.id })}`;
           recordStoryInteraction(state, { id, sessionId: id, speakerId, commandNo: 0, runtime: true, choice: true,
+            grants: [{ arcId: owner.id, revision: owner.maintenance.interaction.revision }],
             playerText: option.label, lines: [{ text: `玩家回答「${node.question}」时选择了「${option.label}」。只确认该项选择，不补造后续行动。` }] });
         }
       }
@@ -457,7 +494,13 @@ export function advanceStoryProgramV2(input: Readonly<GameState>, choiceId?: str
     }
     events.push({ kind: "NARRATION", timestamp: state.time.tickValue, text: node.summary });
     markNode(program, node, null);
-    if (node.continues && (program.roundIndex ?? 0) < MAX_STORY_ROUNDS) {
+    // A scheduled follow-up needs the foreground released. An awaiting-player
+    // program would own it indefinitely and block the promised window.
+    const arc = arcFor(state, program.arcId);
+    const scheduled = arc?.templateId === "free-story" && program.capabilities.some(cap =>
+      cap.kind === "schedule-next-window" && program.executedCapabilityIds.includes(cap.idempotencyKey)
+      && arc.maintenance?.nextChance?.earliestTick === cap.earliestTick && cap.latestTick > state.time.tickValue);
+    if (!scheduled && node.continues && (program.roundIndex ?? 0) < MAX_STORY_ROUNDS) {
       // Round boundary: archive, prune, and wait for the player to act. The
       // event deliberately stays `active` so no other story can start while
       // this one is suspended mid-conversation.
@@ -465,7 +508,7 @@ export function advanceStoryProgramV2(input: Readonly<GameState>, choiceId?: str
       archiveStoryRound(state, program, node);
     } else {
       program.status = "completed";
-      settleCompletion(state, program, node.outcomeId, node.summary);
+      settleCompletion(state, program, node.outcomeId, node.summary, scheduled);
     }
   }
   if (guard <= 0 && program.status === "active") {

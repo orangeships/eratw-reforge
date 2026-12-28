@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-veranda",
+  "location": "夢幻館:陽台",
+  "displayName": "夢幻館 陽台",
+  "intro": "梦幻馆的阳台，可以晾晒衣物、眺望月色。",
+  "exits": [
+    {
+      "commandNo": 14151,
+      "toLocation": "夢幻館:生活間",
+      "label": "前往 生活間"
+    },
+    {
+      "commandNo": 14152,
+      "toLocation": "夢幻館:庭",
+      "label": "前往 庭"
+    }
+  ]
+}

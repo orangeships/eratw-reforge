@@ -5,6 +5,7 @@ export const KOJO_SYMBOL_NAMESPACES = [
    * generated AST and are never exposed as a runtime state namespace. */
   "CONST",
   "CHARA",
+  "DISH_ALIAS",
   "TALENT",
   "CFLAG",
   "FLAG",
@@ -77,6 +78,22 @@ export function mergeKojoSymbolTables(
   );
 }
 
+// Inline conditions are parsed only when a line is reached. Use the same
+// owner's namespace as the compiled tree without rebuilding it per line.
+const symbolsBySpeaker = new Map<number, KojoSymbolTables>();
+export function kojoSymbolsFor(charaNum: number): KojoSymbolTables {
+  const scoped = SCOPED_KOJO_SYMBOLS[String(charaNum)];
+  if (!scoped) return DEFAULT_KOJO_SYMBOLS;
+  const cached = symbolsBySpeaker.get(charaNum);
+  if (cached) return cached;
+  const result = { ...DEFAULT_KOJO_SYMBOLS };
+  for (const ns of KOJO_SYMBOL_NAMESPACES) {
+    if (scoped[ns]) result[ns] = { ...DEFAULT_KOJO_SYMBOLS[ns], ...scoped[ns] };
+  }
+  symbolsBySpeaker.set(charaNum, result);
+  return result;
+}
+
 export function resolveKojoSymbol(
   tables: KojoSymbolTables,
   namespace: KojoSymbolNamespace,
@@ -84,5 +101,6 @@ export function resolveKojoSymbol(
 ): number | null {
   const name = rawName.trim();
   if (/^-?\d+$/.test(name)) return Number(name);
-  return tables[namespace]?.[name] ?? null;
+  const value = tables[namespace]?.[name];
+  return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
 }

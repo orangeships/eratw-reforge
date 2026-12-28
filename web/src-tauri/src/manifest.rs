@@ -13,10 +13,9 @@
 //!   - kojos.json            (Phase 2.3-kojo)
 //!   - event-messages.json   (Phase 2.3-kojo)
 //!
-//! Layout convention: manifest dir is `<projectRoot>/../modernization/out/`.
-//! projectRoot is the eraTW project (e.g. `aigame/eratw-sub-modding-main/`),
-//! so manifest dir is `aigame/modernization/out/`. This is a fixed layout;
-//! if it ever changes, update both this function and the build script.
+//! Watched projects have independent caches under the application cache
+//! directory. For the original inspection tools we can still read a
+//! pre-generated sibling modernization/out when no watched scan exists.
 //!
 //! Phase 2.3 and 2.3-kojo do **not** add any new IPC command.
 //! `validate_name` already allows `[A-Za-z0-9_-]`, so the new names
@@ -28,6 +27,7 @@
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager};
 
 /// Information about the resolved manifest dir, returned alongside the data
 /// so the UI can show provenance (and so errors are debuggable).
@@ -66,10 +66,20 @@ fn resolve_manifest_dir(project_root: &str) -> Result<PathBuf, String> {
     Ok(parent.join("modernization").join("out"))
 }
 
+pub(crate) fn watched_manifest_dir(app: &AppHandle, project_root: &str) -> Result<PathBuf, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    Ok(dir.join("studio-manifests").join(crate::game_state::project_root_hash(project_root)))
+}
+
 #[tauri::command]
-pub fn get_manifest(project_root: String, name: String) -> Result<ManifestEnvelope, String> {
+pub fn get_manifest(app: AppHandle, project_root: String, name: String) -> Result<ManifestEnvelope, String> {
     validate_name(&name)?;
-    let dir = resolve_manifest_dir(&project_root)?;
+    let cached = watched_manifest_dir(&app, &project_root)?;
+    let dir = if name == "kojo-dev-index" || cached.join("kojo-dev-index.json").is_file() {
+        cached
+    } else {
+        resolve_manifest_dir(&project_root)?
+    };
     let path = dir.join(format!("{}.json", name));
 
     let text = std::fs::read_to_string(&path).map_err(|e| {

@@ -1,0 +1,13 @@
+{
+  "id": "reiten-daiba",
+  "location": "命蓮寺:廚房",
+  "displayName": "命蓮寺 廚房",
+  "intro": "熱鬧的廚房，鍋碗瓢盆整齊排列，炊煙裊裊。",
+  "exits": [
+    {
+      "commandNo": 11034,
+      "toLocation": "命蓮寺:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

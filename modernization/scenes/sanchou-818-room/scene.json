@@ -1,0 +1,28 @@
+{
+  "id": "sanchou-818-room",
+  "location": "守矢神社:諏訪子私室",
+  "displayName": "守矢神社 諏訪子私室",
+  "intro": "守矢神社:諏訪子私室。",
+  "exits": [
+    {
+      "commandNo": 80056,
+      "toLocation": "守矢神社:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 80057,
+      "toLocation": "守矢神社:神奈子私室",
+      "label": "前往 神奈子私室"
+    },
+    {
+      "commandNo": 80058,
+      "toLocation": "守矢神社:早苗私室",
+      "label": "前往 早苗私室"
+    },
+    {
+      "commandNo": 80059,
+      "toLocation": "守矢神社:土間",
+      "label": "前往 土間"
+    }
+  ]
+}

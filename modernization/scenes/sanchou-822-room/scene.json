@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-822-room",
+  "location": "守矢神社:廚房",
+  "displayName": "守矢神社 廚房",
+  "intro": "守矢神社:廚房。",
+  "exits": [
+    {
+      "commandNo": 80078,
+      "toLocation": "守矢神社:土間",
+      "label": "前往 土間"
+    }
+  ]
+}

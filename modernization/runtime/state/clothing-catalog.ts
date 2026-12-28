@@ -13,7 +13,7 @@
  * DO NOT EDIT BY HAND — regenerate with the build script.
  */
 
-import { EQUIP_SLOT } from "./settlement.js";
+import { EQUIP_SLOT } from "./settlement-ids.js";
 
 /** A slot id — the CSV/Equip.csv row id (= value of EQUIP_SLOT[name]). */
 export type EquipPart = (typeof EQUIP_SLOT)[keyof typeof EQUIP_SLOT];

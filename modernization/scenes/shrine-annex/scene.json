@@ -1,0 +1,1 @@
+{"id":"shrine-annex","location":"神社:別屋","displayName":"博麗神社 別屋","intro":"庭院一侧的别屋，魅魔在神社区域的起始住处。","exits":[{"commandNo":10765,"toLocation":"神社:庭","label":"前往 庭"}],"backgroundImage": "scenes/shrine-annex.webp"}

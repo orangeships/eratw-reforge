@@ -1,0 +1,23 @@
+{
+  "id": "sanroku-718-room",
+  "location": "秋姊妹的家:秋姉妹的家・居間",
+  "displayName": "秋姊妹的家 秋姉妹的家・居間",
+  "intro": "秋姊妹的家:秋姉妹的家・居間。",
+  "exits": [
+    {
+      "commandNo": 70046,
+      "toLocation": "秋姊妹的家:秋姉妹的家・寝室",
+      "label": "前往 秋姉妹的家・寝室"
+    },
+    {
+      "commandNo": 70047,
+      "toLocation": "秋姊妹的家:秋姉妹的家・土間",
+      "label": "前往 秋姉妹的家・土間"
+    },
+    {
+      "commandNo": 70048,
+      "toLocation": "秋姊妹的家:秋姉妹的家・座敷",
+      "label": "前往 秋姉妹的家・座敷"
+    }
+  ]
+}

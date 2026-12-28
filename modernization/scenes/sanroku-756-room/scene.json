@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-756-room",
+  "location": "浅间净秽山:月海通路",
+  "displayName": "浅间净秽山 月海通路",
+  "intro": "浅间净秽山:月海通路。",
+  "exits": [
+    {
+      "commandNo": 70127,
+      "toLocation": "浅间净秽山:化石丛林荒地",
+      "label": "前往 化石丛林荒地"
+    }
+  ]
+}

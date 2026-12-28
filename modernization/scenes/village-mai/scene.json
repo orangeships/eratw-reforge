@@ -1,0 +1,18 @@
+{
+  "id": "village-mai",
+  "location": "人間之里:舞的房間",
+  "displayName": "人間之里 舞的房間",
+  "intro": "长屋中舞的房间，角落放着舞扇。",
+  "exits": [
+    {
+      "commandNo": 12100,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12126,
+      "toLocation": "人間之里:雪的房間",
+      "label": "前往 雪的房間"
+    }
+  ]
+}

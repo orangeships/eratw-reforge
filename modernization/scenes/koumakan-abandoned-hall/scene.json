@@ -1,0 +1,28 @@
+{
+  "id": "koumakan-abandoned-hall",
+  "location": "廃洋館:廃洋館・大廳",
+  "displayName": "廃洋館 廃洋館・大廳",
+  "intro": "废洋馆的大厅，腐朽的吊灯和蛛网覆盖的家具。",
+  "exits": [
+    {
+      "commandNo": 13075,
+      "toLocation": "廃洋館:廃洋館・入口",
+      "label": "前往 廃洋館・入口"
+    },
+    {
+      "commandNo": 13078,
+      "toLocation": "廃洋館:廃洋館・廚房",
+      "label": "前往 廃洋館・廚房"
+    },
+    {
+      "commandNo": 13080,
+      "toLocation": "廃洋館:廃洋館・風呂",
+      "label": "前往 廃洋館・風呂"
+    },
+    {
+      "commandNo": 13082,
+      "toLocation": "廃洋館:廃洋館・二階廊下",
+      "label": "前往 廃洋館・二階廊下"
+    }
+  ]
+}

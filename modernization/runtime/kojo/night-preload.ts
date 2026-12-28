@@ -17,23 +17,20 @@
  * all 155 characters) instead of the full 1776-file index.
  */
 
-import type { KojoCommandIndex, VariantIndex } from "./types.js";
+import type { FuncLocation, KojoCommandIndex, VariantIndex } from "./types.js";
 
 function collectVariantFiles(variant: VariantIndex, out: Set<string>): void {
-  if (variant.dayEventCondition) out.add(variant.dayEventCondition.filePath);
-  if (variant.iraiBlocked) out.add(variant.iraiBlocked.filePath);
-  if (variant.encounter) out.add(variant.encounter.filePath);
-  if (variant.roomDescription) out.add(variant.roomDescription.filePath);
-  if (variant.update) out.add(variant.update.filePath);
-  if (variant.diaryExist) out.add(variant.diaryExist.filePath);
-  if (variant.diaryBeforeCheck) out.add(variant.diaryBeforeCheck.filePath);
-  if (variant.diaryAfterCheck) out.add(variant.diaryAfterCheck.filePath);
-  for (const loc of Object.values(variant.events ?? {})) out.add(loc.filePath);
-  for (const loc of Object.values(variant.dailyEvents ?? {})) out.add(loc.filePath);
-  for (const loc of Object.values(variant.spEvents ?? {})) out.add(loc.filePath);
-  for (const loc of Object.values(variant.palams ?? {})) out.add(loc.filePath);
-  for (const loc of Object.values(variant.diaryText ?? {})) out.add(loc.filePath);
-  for (const loc of Object.values(variant.diaryHappens ?? {})) out.add(loc.filePath);
+  const add = (loc?: FuncLocation) => {
+    if (!loc) return;
+    out.add(loc.filePath);
+    for (const filePath of Object.keys(loc.callLinks ?? {})) out.add(filePath);
+  };
+  for (const loc of [variant.dayEventCondition, variant.iraiBlocked, variant.encounter,
+    variant.roomDescription, variant.update, variant.diaryExist, variant.diaryBeforeCheck, variant.diaryAfterCheck]) add(loc);
+  for (const routes of [variant.events, variant.dailyEvents, variant.spEvents,
+    variant.palams, variant.diaryText, variant.diaryHappens]) {
+    for (const loc of Object.values(routes ?? {})) add(loc);
+  }
 }
 
 /**

@@ -1,0 +1,40 @@
+.preview-only .game-client.game-client--scene-dialogue .game-client__scene-slot--dialogue > .scene-dialogue {
+  max-height: 62%;
+  padding: 1.8em 3% .55em;
+  background: linear-gradient(transparent, #0009 2.6em, #000d 58%, #000f);
+}
+.preview-only .game-client__scene-slot > .try-tools,
+.preview-only .game-client__scene-slot > .try-note {
+  position: absolute; top: .4em; right: .45em; z-index: 9;
+  display: flex; gap: .5em; align-items: center; padding: .15em .4em;
+  color: var(--era-gold); background: #000c; font-size: .86em;
+}
+.preview-only .game-client__scene-slot > .try-note { top: 2.9em; max-width: 96%; }
+.preview-only .try-tools button {
+  padding: .25em .05em; background: transparent; color: var(--era-cyan);
+  border: 0; font: inherit; cursor: pointer;
+}
+.preview-only .try-tools button:hover { color: #fff; }
+.preview-only .try-tools button:disabled { color: var(--era-muted); cursor: default; }
+.preview-only .game-client [inert] { pointer-events: none; }
+.preview-only .game-controls { opacity: .55; }
+.preview-only .game-client .scene-view__portraits { translate: 0 -19%; }
+.preview-only .scene-view__header :is([data-testid="scene-background-toggle"], .scene-view__weather-preview),
+.preview-only .kojo-debug__launch { display: none; }
+.preview-only .scene-view__header .scene-view__place { flex-basis: 100%; padding-right: 7.5em; }
+.preview-only .scene-view__header .scene-nearby { grid-column: 1 / -1; grid-row: 2; }
+.preview-only .scene-view__header .scene-view__ascii { grid-row: 3; }
+.preview-only .scene-dialogue__transcript { overflow-anchor: none; mask-image: linear-gradient(transparent, #000 .85em); padding-top: .85em; }
+.preview-only .scene-dialogue .story-replies { background: #000b; }
+.preview-only .scene-dialogue [data-table-check="true"] {
+  margin-left: auto; text-align: right; color: var(--era-gold);
+}
+@media (max-width: 900px), (max-height: 750px) {
+  .preview-only .game-client .game-controls { display: none; }
+  .preview-only .game-client.game-client--immersive.game-client--scene-dialogue .game-client__scene-slot--dialogue { flex-basis: 100%; }
+  .preview-only .game-client.game-client--scene-dialogue .game-client__scene-slot--dialogue > .scene-dialogue { max-height: 69%; }
+}
+@media (max-width: 520px) {
+  .preview-only .game-client__scene-slot > .try-tools { top: 0; right: .1em; }
+  .preview-only .scene-view__header .scene-nearby { display: none; }
+}

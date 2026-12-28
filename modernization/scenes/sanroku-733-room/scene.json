@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-733-room",
+  "location": "妖怪之山・山麓:正邪的隠匿処",
+  "displayName": "妖怪之山・山麓 正邪的隠匿処",
+  "intro": "妖怪之山・山麓:正邪的隠匿処。",
+  "exits": [
+    {
+      "commandNo": 70033,
+      "toLocation": "妖怪之山・山麓:山道・中腹",
+      "label": "前往 山道・中腹"
+    }
+  ]
+}

@@ -21,32 +21,7 @@
  */
 import type { GameState, CharaSlot } from "./game-state.js";
 import { cloneGameState } from "./game-state.js";
-import { TEQUIP_ID } from "./settlement.js";
-
-/** The toggleable equipment TEQUIP ids this API manages. */
-export const EQUIPMENT_IDS: readonly number[] = [
-  // 调教道具 (Tequip.csv 11-20, 25)
-  TEQUIP_ID.陰蒂夾,
-  TEQUIP_ID.飛機杯,
-  TEQUIP_ID.振動棒,
-  TEQUIP_ID.肛用振動棒,
-  TEQUIP_ID.後庭拉珠,
-  TEQUIP_ID.乳頭夾,
-  TEQUIP_ID.搾乳機,
-  TEQUIP_ID.眼罩,
-  TEQUIP_ID.縄,
-  TEQUIP_ID.口球,
-  TEQUIP_ID.拘束,
-  // PLAY 模式 (Tequip.csv 29-34; 浴室/羞耻/野外/新妻 + 圍裙)
-  TEQUIP_ID.野外PLAY,
-  TEQUIP_ID.羞耻PLAY,
-  TEQUIP_ID.浴室PLAY,
-  TEQUIP_ID.新妻PLAY,
-  TEQUIP_ID.圍裙,
-  // 避孕套 (35) / 継続接吻 (45)
-  TEQUIP_ID.避孕套,
-  TEQUIP_ID.継続接吻,
-];
+export { EQUIPMENT_IDS } from "./settlement-ids.js";
 
 /** Read a TEQUIP value while preserving the distinction between absent and 0. */
 export function readTequipOptional(chara: CharaSlot, id: number): number | undefined {

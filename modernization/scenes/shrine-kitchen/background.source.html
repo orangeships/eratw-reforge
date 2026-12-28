@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>博丽神社 · 厨房</title><style>
+*{box-sizing:border-box}html,body{margin:0;background:#000;color:#a9a89a}body{font:12px/1.7 Consolas,"Cascadia Mono",monospace}
+main{max-width:1264px;margin:0 auto;padding:26px 24px 22px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:14px}
+h1{font-size:14px;font-weight:400;letter-spacing:.24em;color:#ddd6c2;margin:0}
+small{color:#6f776f;letter-spacing:.14em}
+figure{margin:0;position:relative}
+canvas{display:block;width:100%;height:auto;background:#000;border:1px solid #171a16;box-shadow:0 0 70px rgba(206,188,136,.045),0 0 0 1px #0b0d0a inset}
+footer{padding-top:14px;border-top:1px solid #1a201b;margin-top:12px}
+button{font:inherit;cursor:pointer;color:#a9b2a6;background:#000;border:1px solid #354036;padding:5px 12px;letter-spacing:.08em}
+button:hover,button:focus-visible{color:#f0e9d6;border-color:#a79f84}
+nav{display:flex;gap:8px}
+#description{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:600px){main{padding:18px 10px}h1{font-size:12px}small{font-size:9px}footer{font-size:10px}}
+</style></head><body>
+<main>
+<header><h1>博丽神社 / 厨房</h1><small>P8 &nbsp;·&nbsp; HAKUREI SHRINE &nbsp;·&nbsp; 200 × 72</small></header>
+<figure>
+<canvas id="art" width="1200" height="720" role="img" aria-describedby="description"
+ aria-label="博丽神社的日式厨房，木梁与三面墙围合的房间。左后方是干净的传统灶台与茶壶，中右是备菜台、砧板和陶碗，右墙立着木柜，后墙右侧的小窗透进庭院绿意，左侧是灰泥与木裙板构成的实墙。纯 ASCII 字符画，带茶壶蒸汽与浮尘动效。"></canvas>
+<figcaption id="description">从厨房入口向内平视。后墙左侧是碗架，左后方是擦净的灶台，茶壶搁在炉边；中右为备菜台，右墙立着木柜。后墙小窗带来自然光，左侧实墙由灰泥、木裙板、腰线与小搁板构成，陶罐搁在板上。茶汽、浮尘与灶火在光里轻微浮动。画面由 200 列、72 行可打印 ASCII 字符组成，黑色背景。</figcaption>
+</figure>
+<footer><span>晨间备炊 &nbsp;/&nbsp; 依据 P8 地点环境表与厨房空间布局</span><nav><button id="toggle" aria-pressed="true">暂停动态</button><button id="save">保存字符稿</button></nav></footer>
+</main>
+<script>
+"use strict";
+// ######################################################################
+//  ENGINE —— 通用部分，复制即用
+// ######################################################################
+const W = 200, H = 72;
+const CW = 6, CH = 10;
+const FONT = 'bold 11px Consolas, "Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace';
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const css = (c, a = 1) => `rgba(${clamp(c[0] | 0, 0, 255)},${clamp(c[1] | 0, 0, 255)},${clamp(c[2] | 0, 0, 255)},${a})`;
+
+function hash(x, y, s = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+class Grid {
+  constructor(w, h) {
+    this.W = w; this.H = h;
+    this.t = new Array(w * h).fill(0);
+    this.c = new Array(w * h).fill(" ");
+    this.f = new Array(w * h).fill(null);
+  }
+  set(x, y, ch, col) {
+    x = Math.round(x); y = Math.round(y);
+    if (ch == null || x < 0 || y < 0 || x >= this.W || y >= this.H) return;
+    const i = y * this.W + x;
+    this.c[i] = ch;
+    this.f[i] = col;
+  }
+  text(x, y, s, col) {
+    for (let i = 0; i < s.length; i++) if (s[i] !== " ") this.set(x + i, y, s[i], typeof col === "function" ? col(x + i, y, s[i], i) : col);
+  }
+}
+class Light { black = true; }
+
+// 方向 → 字符（按 6:10 格子比例校正）
+function dirChar(dx, dy) {
+  let a = (Math.atan2(dy * CH, dx * CW) * 180) / Math.PI;
+  if (a < 0) a += 180;
+  if (a >= 180) a -= 180;
+  if (a < 22.5 || a >= 157.5) return "-";
+  if (a < 67.5) return "\\";
+  if (a < 112.5) return "|";
+  return "/";
+}
+function stroke(g, pts, o) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    const dx = x1 - x0, dy = y1 - y0, c = dirChar(dx, dy);
+    const n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 2) + 1;
+    for (let s = 0; s <= n; s++) {
+      const t = s / n, x = x0 + dx * t, y = y0 + dy * t;
+      const w = typeof o.w === "function" ? o.w((i + t) / (pts.length - 1)) : o.w || 1;
+      for (let k = 0; k < w; k++) {
+        const xx = Math.round(x - (w - 1) / 2 + k), yy = Math.round(y);
+        g.set(xx, yy, o.ch ? o.ch(c, k, w, xx, yy) : c, o.col(xx, yy, k, w));
+      }
+    }
+  }
+}
+function drawCell(ctx, x, y, ch, col, alpha = 1) {
+  if (ch === " " || !col) return;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = css(col);
+  ctx.fillText(ch, x * CW + CW / 2, y * CH + CH / 2 + 0.5);
+  ctx.globalAlpha = 1;
+}
+function layer(w, h, dpr) {
+  const c = document.createElement("canvas");
+  c.width = w * CW * dpr; c.height = h * CH * dpr;
+  const x = c.getContext("2d");
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.font = FONT; x.textAlign = "center"; x.textBaseline = "middle";
+  return [c, x];
+}
+
+// ######################################################################
+//  SCENE —— 博丽神社 · 厨房（P8）
+//  透视沿用已认可草图：后墙 50..150 / 14..52，消失点 (100,28)
+//  ######################################################################
+const SCENES = [];
+function scene(def) { SCENES.push(def); }
+
+scene({ id: "shrine-kitchen", cols: W, rows: H, title: "博丽神社 · 厨房", build(g) {
+  const timber=[164,97,57], oak=[211,147,85], straw=[244,202,139], dark=[77,51,44];
+  const chalk=[209,183,146], tin=[128,161,177], white=[230,234,217];
+  const leaf=[115,169,116], moss=[49,105,86], blue=[75,102,145];
+  const line=(x,y,u,v,c,ch)=>stroke(g,[[x,y],[u,v]],{ col:()=>c,ch:ch?()=>ch:null });
+  const bar=(x,y,w,c,ch="-")=>g.text(x,y,ch.repeat(w),c);
+  const post=(x,y,h,c)=>{
+    for(let i=0;i<h;i++) g.text(x,y+i,"|:|",(_,__,ch,j)=>mul(c,[.45,.58,1][j]));
+  };
+  function shelf(x,y,w,c) {
+    bar(x,y,w,c,"=");
+    bar(x+1,y+1,w-2,mul(c,.55));
+  }
+  function stamp(x,y,rows,colors) {
+    rows.forEach((s,j)=>{
+      for(let i=0;i<s.length;i++) g.set(x+i,y+j,s[i],colors[j%colors.length]);
+    });
+  }
+
+  // Single vanishing point at (100,28). Keep the center floor clear.
+  for (const x of [0,31,65,100,135,169,200]) {
+    const end=100+(x-100)*.5;
+    line(x,0,end,14,dark);
+    line(x+2,0,end+1,14,mul(timber,.55));
+  }
+  shelf(17,5,167,mul(timber,.7));
+  shelf(47,13,106,timber);
+  for(const sign of [-1,1]) {
+    const edge=100+sign*51;
+    line(edge,14,100+sign*101,0,timber);
+    line(edge,15,100+sign*101,1,dark);
+    line(edge,54,100+sign*96,77,timber);
+    for(const y of [36,37,52]) line(edge,y,100+sign*101,28+2*(y-28),y===36?timber:dark);
+    for(const d of [60,73,91]) {
+      line(100+sign*d,28+10*d/51,100+sign*d,28+25*d/51,dark);
+    }
+    post(edge-1,14,41,timber);
+  }
+  shelf(50,52,100,dark);
+  for (const x of [43,72,96,122,145,166]) {
+    line(100+(x-100)*.61,54,x,71,mul(timber,.56));
+  }
+  for (const [x,y,w] of [[34,69,12],[76,66,20],[96,62,18],[126,69,18],[155,65,16]]) bar(x,y,w,dark);
+  // A small patch of window light broken up by the sash and floor joints.
+  for(let y=61;y<=71;y++) for(let i=0;i<37;i++) {
+    const x=104+i+y-61;
+    if(i%10<2 || y===65 || hash(x,y)<.39) continue;
+    g.set(x,y,y===61 || y===71?"-":".",mul(straw,.6-(y-61)*.032));
+  }
+
+  // Side shelf and earthenware. The left wall stays in half light.
+  line(4,34,39,32,timber);
+  line(4,35,39,33,dark);
+  for(const x of [10,31]) line(x,35,x,38,dark);
+  stamp(11,26,["   .----.   ","   |====|   "," .'      '. ","/  .       \\","|  :       |","\\         / "," '-------'  "],[oak,timber,timber,dark,timber,dark,dark]);
+  stamp(26,28,["  .--.  ","  |  |  "," /    \\ ","| .    |"," '----' "],[timber,timber,dark,timber,dark]);
+
+  for(let j=0;j<4;j++) {
+    g.text(14,28+j,["-:.","::.","::.","':."][j],mul(oak,.6));
+    g.text(20,28+j,"|",mul(timber,.5));
+  }
+
+  // Raised back shelf, two open stacks of porcelain and a lidded jar.
+  post(54,17,12,mul(timber,.66));
+  post(87,17,12,mul(timber,.66));
+  shelf(53,16,38,timber);
+  shelf(53,27,38,oak);
+  for (const [x,y,n] of [[58,23,2],[70,21,3]]) for(let i=0;i<n;i++) {
+    stamp(x,y+i*2,["\\========/"," '------' "],[i===0?white:tin,blue]);
+  }
+  stamp(81,21,["   _   "," .-^-. ","/=====\\","|  .  |","|  :  |","'-----'"],[straw,oak,oak,timber,timber,dark]);
+  for(const x of [58,83]) {
+    line(x,29,x+2,31,dark);
+    line(x+2,31,x+2,29,timber);
+  }
+
+  // The glass spans 102..133 by 19..32, shared with the rain mask.
+  shelf(98,16,40,oak);
+  for(const [x,y,dx] of [[106,19,4],[114,24,-3],[127,19,-3],[131,25,2]]) {
+    line(x,y,x+dx,32,moss,"|");
+    for(let j=2;j<32-y;j+=4) {
+      const u=x+Math.round(dx*j/(32-y));
+      g.text(u-4,y+j,"\\'-.|,-/",j===2?leaf:moss);
+      g.text(u-3,y+j+1,"\\/ | /",moss);
+    }
+  }
+  for(let x=102;x<=133;x++) {
+    const h=Math.round(2.4+Math.sin(x*.51)+hash(x,0)*3);
+    for(let j=0;j<h;j++) {
+      g.set(x,32-j,j===h-1?"'":j%2?":":".",j===h-1?leaf:moss);
+    }
+    g.set(x,18,"-",chalk);g.set(x,33,"-",timber);
+  }
+  for(const x of [109,117,126]) line(x,19,x,32,oak);
+  bar(102,25,32,timber);
+  for(const x of [99,134]) post(x,18,16,oak);
+  shelf(97,34,42,straw);
+
+  // A single recessed stove mouth with a bright lip and a dark return.
+  for(let j=0;j<=18;j++) {
+    const x=44+Math.min(j,5);
+    for(let i=0;i<38;i++) {
+      g.set(x+i,42+j," ",chalk);
+    }
+    if(j<6) bar(x,42+j,38,j===0?chalk:mul(chalk,.4),j===0?"-":".");
+  }
+  for(let y=47;y<=60;y++) {
+    g.text(49,y,"|:",timber); g.text(84,y,":|",chalk);
+    g.text(43,y-5,"|",mul(chalk,.56));
+    for(let j=1;j<6;j++) g.set(43+j,y-5+j,":",mul(timber,.44));
+  }
+  line(43,42,49,47,chalk);
+  line(80,42,85,47,chalk);
+  shelf(48,47,39,chalk);
+  for(let y=49;y<60;y++) {
+    for(let i=0;i<3;i++) {
+      g.set(51+i,y,i?".":":",mul(timber,.35));
+      g.set(83-i,y,i?".":":",mul(chalk,.53));
+    }
+  }
+  bar(49,60,37,timber,"=");
+  line(43,55,49,60,timber);
+  stamp(55,50,[
+    "       .--------.       ",
+    "    .-' .------. '-.    ",
+    "   /  .'        '.  \\   ",
+    "  /  /            \\  \\  ",
+    " |  |              |  | ",
+    " |  |              |  | ",
+    " |  |              |  | ",
+    " |__|______________|__| ",
+    "========================",
+  ],[timber,oak,oak,oak,timber,timber,timber,oak,timber]);
+  // Flame tips and embers share the renderer's local intensity tag.
+  const fire=["       )      ","    ( / )  .  ","  ) )V (  (   "," ( V (  )/ )  ","  \\%%#@#%%/   "];
+  fire.forEach((row,j)=>{
+    for(let i=0;i<row.length;i++) if(row[i]!==" ") {
+      const x=60+i,y=52+j;
+      g.set(x,y,row[i],j>2 && i>4 && i<9?[255,216,119]:[255,92+12*j,37]);
+      g.t[y*W+x]=1;
+    }
+  });
+
+  // Cast iron kettle. The unlit body is cut out of the shelf behind it.
+  stamp(49,31,[
+    "        .--------.             ",
+    "      .' .------. '.           ",
+    "     /  /        \\  \\          ",
+    "    |  |    __    |  |         ",
+    "    |  |  .-()-.  |  |    ___  ",
+    "    | .==========.   |   /  /  ",
+    "    O'            '._O_.'  /   ",
+    "  .'    .           \\    .'    ",
+    " /     :             | .'      ",
+    "|      :              Y        ",
+    "|                     |        ",
+    " \\                   /         ",
+    "  '._             _.'          ",
+    "     '==========='             ",
+  ],[white,tin,tin,blue,tin,white,tin,white,tin,tin,blue,blue,oak,timber]);
+  g.text(52,45,"'------------------'",dark);
+  for(let j=0;j<6;j++) {
+    const curve=[3,1,0,0,1,3][j];
+    g.text(51+curve,37+j,":..",mul(blue,.62));
+    g.text(65-curve,37+j,["..::",".::+",".:|:",".:|:"," .::","  .."][j],mul(tin,.78));
+  }
+  g.text(52,42,"'--------......",mul(blue,.7));
+  const steamOrigin={x:76,y:34};
+  const sways=Array.from({length:6},(_,j)=>[
+    steamOrigin.x+Math.sin(j*.8)*1.6,steamOrigin.y-j,"~.),'."[j],
+    mul(white,.88-j*.05).map(Math.round),.7+j*.12,1.5,-j*.65,
+  ]);
+
+  // Work counter. Keep a long stretch of bare wood below the window.
+  for(let y=41;y<=58;y++) for(let x=95;x<=156;x++) g.set(x,y," ",oak);
+  for(let i=0;i<=6;i++) {
+    const x=94+i;
+    g.text(x,41+i,"\\",oak);
+    bar(x+1,41+i,50+i,mul(oak,.45),i===0?"-":".");
+    g.text(x+51+i,41+i,"\\",oak);
+    line(x,42+i,x,52+i,dark,i%3?" ":"|");
+  }
+  shelf(99,47,60,oak);
+  for(const x of [100,127,155]) post(x,49,11,timber);
+  for(const x of [104,132]) {
+    bar(x,50,22,timber);
+    bar(x,56,22,dark);
+    line(x,50,x,56,dark);
+    line(x+21,50,x+21,56,dark);
+    g.text(x+8,52,"o---o",oak);
+    g.text(x+9,53,"\\_/",straw);
+  }
+  shelf(100,57,58,timber);
+  for (const x of [102,129,157]) bar(x-2,60,4,dark);
+  bar(103,59,52,dark);
+  stamp(102,39,[" .----------. ","(------------)"," \\  .      /  ","  '.____.'    ","    '---'     "],[white,tin,tin,blue,blue]);
+  stamp(120,42,[" .------------------.  ","  \\                  \\ ","   '=================='","    '-----------------'"],[chalk,oak,straw,timber]);
+  stamp(124,41,["  \\\\|/          ","  -({======--.  ","  // '-------'  "],[leaf,white,leaf]);
+  g.text(124,42,"  -({",leaf);
+  g.text(130,43,"'-------'",chalk);
+  stamp(145,46,[" .------. "," |:    :| "," |:    :| "," |:    :| "," |:    :| "," |======| "," '------' "],[tin,tin,blue,blue,blue,tin,blue]);
+
+  g.text(110,41,":|",tin);
+  g.text(106,42,"--",mul(blue,.6));
+  g.text(134,42,"....",mul(white,.54));
+  for(let j=0;j<5;j++) {
+    g.text(146,47+j,"|:",mul(blue,.72));
+    g.text(150,47+j,":|",tin);
+  }
+
+  // Tall cupboard in perspective, recessed from the worktop.
+  for(let i=0;i<31;i++) {
+    const x=164+i, y=24-Math.round(i*.25), bottom=58+Math.round(.45*i);
+    for(let j=y;j<=bottom;j++) g.set(x,j," ",dark);
+    const edge=i===0 || i===30 || i===15;
+    if(edge) line(x,y,x,bottom,i===15?dark:timber);
+    const mid=38+Math.round(i*.15);
+    if([2,13,17,28].includes(i)) {
+      line(x,y+4,x,mid-2,dark);
+      line(x,mid+2,x,bottom-4,dark);
+    }
+    if(i%15>=2 && i%15<=13) {
+      for(const j of [y+4,mid-2,mid+2,bottom-4]) g.set(x,j,"-",dark);
+    }
+    for(const j of [y,y+2,38+Math.round(i*.15),bottom-2,bottom])
+      g.set(x,j,"-",j===y?oak:j===bottom?dark:timber);
+  }
+  for (const x of [175,183]) {
+    g.text(x,34,"o",straw); g.text(x,35,"U",oak);
+  }
+  for(let i=0;i<5;i++) for(let j=0;j<34;j++) {
+    g.set(159+i,21+j+Math.round(i*.65),i%3?" ":":",dark);
+  }
+  line(159,21,164,24,timber);
+  line(159,21,159,54,dark);
+  line(159,54,164,58,dark);
+  line(159,21,188,15,dark);
+  line(188,15,194,17,timber);
+
+  const dust = [];
+  {
+    const r = rng(4701);
+    for (let i = 0; i < 44; i++) {
+      dust.push({
+        x: 104 + r() * 58,
+        y: 36 + r() * 35,
+        ax: .7 + r() * 1.6, ay: .5 + r() * 1.2,
+        sx: .12 + r() * .22, sy: .10 + r() * .18,
+        ph: r() * Math.PI * 2, ph2: r() * Math.PI * 2,
+        tw: .5 + r() * 1.3
+      });
+    }
+  }
+
+  return { sways, dust };
+}});
+
+// ######################################################################
+//  RENDER
+// ######################################################################
+function mount() {
+const def = SCENES[0];
+const grid = new Grid(W, H);
+const light = new Light();
+const fx = def.build(grid, light) || {};
+
+// 纯 ASCII 自检
+{
+  const bad = new Set();
+  for (const ch of grid.c) if (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) > 126) bad.add(ch);
+  if (bad.size) console.warn("non-ASCII glyphs in grid:", [...bad]);
+}
+
+const canvas = document.getElementById("art");
+const ctx = canvas.getContext("2d");
+const dpr = Math.min(devicePixelRatio || 1, 2);
+canvas.width = W * CW * dpr;
+canvas.height = H * CH * dpr;
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+const [base, bctx] = layer(W, H, dpr);
+bctx.fillStyle = "#000";
+bctx.fillRect(0,0,W*CW,H*CH);
+for (let i = 0; i < grid.c.length; i++) {
+  if (grid.c[i] !== " " && grid.f[i]) drawCell(bctx, i % W, Math.floor(i / W), grid.c[i], grid.f[i]);
+}
+
+const media = matchMedia("(prefers-reduced-motion: reduce)");
+let enabled = !media.matches;
+let frame = 0, last = 0;
+const toggle = document.getElementById("toggle");
+
+function sync() {
+  toggle.textContent = enabled ? "暂停动态" : "播放动态";
+  toggle.setAttribute("aria-pressed", String(enabled));
+}
+
+function drawSteam(t) {
+  for(const [x,y,ch,col,amp,speed,phase] of fx.sways) {
+    drawCell(ctx,Math.round(x+amp*Math.sin(t*speed+phase)),y,ch,col);
+  }
+}
+
+function drawDust(t) {
+  ctx.font = FONT;
+  for (const m of fx.dust) {
+    const x = m.x + Math.sin(t * m.sx + m.ph) * m.ax;
+    const y = m.y + Math.sin(t * m.sy + m.ph2) * m.ay;
+    const a = .10 + .30 * (.5 + .5 * Math.sin(t * m.tw + m.ph));
+    ctx.globalAlpha = a;
+    ctx.fillStyle = css([202, 216, 202]);
+    ctx.fillText(hash(m.x | 0, m.y | 0, 3) < .5 ? "." : "'", x * CW + CW / 2, y * CH + CH / 2 + .5);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw(f = 0) {
+  ctx.drawImage(base, 0, 0, W * CW, H * CH);
+  const t = f / 15;
+  for(let y=52;y<=56;y++) for(let x=60;x<74;x++) {
+    const i=y*W+x;
+    if(grid.t[i]) {
+      ctx.fillStyle="#000";
+      ctx.fillRect(x*CW,y*CH,CW,CH);
+      drawCell(ctx,x,y,grid.c[i],grid.f[i],.84+.16*Math.sin(f*.85+x*1.3+y)*Math.sin(f*.37+y));
+    }
+  }
+  if (!enabled || !f) return;
+  drawSteam(t);
+  drawDust(t);
+}
+
+toggle.onclick = () => { enabled = !enabled; sync(); draw(); };
+media.addEventListener("change", () => { enabled = !media.matches; sync(); draw(); });
+sync();
+draw();
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!enabled || document.hidden || now - last < 1000 / 15) return;
+  last = now;
+  draw(++frame);
+}
+requestAnimationFrame(tick);
+
+document.getElementById("save").onclick = () => {
+  const rows = Array.from({ length: H }, (_, y) => grid.c.slice(y * W, (y + 1) * W));
+  const blob = new Blob([rows.map(r => r.join("")).join("\n")], { type: "text/plain;charset=ascii" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "hakurei-kitchen-200x72.txt"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+window.sceneArt = {
+  cols: W, rows: H, grid, render: draw,
+  get animated() { return enabled; },
+  get frame() { return frame; }
+};
+}
+mount();
+</script></body></html>

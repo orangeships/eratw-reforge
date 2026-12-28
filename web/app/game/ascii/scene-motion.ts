@@ -1,6 +1,4 @@
-import gardenMotion from "../../../../modernization/assets/scenes/shrine-niwa/background.motion.json";
-import corridorMotion from "../../../../modernization/assets/scenes/shrine-roka/background.motion.json";
-import onsenMotion from "../../../../modernization/assets/scenes/shrine-onsen/background.motion.json";
+import { artworkId, authoredSceneMotion } from "./authored-scene-art.js";
 import type { GameState } from "../../../../modernization/runtime/state/game-state.js";
 import { currentRegionWeather } from "../../../../modernization/runtime/weather/region-override.js";
 import { WEATHER_ID } from "../../../../modernization/runtime/weather/constants.js";
@@ -69,7 +67,7 @@ export interface MotionProfile {
   cols: number; rows: number; aspect: number;
   rainWindows?: readonly Rect[];
   shelters?: readonly Rect[];
-  ambient: "tea" | "leaves" | "onsen" | "dust";
+  ambient: "tea" | "leaves" | "onsen" | "dust" | "none";
 }
 
 /** Row masks follow the sloping paper-screen edges in the approved P4 sketch.
@@ -87,26 +85,52 @@ function slopedWindow(x0: number, x1: number, top0: number, top1: number, bottom
   }
   return rows;
 }
-const STOREHOUSE_WINDOWS: readonly Rect[] = [[183, 32, 212, 40]];
+const STOREHOUSE_WINDOWS: readonly Rect[] = [[122, 21, 141, 26]];
 const MAIN_HALL_WINDOWS: readonly Rect[] = [
-  ...slopedWindow(17, 59, 31, 37, 81, 66),
-  ...slopedWindow(240, 283, 37, 31, 66, 81),
+  ...slopedWindow(11, 39, 21, 25, 54, 44),
+  ...slopedWindow(160, 189, 25, 21, 44, 54),
 ];
+
+/** Round window: per-row spans inside the ellipse, so precipitation never reaches the wall around it. */
+function roundWindow(cx: number, cy: number, rx: number, ry: number): Rect[] {
+  const inside = (x: number, y: number) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  const rows: Rect[] = [];
+  for (let y = cy - ry; y <= cy + ry; y++) {
+    let run: number | undefined;
+    for (let x = cx - rx; x <= cx + rx + 1; x++) {
+      const open = x <= cx + rx && inside(x, y);
+      if (open && run === undefined) run = x;
+      else if (!open && run !== undefined) { rows.push([run, y, x - 1, y]); run = undefined; }
+    }
+  }
+  return rows;
+}
+// Glass only: frames, walls and curtains stay dry. Mullions stay inside the opening, as in the other windowed rooms.
+const FAIRY_HALL_WINDOW: readonly Rect[] = roundWindow(158, 26, 15, 9);
+const SUNNY_ROOM_WINDOW: readonly Rect[] = [[148, 15, 170, 37]];
+const KITCHEN_WINDOW: readonly Rect[] = [[102, 19, 133, 32]];
 
 /** Coordinates match the authored character grids. Weather never paints across walls. */
 export function motionProfile(sceneId: string, exposed: boolean): MotionProfile {
-  switch (sceneId) {
+  const native = authoredSceneMotion(sceneId);
+  switch (artworkId(sceneId)) {
+    case "title-moonlit-approach": return { cols: 200, rows: 80, aspect: 3 / 2, rainWindows: [], ambient: "none" };
     case "tikurin-eientei-gate": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: [[0, 0, 199, 71]], ambient: "leaves" };
-    case "shrine-niwa": return { cols: 300, rows: 108, aspect: 5 / 3, rainWindows: gardenMotion.weatherWindows as unknown as readonly Rect[], ambient: "leaves" };
+    case "shrine-niwa": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: native?.weatherWindows ?? [], ambient: "leaves" };
     case "shrine-forest": return { cols: 200, rows: 72, aspect: 5 / 3, ambient: "leaves" };
     case "shrine-reimu-room": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: [], ambient: "dust" };
-    case "shrine-roka": return { cols: 300, rows: 108, aspect: 5 / 3, rainWindows: corridorMotion.weatherWindows as unknown as readonly Rect[], ambient: "dust" };
-    case "shrine-storehouse": return { cols: 300, rows: 108, aspect: 5 / 3, rainWindows: STOREHOUSE_WINDOWS, ambient: "dust" };
-    case "shrine-hondou": return { cols: 300, rows: 108, aspect: 5 / 3, rainWindows: MAIN_HALL_WINDOWS, ambient: "dust" };
-    case "shrine-ima": return { cols: 300, rows: 108, aspect: 5 / 3, rainWindows: [[221, 22, 293, 55]], ambient: "tea" };
+    case "shrine-fairy-hall": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: FAIRY_HALL_WINDOW, ambient: "dust" };
+    case "shrine-sunny-room": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: SUNNY_ROOM_WINDOW, ambient: "dust" };
+    case "shrine-kitchen": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: KITCHEN_WINDOW, ambient: "dust" };
+    case "shrine-roka": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: native?.weatherWindows ?? [], ambient: "dust" };
+    case "shrine-storehouse": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: STOREHOUSE_WINDOWS, ambient: "dust" };
+    case "shrine-hondou": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: MAIN_HALL_WINDOWS, ambient: "dust" };
+    case "shrine-ima": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: [[147, 15, 195, 36]], ambient: "tea" };
     case "shrine-sando": return { cols: 200, rows: 72, aspect: 5 / 3, shelters: [[57, 36, 120, 50]], ambient: "leaves" };
-    case "shrine-onsen": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: onsenMotion.weatherWindows as unknown as readonly Rect[], ambient: "onsen" };
-    default: return { cols: 100, rows: 50, aspect: 0, ambient: exposed ? "leaves" : "dust" };
+    case "shrine-onsen": return { cols: 200, rows: 72, aspect: 5 / 3, rainWindows: native?.weatherWindows ?? [], ambient: "onsen" };
+    default:
+      if (native) return { cols: native.cols, rows: native.rows, aspect: 5 / 3, rainWindows: native.weatherWindows ?? [], ambient: "none" };
+      return { cols: 100, rows: 50, aspect: 0, ambient: exposed ? "leaves" : "dust" };
   }
 }
 
@@ -163,9 +187,9 @@ export function motionGlyphs(profile: MotionProfile, weather: SceneWeather, seed
       }
     });
   });
-  if (!ambient) return glyphs;
+  if (!ambient || profile.ambient === "none") return glyphs;
   if (profile.ambient === "tea" || profile.ambient === "onsen") {
-    const sources = profile.ambient === "tea" ? [[156, 55, 9], [176, 61, 6]] : [[74, 46, 13], [103, 48, 15], [133, 45, 12]];
+    const sources = profile.ambient === "tea" ? [[104, 37, 6], [117, 41, 4]] : [[74, 46, 13], [103, 48, 15], [133, 45, 12]];
     for (const [sx, sy, height] of sources) for (let i = 0; i < 14; i++) {
       const phase = fraction(i / 14 + seconds / 5);
       put(sx + Math.sin(phase * 5 + seconds * 0.5 + sx) * (1 + phase * 3), sy - phase * height, i % 3 ? "." : "'", "#cfcebc", (1 - phase) * 0.5);

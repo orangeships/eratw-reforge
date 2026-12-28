@@ -7,17 +7,8 @@
  * 16-slot BUFF and subtracts the held value from both MAXBASE (cap)
  * and BASE (current), then zeros the BUFF slot.
  *
- * In the modern runtime the BUFF namespace is currently empty —
- * `@BUFF_BASE` is only called by the magic-DLC subsystem (DLC) and
- * the QOL_TEMP buff table (deferred). BUFF_RESET therefore currently
- * becomes a clean no-op (the BUFF map is empty, the inner `SIF ==
- * 0` short-circuits). The function is real and faithful so a future
- * `@BUFF_BASE` writer (DLC port) drops in without changes here.
- *
- * **`@BUFF_BASE` (COMMON.ERB:719-758)** — adds `変動値` to
- * `BUFF:ARG:強化能力` and to the live `MAXBASE:ARG:強化能力` and
- * `BASE:ARG:強化能力`. Defer to the DLC port. Modeled here as a
- * documented stub so the API is wired.
+ * Meal, prayer, item and night-event buffs share this ledger. Its reset
+ * removes the accumulated delta once even when a day ends during sleep.
  */
 
 import type { CharaSlot, GameState } from "./game-state.js";
@@ -29,10 +20,7 @@ const BUFF_SLOT_COUNT = 16;
  * Faithful port of `@BUFF_RESET` (COMMON.ERB:765-776). Iterates every
  * chara's BUFF map; for each non-zero BUFF slot, subtracts the held
  * value from MAXBASE and BASE (clamped at 0), then zeros the BUFF slot.
- *
- * In a clean modern trial every BUFF map is empty and this is a no-op.
- * When a future `@BUFF_BASE` writer lands (DLC magic-system), it
- * becomes a real cap-and-current decrement.
+ * Existing callers keep their slot references across the reset.
  */
 export function resetBuff(state: GameState): void {
   for (const slot of allSlots(state)) {
@@ -56,11 +44,7 @@ export function resetBuff(state: GameState): void {
 /**
  * Faithful port of `@BUFF_BASE` (COMMON.ERB:719-758). Adds `delta` to
  * BUFF:ARG:強化能力 and to the live MAXBASE/BASE on the chara.
- *
- * **Defer**: this helper has no consumer in the modern runtime yet
- * (only the magic-DLC and QOL_TEMP subsystems call it, both deferred).
- * Implemented faithfully so the magic-DLC port drops in without
- * touching the BUFF infrastructure.
+ * The caller decides eligibility and computes the original stat-specific cap.
  */
 export function buffBase(
   slot: CharaSlot,

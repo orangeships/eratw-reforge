@@ -5,14 +5,17 @@ import type { PromptAnswer, PromptSpec } from "../prompt.js";
 import { pickOne } from "../prompt.js";
 import { cloneGameState } from "../../state/game-state.js";
 import { addItem, itemCount, ITEM_ID, removeItem } from "../../state/items.js";
-import { buffBase } from "../../state/buff.js";
+import { atPlayerBase } from "../../world/location-predicates.js";
+import { setSlotLocation } from "../../world/room-id-location.js";
+import { startDate } from "../../world/date-session.js";
 import {
-  BASE_ID,
+  BASE_ID, CFLAG_ID, TALENT_ID,
   EXP_ID,
   FLAG_ID,
   advanceTimeTicks,
 } from "../../state/settlement.js";
-import { canAfford, pay } from "../../state/money.js";
+import { pay } from "../../state/money.js";
+import { getTflag, setTflag, TFLAG_ID } from "../../state/tflag.js";
 import type { ObservationEvent } from "../../../schemas/types.js";
 
 const LOCATION = "守矢神社:社務所";
@@ -21,6 +24,7 @@ const CLOSE_MINUTE = 1200;
 const BIT_SPECIAL_DRAWN = 1 << 3;
 const BIT_SPECIAL_STAT = 1 << 4;
 const BOX_SIZE = 300;
+const FORTUNE_SKIP_THRESHOLDS: Readonly<Record<number, number>> = { 1: 130, 2: 130, 3: 60, 4: 60, 5: 25 };
 
 type Payment = {
   id: string;
@@ -49,12 +53,13 @@ function freshBox(): number[] {
 }
 
 function selections(answer: PromptAnswer | undefined): readonly (number | string)[] {
-  return answer?.kind === "pick_sequence" ? answer.values : [];
+  return answer?.kind === "pick_sequence" ? answer.values : answer?.kind === "pick_one" ? [answer.value] : [];
 }
 
 function paymentOptions(state: CommandContext["state"]): PromptSpec {
   const seals = itemCount(state, ITEM_ID.守矢之守札);
-  return pickOne("守矢神签，绝赞贩卖中！\n接待员带着亲切的笑容，指了指身旁写着「布施箱」的箱子。\n「单抽 3000 日元、20 筹码，或者 5 张守矢守札。要试试吗？」", [
+  const intro = ((state.flagStore[FLAG_ID.おみくじ] ?? 0) & 4) ? "" : "守矢神签，绝赞贩卖中！\n「一定能让你捞回本哦。」接待员笑着指了指布施箱。\n";
+  return pickOne(intro + `手持 ${state.money} 円 · ${state.casinoChips ?? 0} 筹码 · ${seals} 张守札\n这次怎么抽？`, [
     ...PAYMENTS.map((payment) => ({
       id: payment.id,
       label: payment.label,
@@ -143,23 +148,137 @@ function prizeScene(value: number, result: string): string[] {
   ];
 }
 
-function moriyaPrompt(ctx: CommandContext): PromptSpec | null {
-  const values = selections(ctx.promptAnswer);
-  const flags = ctx.state.flagStore[FLAG_ID.おみくじ] ?? 0;
-  if (values.length === 0 && (flags & BIT_SPECIAL_DRAWN) !== 0) {
-    return pickOne("这个签箱已经抽中过特等奖，要怎么处理？", [
-      { id: "box:continue", label: "继续抽这个箱子" },
-      { id: "box:new", label: "换一个新的签箱" },
+const shrineMembers = [31, 32, 33];
+function memberName(state: CommandContext["state"], id: number): string {
+  return state.charas[id]?.callName || ["早苗", "神奈子", "诹访子"][id - 31]!;
+}
+
+// Earlier builds wrote a prize to the active-date flag. A detached value
+// without a date or companion is an unredeemed ticket in those saves.
+function ticket(state: CommandContext["state"]) {
+  const active = state.flagStore[FLAG_ID.守矢神簽約会的対象] ?? 0;
+  if (state.dateSession || state.flagStore[FLAG_ID.デート相手] || state.charas[active]?.state.CFLAG[CFLAG_ID.同行]) return 0;
+  const id = state.flagStore[FLAG_ID.守矢约会権] ?? active;
+  return shrineMembers.includes(id) ? id : 0;
+}
+
+function redeem(ctx: CommandContext, id: number) {
+  const state = cloneGameState(ctx.state);
+  const partner = state.charas[id]!;
+  state.flagStore[FLAG_ID.守矢约会権] = 0;
+  state.flagStore[FLAG_ID.守矢神簽約会的対象] = id;
+  const lines = ["「请稍等一下！」里面传来了招呼声。"];
+  const s = partner.state;
+  if (s.CFLAG[CFLAG_ID.睡眠] || s.CFLAG[CFLAG_ID.衰弱]) {
+    s.CFLAG[CFLAG_ID.睡眠] = s.CFLAG[CFLAG_ID.衰弱] = 0;
+    s.BASE[BASE_ID.体力] = Math.trunc((s.MAXBASE[BASE_ID.体力] ?? 0) / 2);
+    s.TALENT[TALENT_ID.心情] = -1;
+    lines.push("「啊、让您久等了。」对方看上去还有些困倦。");
+  }
+  const home = atPlayerBase(state, 0);
+  if (home) for (const slot of Object.values(state.charas)) {
+    if (slot.state.CFLAG[CFLAG_ID.同行]) slot.state.CFLAG[CFLAG_ID.同行] = 0;
+  }
+  setSlotLocation(partner, state.master.location);
+  state.master.state.CFLAG[CFLAG_ID.同行] = s.CFLAG[CFLAG_ID.同行] = home ? 180 : 60;
+  if (!home) startDate(state, { partner: id, source: "legacy" });
+  lines.push(`使用了与${memberName(state, id)}的约会券。` + (home ? "接下来可以一起行动三小时。" : "约会开始了。"));
+  return { state, outcome: "ok" as const, events: [
+    ...lines.map(text => ({ kind: "NARRATION" as const, timestamp: ctx.now(), text })), ...advanceTimeTicks(state, 3),
+  ] };
+}
+
+type Draw = { value: number; notices: string[]; substitute?: string };
+type Lottery = { payment: Payment; useCharm: boolean; draws: Draw[]; box: number[]; special: boolean; luck: number };
+type Plan = Lottery | { redeem: number } | null;
+
+// Replay only the box and the choice sequence. Opening a prompt cannot debit
+// money, advance the clock, apply a prize or mutate the persisted box.
+function* planLottery(ctx: CommandContext): Generator<PromptSpec, Plan, string> {
+  const state = ctx.state;
+  const right = ticket(state);
+  if (right) {
+    const decision = yield pickOne("还持有一张守矢神社的约会券。", [
+      { id: "redeem", label: "行使和" + memberName(state, right) + "的约会权",
+        disabled: !state.charas[right] || !!state.charas[right]?.state.CFLAG[CFLAG_ID.出禁] },
+      { id: "draw", label: "继续抽签" }, { id: "cancel", label: "返回" },
     ]);
+    if (decision === "redeem") return { redeem: right };
   }
-  if (values.length === 0 || (values.length === 1 && String(values[0]).startsWith("box:"))) {
-    return paymentOptions(ctx.state);
+  const payId = yield paymentOptions(state);
+  const payment = PAYMENTS.find(entry => entry.id === payId)!;
+  let useCharm = false;
+  if (payment.draws === 1 && !payment.seals && itemCount(state, ITEM_ID.開運大紋) > 0) {
+    useCharm = (yield pickOne("要使用兔符「开运大纹」吗？", [
+      { id: "charm:use", label: "使用（最多跳过 5 张七等奖或更差的签）" },
+      { id: "charm:keep", label: "保留兔符，正常抽签" },
+    ])) === "charm:use";
   }
-  return null;
+  let box = state.moriyaOmikujiBox?.slice() ?? freshBox();
+  let special = !!((state.flagStore[FLAG_ID.おみくじ] ?? 0) & BIT_SPECIAL_DRAWN);
+  let luck = getTflag(state, TFLAG_ID.幸運補正);
+  const draws: Draw[] = [];
+  for (let i = 0; i < payment.draws; i++) {
+    const notices: string[] = [];
+    if (special && box.length) {
+      const answer = yield pickOne(`第 ${i + 1} 抽前，这个签箱已经开出特等奖，还剩 ${box.length} 根签。要换箱吗？`, [
+        { id: "box:continue", label: "继续抽这个箱子" },
+        { id: "box:new", label: "换一个新的签箱" },
+      ]);
+      if (answer === "box:new") {
+        box = freshBox();
+        special = false;
+        notices.push("「那么就更换签箱吧。」接待员收起旧箱，搬来一个新签箱。");
+      }
+    }
+    function take() {
+      if (!box.length) {
+        box = freshBox();
+        special = false;
+        notices.push("「这一箱已经抽完了，请稍等。」接待员准备好了新的签箱。");
+      }
+      return box.splice(ctx.rng.int(box.length), 1)[0]!;
+    }
+    let value = take();
+    for (let skip = 0; useCharm && skip < 5 && value >= 60; skip++) {
+      notices.push("兔符「开运大纹」发动，跳过了一张低等奖签！");
+      value = take();
+    }
+    while (value >= (FORTUNE_SKIP_THRESHOLDS[luck] ?? Infinity)) {
+      luck--;
+      notices.push("博丽神签的好运生效，又抽了一根签。");
+      value = take();
+    }
+    if (value === 0) special = true;
+    const draw: Draw = { value, notices };
+    if (value >= 1 && value <= 3 && state.charas[value + 30]?.state.CFLAG[CFLAG_ID.出禁]) {
+      draw.substitute = yield pickOne(`第 ${i + 1} 抽中了一等奖！可惜${memberName(state, value + 30)}现在无法赴约。要换什么？`, [
+        { id: "refund", label: "返还 3000 円" },
+        ...shrineMembers.map(id => ({ id: String(id), label: memberName(state, id) + "的约会权",
+          disabled: !state.charas[id] || !!state.charas[id]?.state.CFLAG[CFLAG_ID.出禁] })),
+        { id: "seals", label: "不需要约会券，领取 50 张守矢守札" },
+      ]);
+    }
+    draws.push(draw);
+  }
+  return { payment, useCharm, draws, box, special, luck };
+}
+
+function lottery(ctx: CommandContext): Plan | PromptSpec {
+  const steps = planLottery(ctx);
+  let step = steps.next();
+  for (const value of selections(ctx.promptAnswer)) {
+    if (step.done || value === "cancel" || !step.value.options.some(o => !o.disabled && o.id === value)) return null;
+    step = steps.next(String(value));
+  }
+  return step.value;
 }
 
 function checkMoriya(ctx: CommandContext): { ok: true } | { ok: false; reason: { kind: "precondition"; message: string } } {
   const minute = nowMinute(ctx.state);
+  const active = ctx.state.flagStore[FLAG_ID.守矢神簽約会的対象];
+  if (active && (ctx.state.dateSession?.partner === active || ctx.state.charas[active]?.state.CFLAG[CFLAG_ID.同行]))
+    return { ok: false, reason: { kind: "precondition", message: "现在可不是抽签的时候，约会的时间一分一秒也不能浪费哦！" } };
   if (ctx.state.master.location !== LOCATION) return { ok: false, reason: { kind: "precondition", message: "需要在守矢神社社务所抽签。" } };
   if (minute < OPEN_MINUTE || minute > CLOSE_MINUTE) return { ok: false, reason: { kind: "precondition", message: "社务所目前不营业。" } };
   if ((ctx.state.flagStore[FLAG_ID.時間停止] ?? 0) !== 0) return { ok: false, reason: { kind: "precondition", message: "时间停止中不能抽签。" } };
@@ -167,21 +286,29 @@ function checkMoriya(ctx: CommandContext): { ok: true } | { ok: false; reason: {
   return { ok: true };
 }
 
-function awardRank(state: ReturnType<typeof cloneGameState>, value: number): string {
+function awardRank(state: ReturnType<typeof cloneGameState>, value: number, substitute?: string): string {
   if (value === 0) {
     const stat = ((state.flagStore[FLAG_ID.おみくじ] ?? 0) & BIT_SPECIAL_STAT) === 0 ? BASE_ID.体力 : BASE_ID.気力;
     state.flagStore[FLAG_ID.おみくじ] = (state.flagStore[FLAG_ID.おみくじ] ?? 0) ^ BIT_SPECIAL_STAT | BIT_SPECIAL_DRAWN;
-    buffBase(state.master, stat, 50);
+    state.master.state.MAXBASE[stat] = (state.master.state.MAXBASE[stat] ?? 0) + 50;
     return `特等奖：${stat === BASE_ID.体力 ? "体力" : "气力"}上限 +50`;
   }
   if (value <= 3) {
-    const target = value + 30;
-    state.flagStore[FLAG_ID.守矢神簽約会的対象] = target;
-    return `一等奖：获得与${target === 31 ? "早苗" : target === 32 ? "神奈子" : "诹访子"}约会的权利`;
+    if (substitute === "refund") {
+      state.money += 3000;
+      return "一等奖：返还 3000 円。";
+    }
+    if (substitute === "seals") {
+      addItem(state, ITEM_ID.守矢之守札, 50);
+      return "一等奖：改领守矢守札 ×50。";
+    }
+    const target = substitute ? Number(substitute) : value + 30;
+    state.flagStore[FLAG_ID.守矢约会権] = target;
+    return `一等奖：获得与${memberName(state, target)}约会的权利。再次中奖会替换未使用的约会券。`;
   }
   if (value <= 8) {
     for (const slot of Object.values(state.charas)) {
-      slot.state.TALENT[15] = 1;
+      slot.state.TALENT[TALENT_ID.心情] = 1;
       slot.state.BASE[BASE_ID.憤怒] = 0;
     }
     for (const id of [BASE_ID.体力, BASE_ID.気力, BASE_ID.精力, BASE_ID.TSP]) {
@@ -192,18 +319,15 @@ function awardRank(state: ReturnType<typeof cloneGameState>, value: number): str
     return "二等奖：幸福的奇迹恢复了状态";
   }
   if (value <= 14) {
-    const expIds = [EXP_ID.会話経験, EXP_ID.戦闘経験, EXP_ID.学習経験];
-    const chosen = expIds.reduce((best, id) =>
-      (state.master.state.EXP[id] ?? 0) < (state.master.state.EXP[best] ?? 0) ? id : best,
-    expIds[0]!);
-    state.master.state.EXP[chosen] = (state.master.state.EXP[chosen] ?? 0) + 10;
-    const shrineExp: readonly [number, number][] = [[31, EXP_ID.会話経験], [32, EXP_ID.戦闘経験], [33, EXP_ID.学習経験]];
-    for (const [charaNum, expId] of shrineExp) {
-      const slot = state.charas[charaNum];
-      if (slot) slot.state.EXP[expId] = (slot.state.EXP[expId] ?? 0) + 5;
-    }
+    const exp = state.master.state.EXP;
+    const talk = exp[EXP_ID.会話経験] ?? 0, fight = exp[EXP_ID.戦闘経験] ?? 0, study = exp[EXP_ID.学習経験] ?? 0;
+    const index = talk < fight && talk < study ? 0 : fight < study ? 1 : 2;
+    const skill = [EXP_ID.会話経験, EXP_ID.戦闘経験, EXP_ID.学習経験][index]!;
+    exp[skill] = (exp[skill] ?? 0) + 10;
+    const teacher = state.charas[31 + index];
+    if (teacher) teacher.state.EXP[skill] = (teacher.state.EXP[skill] ?? 0) + 5;
     advanceTimeTicks(state, 20);
-    return "三等奖：守矢训练营让一项经验 +10";
+    return `三等奖：${memberName(state, 31 + index)}亲自指导，${["会话", "战斗", "学习"][index]}经验 +10。`;
   }
   if (value <= 24) {
     for (const id of [56, 51, 52, 53]) addItem(state, id, 1);
@@ -245,55 +369,49 @@ export const moriyaOmikujiHandlerEntry: HandlerEntry = {
   commandNo: 435,
   gateStatus: "complete",
   stagedPrompt: true,
-  prompt: moriyaPrompt,
+  prompt(ctx) {
+    if (!checkMoriya(ctx).ok) return null;
+    const plan = lottery(ctx);
+    return plan && "kind" in plan ? plan : null;
+  },
   execCheck: (ctx) => {
     const result = checkMoriya(ctx);
     return result.ok ? { ok: true } : result;
   },
   handler: (ctx) => {
+    const plan = checkMoriya(ctx).ok ? lottery(ctx) : null;
+    if (!plan || "kind" in plan) return { state: cloneGameState(ctx.state), events: [], outcome: "noop" };
+    if ("redeem" in plan) return redeem(ctx, plan.redeem);
+    const { payment, useCharm, draws, box, special, luck } = plan;
     const next = cloneGameState(ctx.state);
-    const values = selections(ctx.promptAnswer);
-    if (values.includes("cancel")) return { state: next, events: [], outcome: "noop" as const };
-    const boxChoice = values.find((value) => typeof value === "string" && value.startsWith("box:"));
-    const paymentId = values.find((value) => typeof value === "string" && value.startsWith("pay:"));
-    if (boxChoice === "box:new") {
-      next.moriyaOmikujiBox = freshBox();
-      next.flagStore[FLAG_ID.おみくじ] = (next.flagStore[FLAG_ID.おみくじ] ?? 0) & ~BIT_SPECIAL_DRAWN;
+    if (ticket(next)) {
+      next.flagStore[FLAG_ID.守矢约会権] = ticket(next);
+      next.flagStore[FLAG_ID.守矢神簽約会的対象] = 0;
     }
-    const payment = PAYMENTS.find((entry) => entry.id === paymentId);
-    if (!payment) return { state: next, events: [], outcome: "blocked" as const, failReason: { kind: "precondition" as const, message: "需要选择抽签方式。" } };
-    const seals = itemCount(next, ITEM_ID.守矢之守札);
-    if (!canAfford(next, payment.yen) || (next.casinoChips ?? 0) < payment.chips || seals < payment.seals) {
-      return { state: next, events: [], outcome: "noop" as const, failReason: { kind: "precondition" as const, message: "资源不足。" } };
-    }
+    next.flagStore[FLAG_ID.おみくじ] = (next.flagStore[FLAG_ID.おみくじ] ?? 0) | (1 << 2);
     if (payment.yen) pay(next, payment.yen);
     next.casinoChips = Math.max(0, (next.casinoChips ?? 0) - payment.chips);
     removeItem(next, ITEM_ID.守矢之守札, payment.seals);
-    if (!next.moriyaOmikujiBox) next.moriyaOmikujiBox = freshBox();
+    if (useCharm) removeItem(next, ITEM_ID.開運大紋, 1);
+    next.moriyaOmikujiBox = box;
+    setTflag(next, TFLAG_ID.幸運補正, luck);
     const events: ObservationEvent[] = [];
     const narrate = (text: string) => events.push({ kind: "NARRATION", timestamp: ctx.now(), text });
     narrate(payment.yen ? "把钱投入布施箱，接待员笑着把签箱推到面前。" : payment.chips ? "付好了筹码，接待员笑着把签箱推到面前。" : "把守矢守札交给接待员，换来了抽签的机会。");
-    if (boxChoice === "box:new") narrate("「那么就更换签箱吧。」接待员收起旧箱，搬来一个新签箱。");
-    for (let draw = 0; draw < payment.draws; draw += 1) {
-      if (!next.moriyaOmikujiBox?.length) {
-        next.moriyaOmikujiBox = freshBox();
-        next.flagStore[FLAG_ID.おみくじ] = (next.flagStore[FLAG_ID.おみくじ] ?? 0) & ~BIT_SPECIAL_DRAWN;
-        narrate("「这一箱已经抽完了，请稍等。」接待员准备好了新的签箱。");
-      }
-      const box = next.moriyaOmikujiBox!;
-      const index = ctx.rng.int(box.length);
-      const value = box.splice(index, 1)[0]!;
+    for (const [draw, { value, notices, substitute }] of draws.entries()) {
+      notices.forEach(narrate);
       narrate(`【守矢神签 · 第 ${draw + 1} / ${payment.draws} 抽】\n从箱子里抽出一根神签，递给接待员。`);
       narrate(`接待员低头端详着签上的文字。\n……\n${REVEAL_LINES[value % REVEAL_LINES.length]}`);
-      const result = awardRank(next, value);
+      const result = awardRank(next, value, substitute);
       events.push({
         kind: "NARRATION", timestamp: ctx.now(),
-        text: prizeScene(value, result).join("\n"),
+        text: substitute ? result : prizeScene(value, result).join("\n"),
         surface: "omikuji", tone: value <= 14 ? "auspicious" : value >= 200 ? "notice" : "plain",
       });
     }
     narrate("「非常感谢，欢迎下次再来！」接待员笑着送你离开签箱前。");
-    advanceTimeTicks(next, 2);
+    if (!special) next.flagStore[FLAG_ID.おみくじ] &= ~BIT_SPECIAL_DRAWN;
+    events.push(...advanceTimeTicks(next, 2 * payment.draws));
     return {
       state: next,
       events,

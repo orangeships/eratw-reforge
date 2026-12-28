@@ -1,0 +1,10 @@
+{
+  "id": "shrine-ruins-bridge",
+  "location": "神社:夢幻遺跡・艦橋",
+  "displayName": "夢幻遺跡 艦橋",
+  "intro": "遗迹的舰桥，舷窗外是无尽的虚空。",
+  "exits": [
+    { "commandNo": 10825, "toLocation": "神社:夢幻遺跡・二階通路", "label": "返回 二階通路" }
+  ],
+  "backgroundImage": "scenes/shrine-ruins-bridge.webp"
+}

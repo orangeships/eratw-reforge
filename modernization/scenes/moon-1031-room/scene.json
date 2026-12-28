@@ -1,0 +1,13 @@
+{
+  "id": "moon-1031-room",
+  "location": "绵月亭:宝物庫",
+  "displayName": "绵月亭 宝物庫",
+  "intro": "绵月亭:宝物庫。",
+  "exits": [
+    {
+      "commandNo": 100068,
+      "toLocation": "绵月亭:一階回廊",
+      "label": "前往 一階回廊"
+    }
+  ]
+}

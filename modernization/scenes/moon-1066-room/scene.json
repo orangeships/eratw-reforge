@@ -1,0 +1,18 @@
+{
+  "id": "moon-1066-room",
+  "location": "纯狐邸:純狐邸・脱衣所",
+  "displayName": "纯狐邸 純狐邸・脱衣所",
+  "intro": "纯狐邸:純狐邸・脱衣所。",
+  "exits": [
+    {
+      "commandNo": 100108,
+      "toLocation": "纯狐邸:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 100109,
+      "toLocation": "纯狐邸:純狐邸・風呂",
+      "label": "前往 純狐邸・風呂"
+    }
+  ]
+}

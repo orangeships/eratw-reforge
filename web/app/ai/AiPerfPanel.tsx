@@ -8,7 +8,7 @@ import { localCommandTimings } from "../game/dev-command-gate.js";
 import { kojoWorkerTimings } from "../game/kojo-worker-client.js";
 
 const AI_ROUTE_GROUPS: ReadonlyArray<{ id: string; label: string; features: ReadonlySet<string> }> = [
-  { id: "l1", label: "L1 口上", features: new Set(["command-kojo", "counter-kojo", "ai-chat", "ambient-initiative"]) },
+  { id: "l1", label: "L1 口上", features: new Set(["command-kojo", "counter-kojo", "ai-chat", "ambient-initiative", "scene-traces", "continuation"]) },
   { id: "l2", label: "L2 角色认知", features: new Set(["agent-materialization"]) },
   { id: "l3", label: "L3 剧情导演", features: new Set(["narrative-director"]) },
 ];
@@ -18,8 +18,11 @@ const FEATURE_LABELS: Record<string, string> = {
   "counter-kojo": "反制口上",
   "ai-chat": "自由聊天",
   "ambient-initiative": "场景主动",
+  "scene-traces": "场景痕迹",
+  continuation: "持续动作",
   "agent-materialization": "夜间认知",
   "narrative-director": "剧情导演",
+  "local-play": "生活玩法",
 };
 
 const DONUT_PALETTE = ["#7fb3d5", "#e0a95f", "#d98b8b", "#9ab5ca", "#b0a8d9", "#8fbf9f"] as const;

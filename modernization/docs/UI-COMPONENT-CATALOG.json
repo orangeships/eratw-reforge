@@ -1,0 +1,890 @@
+{
+  "version": 1,
+  "designSpec": "modernization/docs/UI-DESIGN-SYSTEM.md",
+  "root": "repository",
+  "policy": "先按用途查找已有组件、动效、语义变量和资源。可用则复用，需要时扩展既有拥有者；新增条目应同时登记来源和用法。",
+  "entries": [
+    {
+      "id": "play-recipe-journal",
+      "kind": "component",
+      "source": "web/app/game/PlayRecipeJournal.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "故事手记中的生活做法收藏、可移植规则导出与导入。",
+      "use": "玩家展开手记才预览可用做法。主动接下后由场景备忘显示进度。导出只包含匿名规则与能力槽。",
+      "related": [
+        "web/app/ai/NarrativeStatusPanel.tsx",
+        "modernization/runtime/play/recipe-library.ts",
+        "modernization/runtime/play/presentation.ts",
+        "web/app/styles.css"
+      ]
+    },
+    {
+      "id": "theme-player",
+      "kind": "tokens",
+      "source": "web/app/game/ui-tokens.css",
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "玩家端基础字族、字号、灰阶、语义色与等待动效变量。",
+      "use": "新增共用样式从这里选 token；主题差异走主题变量。",
+      "related": [
+        "web/app/styles.css",
+        "web/app/game/ascii/ascii-ui.css",
+        "web/app/game/responsive-ui.css",
+        "web/app/game/immersive.css"
+      ],
+      "tokens": [
+        "--era-mono",
+        "--era-fs",
+        "--era-bg",
+        "--era-panel",
+        "--era-panel-raised",
+        "--era-line",
+        "--era-line-soft",
+        "--era-text",
+        "--era-muted",
+        "--era-green",
+        "--era-cyan",
+        "--era-blue",
+        "--era-gold",
+        "--era-motion-wait-cycle",
+        "--era-motion-wait-stagger",
+        "--era-motion-wait-lift"
+      ]
+    },
+    {
+      "id": "title-opening",
+      "kind": "component",
+      "source": "web/app/game/pre/Title.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "月下参道标题、读档槽与时间、开场章节、角色设定、口上检索与居所选择。",
+      "use": "保留 Title 的按钮和现有路由。标题画面通过 AsciiBackdrop 和场景登记表接入，修改月下参道从字符源文件生成静态与动效资源。",
+      "related": [
+        "web/app/game/pre/opening.css",
+        "web/app/game/pre/NewGameSetup.tsx",
+        "web/app/game/pre/KojoSelect.tsx",
+        "web/app/game/pre/ResidenceSelect.tsx",
+        "web/app/game/pre/NewGameOptions.tsx",
+        "web/app/game/pre/NewGameKojoUpdate.tsx",
+        "web/app/game/ascii/AsciiBackdrop.tsx",
+        "web/app/game/ascii/authored-scene-art.ts",
+        "modernization/scenes/title-moonlit-approach/background.source.html"
+      ]
+    },
+    {
+      "id": "opening-chapter",
+      "kind": "component",
+      "source": "web/app/game/pre/OpeningChapter.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "开场进度、当前称呼和已选居所。",
+      "use": "开场页传入当前步骤，沿用草稿和各页面自身的前进与返回逻辑。",
+      "related": ["web/app/game/pre/opening.css", "web/app/state/pre-game-store.ts"]
+    },
+    {
+      "id": "h-session-view",
+      "kind": "component",
+      "source": "web/app/game/HSessionView.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "幽会场景、人物与状态、连续口上回看、分支选择及结束操作。",
+      "use": "由 GameClient 传入当前地点、会话和工具栏，沿用 Runtime 的指令、立绘和对白队列。",
+      "related": [
+        "web/app/game/h-session.css",
+        "web/app/game/GameClient.tsx",
+        "web/app/game/GameStatusBar.tsx",
+        "web/app/game/ascii/AsciiBackdrop.tsx",
+        "web/app/game/PortraitSprite.tsx"
+      ]
+    },
+    {
+      "id": "dialog-focus",
+      "kind": "primitive",
+      "source": "web/app/game/dialog-focus.ts",
+      "exports": ["cycleDialogTab"],
+      "appliesTo": ["immersive"],
+      "summary": "弹窗内 Tab 和 Shift+Tab 循环导航。",
+      "use": "在弹窗的键盘处理器中调用。焦点随可用按钮、搜索框和可滚动阅读区变化，退出与确认仍由弹窗自己处理。",
+      "related": ["web/app/game/PromptMenu.tsx", "web/app/game/BugDuel.tsx"]
+    },
+    {
+      "id": "player-prompt-menu",
+      "kind": "component",
+      "source": "web/app/game/PromptMenu.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "命令和事件共用的选择菜单，支持内联、弹窗、角色筛选与分人指路。",
+      "use": "命令从 GameCommandPrompt 接入，活动从 GameEventOverlays 接入。PromptSpec 使用 rosterName 标注可筛选角色，selected 表示可切换的选中状态，guidance 携带逐人提示。提交原始选项 ID，由运行时复核。",
+      "related": ["web/app/game/GameCommandPrompt.tsx", "web/app/game/GameEventOverlays.tsx", "web/app/game/responsive-ui.css", "modernization/runtime/command/prompt.ts"]
+    },
+    {
+      "id": "game-command-surface",
+      "kind": "component",
+      "source": "web/app/game/GameCommandSurface.tsx",
+      "exports": ["GameCommandSurface", "PrevCommandFooter"],
+      "appliesTo": ["immersive"],
+      "summary": "主场景的行动区、对象过滤按钮和上回指令。",
+      "use": "用 gameCommandMenu 从运行时可用指令生成普通与训练会话共用的动作和过滤项。行动区沿用 CommandGrid，上一条指令从事件日志读取。",
+      "related": ["web/app/game/game-command-menu.ts", "web/app/game/CommandGrid.tsx", "web/app/game/HSessionView.tsx", "web/app/game/GameClient.tsx"]
+    },
+    {
+      "id": "game-command-prompt",
+      "kind": "component",
+      "source": "web/app/game/GameCommandPrompt.tsx",
+      "exports": ["GameCommandPrompt", "BugCatchingMenu", "isInlineCommandPrompt"],
+      "appliesTo": ["immersive"],
+      "summary": "运行时命令的选择与取消、简短选项的内联条件和捕虫入口。",
+      "use": "宿主确认当前阅读区空闲后才显示内联项。取消时只关闭空白的指令阅读区。捕虫继续使用 BugNet 和原命令回调。",
+      "related": ["web/app/game/PromptMenu.tsx", "web/app/game/BugNet.tsx", "web/app/game/GameClient.tsx"]
+    },
+    {
+      "id": "game-activity-screens",
+      "kind": "pattern",
+      "source": "web/app/game/useGameActivities.ts",
+      "exports": ["useGameActivities"],
+      "appliesTo": ["immersive"],
+      "summary": "弹幕、捕虫、采集的操作入口和持久化活动的场景切换。",
+      "use": "在 GameClient 睡眠跳转之后调用。beginActivity 接手点击时停止普通指令分发，保留活动自己的确认、进度和提交时机。",
+      "related": ["web/app/game/GameClient.tsx", "web/app/game/GatheringProgress.tsx", "web/app/game/DanmakuBattleScreen.tsx"]
+    },
+    {
+      "id": "game-event-overlays",
+      "kind": "component",
+      "source": "web/app/game/GameEventOverlays.tsx",
+      "exports": ["DateInvitationPanel", "GameEventOverlays"],
+      "appliesTo": ["immersive"],
+      "summary": "约会邀约与预约状态、路人和节日菜单、晨间回应、局势选择和外出遭遇。",
+      "use": "邀约按原队列回复对应伙伴。事件选项和结果复用既有面板，在各自的运行时会话上提交回答或继续。",
+      "related": ["web/app/game/PromptMenu.tsx", "web/app/game/EventChoicePanel.tsx", "web/app/game/GameClient.tsx"]
+    },
+    {
+      "id": "game-tool-panels",
+      "kind": "component",
+      "source": "web/app/game/GameTools.tsx",
+      "exports": ["ExComToolbar", "GameToolPanels", "useGameTools"],
+      "appliesTo": ["immersive"],
+      "summary": "普通行动和训练会话共用的工具栏、委托与查阅面板、设置弹窗。",
+      "use": "在宿主调用一次 useGameTools，两个会话槽位共享工具栏状态。工具内容优先在 ExComPanel 等现有组件内扩展。",
+      "related": ["web/app/game/ExComPanel.tsx", "web/app/game/CommissionPopup.tsx", "web/app/game/GameClient.tsx"]
+    },
+    {
+      "id": "walk-encounter-panels",
+      "kind": "component",
+      "source": "web/app/game/WalkEncounterPanels.tsx",
+      "exports": ["PrivateDoorPanel", "LockedDoorPanel", "WalkEncounterCard"],
+      "appliesTo": ["immersive"],
+      "summary": "私室门前、上锁房间和移动途中遭遇的选择与结果展示。",
+      "use": "门前回传访问编号和修订号。手动遭遇显式传入当前角色与结局口上，交由宿主推进到下一次遭遇。",
+      "related": ["web/app/game/EventChoicePanel.tsx", "web/app/game/AutomaticWalkEncounter.tsx", "web/app/game/GameClient.tsx"]
+    },
+    {
+      "id": "player-shell",
+      "kind": "component",
+      "source": "web/app/game/GameClient.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "玩家主界面、命令、场景与对话的组装入口。",
+      "use": "先在壳层找到现有槽位，再改对应小组件及样式。",
+      "related": [
+        "web/app/ScreenRouter.tsx",
+        "web/app/game/responsive-ui.css",
+        "web/app/game/immersive.css"
+      ]
+    },
+    {
+      "id": "danmaku-battle",
+      "kind": "component",
+      "source": "web/app/game/DanmakuBattleScreen.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "全屏弹幕胜负、按对手最高阶段训练和单人基础训练。",
+      "use": "从 GameClient 启动会话，战场按 Runtime 的配置和输入帧显示阶段、攻击力和结果。新增弹型时沿用同一战场。",
+      "related": [
+        "web/app/game/ascii/danmaku-renderer.ts",
+        "web/app/game/ascii/danmaku.css",
+        "modernization/runtime/state/danmaku-game.ts",
+        "modernization/runtime/state/danmaku-shrine.ts",
+        "modernization/runtime/state/danmaku-progress.ts"
+      ]
+    },
+    {
+      "id": "player-status",
+      "kind": "component",
+      "source": "web/app/game/GameStatusBar.tsx",
+      "exports": [
+        "default",
+        "TextGameInfoPanel",
+        "HSessionStatus",
+        "HTrainingStats"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "日期印章、时段与天气、TSP 和钱币状态栏，左栏对象情报、属性摘要与主角状态，训练状态投影。",
+      "use": "对象区可展开完整属性，通过 onOpenCharaInfo 查看对象详情，通过 onOpenMasterAbility 打开现有主角能力面板。",
+      "related": [
+        "web/app/game/ascii/AsciiEffects.tsx"
+      ]
+    },
+    {
+      "id": "command-grid",
+      "kind": "component",
+      "source": "web/app/game/CommandGrid.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "玩家动作按钮网格与可用性表现。",
+      "use": "正常动作走现有命令列表与回调，主界面使用已有命令布局。",
+      "related": [
+        "web/app/game/ImmersiveActionDock.tsx",
+        "web/app/game/ascii/AsciiCommandLine.tsx"
+      ]
+    },
+    {
+      "id": "excom-tools",
+      "kind": "component",
+      "source": "web/app/game/ExComPanel.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "角色能力、地图查找等玩家工具入口。",
+      "use": "新增同类工具优先进入已有 ExCOM 入口和面板。",
+      "related": [
+        "web/app/game/GameClient.tsx"
+      ]
+    },
+    {
+      "id": "item-illustration",
+      "kind": "component",
+      "source": "web/app/game/ItemIllustration.tsx",
+      "exports": ["ItemIllustration", "itemNote"],
+      "appliesTo": ["immersive"],
+      "summary": "背包与隙间商店共用的像素图标和中文物品说明。原版动态说明随当前亲密度、教养变化。",
+      "use": "传入物品编号与 itemGuide 当前说明，或房间钥匙 key。图标和译名按编号编辑 item-notes.json。说明优先使用原版 ERB，表格译文和补写见 item-explanations.zh.json，改后运行 build-item-explanations。",
+      "related": ["web/app/game/item-notes.json", "web/app/game/item-pixels.ts", "web/app/game/item-inventory.css", "web/app/game/InventoryPanel.tsx", "web/app/game/MorningMenuScreen.tsx", "modernization/glossary/item-explanations.zh.json", "modernization/scripts/build-item-explanations.ts"]
+    },
+    {
+      "id": "item-inventory",
+      "kind": "component",
+      "source": "web/app/game/InventoryPanel.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "晨间和日常共用的道具一览，含房间钥匙，每页最多十项。",
+      "use": "按名称、编号、说明、用途搜索或按类别筛选。保留动态说明，隐藏获取途径。使用按钮交由 Runtime 消耗，没有回调时只读展示。",
+      "related": ["web/app/game/item-guide.ts", "web/app/game/item-inventory.css", "web/app/game/MorningMenuScreen.tsx", "web/app/game/ExComPanel.tsx"]
+    },
+    {
+      "id": "story-table",
+      "kind": "component",
+      "source": "web/app/game/StoryTable.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "角色对话流中的跑团行动、主持回应和检定。",
+      "use": "在 InteractionBox 的当前会话中接住日常插曲、普通自填行动和多轮选稿。姓名、玩家、旁白和场外提问沿用姓名列，检定整行右对齐。只采纳选定的版本。",
+      "related": ["web/app/game/InteractionBox.tsx", "web/app/game/story-table.css", "web/app/ai/table-host.ts", "web/app/ai/everyday-scene.ts", "web/app/ai/conversation-turns.ts", "modernization/runtime/story/table-turn.ts", "modernization/runtime/story/table-checks.ts", "web/app/ai/NarrativeStatusPanel.tsx", "web/app/game/StoryReplyMenu.tsx"]
+    },
+    {
+      "id": "pinned-memories",
+      "kind": "component",
+      "source": "web/app/ai/PinnedMemories.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "对话中翻旧话、引用和置顶，手记中按人物回顾。",
+      "use": "展开后才读取当前分支可见的双方原话。在交谈中限定当前角色，接着聊只插入可编辑的草稿，不自动发送。置顶只影响相关话题的回忆顺序。",
+      "related": ["web/app/game/InteractionBox.tsx", "web/app/ai/NarrativeStatusPanel.tsx", "web/app/ai/memory-archive.ts", "web/app/ai/memory-pins.ts"]
+    },
+    {
+      "id": "story-reply-menu",
+      "kind": "component",
+      "source": "web/app/game/StoryReplyMenu.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "角色对话与开放剧情的备选回应和自由输入。",
+      "use": "按会话和节点绑定，提交结果由原会话校验与发布，失败保留草稿。",
+      "related": [
+        "web/app/game/InteractionBox.tsx"
+      ]
+    },
+    {
+      "id": "kojo-mentions",
+      "kind": "pattern",
+      "source": "web/app/game/kojo-mentions.tsx",
+      "exports": ["eventMentions", "kojoMentions"],
+      "appliesTo": ["immersive"],
+      "summary": "在角色发言中按口上色标记被提及的其他角色，保留原始文本、地文和逐字进度。",
+      "use": "有事件时传可见文本、状态及事件给 eventMentions，纯发言传文本、状态及说话人编号给 kojoMentions。",
+      "related": ["web/app/game/kojo-colors.ts", "web/app/game/InteractionBox.test.tsx"]
+    },
+    {
+      "id": "kojo-text",
+      "kind": "primitive",
+      "source": "web/app/game/KojoText.tsx",
+      "exports": ["KojoText", "DialogueText", "expressiveSpeaker", "dialoguePages", "KojoArt"],
+      "appliesTo": ["immersive"],
+      "summary": "角色口上的逐字淡入、短句闪入、重读、改口、右下角小字和整幅字符画。",
+      "use": "对话和回看用 DialogueText，场景气泡与侧栏用 KojoText。连续的原作 PRINTL 或 PRINTDL 字符画用 dialoguePages 和 KojoArt 整页呈现，日志保留完整原文。沿用本机口上文字演出偏好。",
+      "related": [
+        "web/app/game/kojo-text.css",
+        "web/app/game/map-cell-width.ts",
+        "web/app/game/SceneDialogueOverlay.tsx",
+        "web/app/game/speech-score.ts",
+        "web/app/ai/dialogue-performance.ts",
+        "web/app/game/kojo-mentions.tsx",
+        "web/app/game/InteractionBox.tsx",
+        "web/app/game/OptionsPanel.tsx"
+      ]
+    },
+    {
+      "id": "radio-broadcast",
+      "kind": "component",
+      "source": "web/app/ai/RadioBroadcast.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "收音机选台、主持排班、AI 播报、气象事实和地点线索。",
+      "use": "由 InteractionBox 按会话传入 COM496 天气原文和开机时的班表、在播节目。首听按台请求并缓存，休播只显示下次开播时间，角色口上沿用原侧栏。",
+      "related": ["web/app/game/InteractionBox.tsx", "modernization/runtime/world/radio.ts", "web/app/ai/radio-runtime.ts", "web/app/styles.css"]
+    },
+    {
+      "id": "interaction-box",
+      "kind": "component",
+      "source": "web/app/game/InteractionBox.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "完整的剧情／指令口上、对话选择与输入面板。",
+      "use": "使用现有 transcript、speaker 与 choice 契约；等待态复用字符动效。",
+      "related": [
+        "web/app/state/dialogue-session.ts",
+        "web/app/game/scene-dialogue.css",
+        "web/app/game/InteractionBox.test.tsx"
+      ]
+    },
+    {
+      "id": "scene-dialogue-overlay",
+      "kind": "component",
+      "source": "web/app/game/SceneDialogueOverlay.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "沉浸场景中的对话挂载面。",
+      "use": "传入前景 InteractionBox 数据。初次见面的 encounter 会话通过 manualAdvance 保留手动翻页、跳过和结束，分支选择仍由原会话处理。",
+      "related": [
+        "web/app/game/scene-dialogue.css",
+        "web/app/game/SceneDialogueOverlay.test.tsx"
+      ]
+    },
+    {
+      "id": "event-choice-panel",
+      "kind": "component",
+      "source": "web/app/game/EventChoicePanel.tsx",
+      "exports": [
+        "EventChoicePanel",
+        "EventResultLines"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "有确定性事件提示契约的选项与结算行，包括私室门前交互。",
+      "use": "为事件接入已有 EventPromptSpec 与事件结果；门前选项由 privateDoorView 投影，显式检定只显示已公开回执。模型回复菜单另走对话会话。",
+      "related": [
+        "web/app/game/GameClient.tsx",
+        "modernization/schemas/types.ts",
+        "modernization/runtime/world/private-door.ts"
+      ]
+    },
+    {
+      "id": "dialogue-session",
+      "kind": "pattern",
+      "source": "web/app/state/dialogue-session.ts",
+      "exports": [
+        "enqueueDialogueSession",
+        "advanceDialogueSession",
+        "mergeReplayedTranscript"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "会话所有权、排队、完成和选择重放。",
+      "use": "新口上进入既有 owner 与会话队列；异步发布验证获得该会话的所有权。",
+      "related": [
+        "web/app/state/game-state-store.ts",
+        "modernization/runtime/kojo/types.ts"
+      ]
+    },
+    {
+      "id": "visible-events",
+      "kind": "pattern",
+      "source": "web/app/game/player-visible-events.ts",
+      "exports": [
+        "isPlayerVisibleEvent",
+        "isNarrativePresentationEvent",
+        "isInteractionVisibleEvent",
+        "isMovementNarration"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "运行事件向玩家正文、交互窗及移动文字的显示筛选。",
+      "use": "新增事件显示先选对应投影；复用 ObservationEvent，按现有消费者处理可见性。",
+      "related": [
+        "modernization/schemas/types.ts"
+      ]
+    },
+    {
+      "id": "automatic-walk-encounter",
+      "kind": "pattern",
+      "source": "web/app/game/AutomaticWalkEncounter.tsx",
+      "exports": [
+        "default",
+        "WalkProgress"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "手动及自动遭遇共用途中进度，自动遭遇保留等待、路过提示和角色主动互动。",
+      "use": "此处编排逐个遭遇；等待复用 AsciiWaveStatus，落点和时间走 SKIP_MOVE。",
+      "related": [
+        "modernization/runtime/world/skip-move.ts",
+        "web/app/ai/walk-encounter.ts",
+        "web/app/game/AutomaticWalkEncounter.test.tsx"
+      ]
+    },
+    {
+      "id": "ascii-typewriter",
+      "kind": "primitive",
+      "source": "web/app/game/ascii/AsciiEffects.tsx",
+      "exports": [
+        "AsciiText",
+        "useTypewriter",
+        "TypingHead"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "逐字打印、光标、句读与流式增长。",
+      "use": "使用稳定行 ID，文字流式追加时继续打印，提供完整可访问文本及补完操作。",
+      "related": [
+        "web/app/game/ascii/ascii-ui.css",
+        "web/app/game/InteractionBox.tsx"
+      ]
+    },
+    {
+      "id": "ascii-wait",
+      "kind": "primitive",
+      "source": "web/app/game/ascii/AsciiEffects.tsx",
+      "exports": [
+        "AsciiSpinner",
+        "AsciiWaveStatus",
+        "useReducedMotion"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "点状等待、逐字跳动状态和统一减弱动效偏好。",
+      "use": "首字前用 AsciiSpinner；短流程跳字用 AsciiWaveStatus，真实进度与超时由调用方提供。",
+      "related": [
+        "web/app/game/ascii/ascii-ui.css",
+        "web/app/state/ui-preferences.ts",
+        "web/app/game/AutomaticWalkEncounter.tsx"
+      ]
+    },
+    {
+      "id": "ascii-number-bar",
+      "kind": "primitive",
+      "source": "web/app/game/ascii/AsciiEffects.tsx",
+      "exports": [
+        "AsciiNumber",
+        "AsciiBar",
+        "MeterTrack",
+        "StatMeter"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "数值变化、字符条和分段刻度。",
+      "use": "角色资源用 StatMeter 展示名称、当前值与上限。属性用 AsciiBar 的 segmented 模式展示增减，实时小游戏用 MeterTrack 直接显示当前比例。数值由 Runtime 提供。",
+      "related": [
+        "web/app/game/GameStatusBar.tsx",
+        "web/app/game/CharacterInfoPopup.tsx",
+        "web/app/game/FishingGameScreen.tsx",
+        "web/app/game/ascii/ascii-ui.css"
+      ]
+    },
+    {
+      "id": "walk-route",
+      "kind": "component",
+      "source": "web/app/game/WalkRoute.tsx",
+      "exports": ["WalkRoute", "WalkTrace"],
+      "appliesTo": ["immersive"],
+      "summary": "共用地图预览、途中暂停和移动完成时的路线轴，标出玩家所在站点。",
+      "use": "传入含起点的路径和当前下标。暂停取相遇位置或锁门前位置，WalkTrace 只播放实际走过的路段。",
+      "related": ["web/app/game/ascii/travel.css", "web/app/game/GameClient.tsx", "web/app/game/AutomaticWalkEncounter.tsx"]
+    },
+    {
+      "id": "map-layout",
+      "kind": "component",
+      "source": "web/app/game/ColoredMapView.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "区域房间图、气配叠层和可达路径交互。",
+      "use": "分图与搜索共用 findPath 预览和点选。时间取自 walkMinutes，人物搜索只用气配叠层。GameClient 按实际到达位置播放短行迹。",
+      "related": [
+        "web/app/game/pathfind.ts",
+        "web/app/game/ascii/travel.css",
+        "modernization/runtime/world/skip-move.ts",
+        "web/app/game/map-cell-width.ts",
+        "modernization/runtime/world/detection.ts"
+      ]
+    },
+    {
+      "id": "world-travel",
+      "kind": "component",
+      "source": "web/app/game/WorldMapView.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "跨区域世界图与区域名单联动预览。",
+      "use": "区域外出走现有区域选择与指令；区域内行走走地图组件。"
+    },
+    {
+      "id": "banquet-scene",
+      "kind": "component",
+      "source": "web/app/game/BanquetScene.tsx",
+      "exports": ["BanquetBanner", "BanquetPanel"],
+      "appliesTo": ["immersive"],
+      "summary": "宴会请帖、会场灯笼题签、席间日程与当前宾客互动。",
+      "use": "从 banquetView 读取现场状态，配合 SceneRoster 选人，经 GameClient 当前可用命令互动。",
+      "related": ["web/app/game/banquet-scene.css", "web/app/game/SceneView.tsx", "modernization/runtime/world/banquet-view.ts"]
+    },
+    {
+      "id": "scene-layout",
+      "kind": "component",
+      "source": "web/app/game/SceneView.tsx",
+      "exports": [
+        "default",
+        "SceneRoster"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "场景背景、房间介绍、在场名单、最多三名角色立绘与人物头顶对话。",
+      "use": "顺着场景壳的在场者及资源解析挂载画面，优先显示选中者、已读发言者及主动搭话者。",
+      "related": [
+        "web/app/game/SceneSidebar.tsx",
+        "web/app/game/scene-intro.ts",
+        "web/app/game/scenes.ts"
+      ]
+    },
+    {
+      "id": "scene-prose",
+      "kind": "component",
+      "source": "web/app/game/SceneSidebar.tsx",
+      "exports": [
+        "SceneAmbientPanel",
+        "SceneHistoryPanel",
+        "SceneMemoPanel"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "动态地文、委托进度与行动、近期约会和宴会、生活事务、公开故事提示与可折叠历史。",
+      "use": "固定房间描述来自 intro，当前情境来自 ambientProse；备忘沿用可见位置、地图寻路和原指令。自愿生活事务显示真实期限、进展与可用命令，正文事件仍走对应会话。",
+      "related": [
+        "web/app/game/SceneView.tsx",
+        "web/app/game/scene-intro.ts",
+        "web/app/game/memo.ts",
+        "web/app/game/ascii/memo.css",
+        "modernization/runtime/state/commission.ts",
+        "modernization/runtime/play/live-play.ts"
+      ]
+    },
+    {
+      "id": "ascii-backdrop",
+      "kind": "component",
+      "source": "web/app/game/ascii/AsciiBackdrop.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "ASCII 背景资源挂载与绘制入口。",
+      "use": "已有场景从登记表按 sceneId 解析，接入静态或动效对应的资产。跨区域抵达时复用上一场景背景完成横向擦除，再呈现新场景。",
+      "related": [
+        "web/app/game/ascii/authored-scene-art.ts",
+        "web/app/game/scenes.ts"
+      ]
+    },
+    {
+      "id": "ascii-scene-motion",
+      "kind": "component",
+      "source": "web/app/game/ascii/AsciiSceneMotion.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "场景天气、字符粒子和原生动效合成。",
+      "use": "场景动效位置、开关和窗口遮罩由 motionProfile 配置；使用减弱动效偏好。",
+      "related": [
+        "web/app/game/ascii/scene-motion.ts",
+        "web/app/game/ascii/native-scene-motion.ts",
+        "web/app/game/ascii/authored-scene-art.ts"
+      ]
+    },
+    {
+      "id": "portrait-selection",
+      "kind": "pattern",
+      "source": "web/app/game/portrait-expression.ts",
+      "exports": [
+        "portraitSourceForState",
+        "portraitForState",
+        "portraitForCommand",
+        "statePortraitExpression",
+        "portraitForClothing"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "立绘包、表情、指令图与尺寸选择。",
+      "use": "使用 classicPortraitForDisplay 取得当前服装和表情的裁切，交给 PortraitSprite。候选包、固定头像、指令图使用 resolveClassicPortrait 取得指定维度和状态。",
+      "related": [
+        "web/app/game/portrait-display.ts",
+        "web/app/game/portrait-special-outfit-runtime.ts",
+        "modernization/runtime/state/portrait-variant.ts",
+        "modernization/runtime/state/portrait-outfit-context.ts"
+      ]
+    },
+    {
+      "id": "character-face",
+      "kind": "component",
+      "source": "web/app/game/CharacterFace.tsx",
+      "exports": ["default"],
+      "appliesTo": ["immersive"],
+      "summary": "对象情报、在场名单和所在地察觉共用的角色头像。",
+      "use": "传入当前状态、角色编号与头像大小，按变体和表情选择颜绘，缺图时保留姓名。",
+      "related": [
+        "web/app/game/GameStatusBar.tsx",
+        "web/app/game/ExComPanel.tsx",
+        "web/app/game/SceneView.tsx",
+        "web/app/game/PortraitSprite.tsx",
+        "web/app/game/LayeredSprite.tsx",
+        "web/app/game/eaglov-portraits.ts"
+      ]
+    },
+    {
+      "id": "portrait-rendering",
+      "kind": "component",
+      "source": "web/app/game/SpriteCrop.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "按源矩形裁剪普通立绘。动态角色由 MobPortrait 合成。",
+      "use": "使用资源元数据与现有裁切组件；更换包和本地图片导入从 PortraitVariantPicker 入口。PortraitSprite 按类型优先显示已启用的本机图片。",
+      "related": [
+        "web/app/game/MobPortrait.tsx",
+        "web/app/game/PortraitVariantPicker.tsx",
+        "web/app/game/local-portraits.ts",
+        "web/app/game/ascii/AsciiPortraitMask.tsx",
+        "web/app/game/SpriteCrop.test.tsx"
+      ]
+    },
+    {
+      "id": "portrait-assets",
+      "kind": "resource",
+      "source": "web/app/game/portraits.bundle.json",
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "生成的普通立绘清单及尺寸信息。",
+      "use": "复用清单内资源；新增或更换用来源脚本、立绘资料与生成流程。",
+      "related": [
+        "modernization/scripts/build-portraits.ts",
+        "modernization/scripts/build-mob-portraits.ts",
+        "modernization/docs/PORTRAIT-OUTFIT-WIRING-GUIDE-2026-10-05.md"
+      ]
+    },
+    {
+      "id": "scene-assets",
+      "kind": "resource",
+      "source": "web/app/game/ascii/authored-scene-art.ts",
+      "exports": [
+        "authoredSceneArtwork",
+        "authoredSceneMotion",
+        "banquetArtwork"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "按场景 ID 映射 ASCII 图片与动效。宴会现场按模板和场地配对选用静态像素背景。",
+      "use": "修改对应场景的来源文件，使用生成器核对资源；静态与带动效场景分别登记。",
+      "related": [
+        "modernization/scripts/build-ascii-scene-art.mjs",
+        "modernization/scripts/build-banquet-art.mjs",
+        "modernization/scenes/banquet/manifest.json",
+        "modernization/scenes/banquet/print.mjs",
+        "modernization/scenes/banquet/README.md",
+        "modernization/scenes/shrine/plates.mjs",
+        "modernization/scenes/shrine/rooms.mjs",
+        "modernization/scenes/shrine/store-rooms.mjs",
+        "modernization/scenes/tikurin/plates.mjs",
+        "modernization/scenes/tikurin/landscape.mjs",
+        "modernization/scenes/tikurin/grove.mjs",
+        "modernization/scenes/tikurin/interior.mjs",
+        "modernization/scenes/tikurin/mansion.mjs",
+        "modernization/scenes/tikurin-eientei-gate/background.source.html",
+        "modernization/scenes/sanroku/mountain-view.mjs",
+        "modernization/scenes/storeroom-furniture.mjs",
+        "modernization/scenes/forest/stores.mjs",
+        "modernization/scenes/chitei/cellar.mjs",
+        "modernization/scenes/sanchou/vault.mjs",
+        "modernization/scenes/shrine/quiet.mjs",
+        "modernization/scenes/shrine/tree-house.mjs",
+        "modernization/scenes/shrine/ship-deck.mjs",
+        "modernization/scenes/shrine/veranda.mjs",
+        "modernization/scenes/shrine/art-aliases.json",
+        "modernization/scenes/village/plates.mjs",
+        "modernization/scenes/village/strokes.mjs",
+        "modernization/scenes/village/streets.mjs",
+        "modernization/scenes/village/shops.mjs",
+        "modernization/scenes/village/homes.mjs",
+        "modernization/scenes/village/halls.mjs",
+        "modernization/scenes/village/art-aliases.json",
+        "modernization/scenes/koumakan/plates.mjs",
+        "modernization/scenes/koumakan/perspective.mjs",
+        "modernization/scenes/koumakan/interiors.mjs",
+        "modernization/scenes/koumakan/grounds.mjs",
+        "modernization/scenes/koumakan/water.mjs",
+        "modernization/scenes/koumakan/ruins.mjs",
+        "modernization/scenes/forest/plates.mjs",
+        "modernization/scenes/forest/woodland.mjs",
+        "modernization/scenes/forest/cottages.mjs",
+        "modernization/scenes/sanroku/plates.mjs",
+        "modernization/scenes/sanroku/trails.mjs",
+        "modernization/scenes/sanroku/houses.mjs",
+        "modernization/scenes/sanroku/lilies.mjs",
+        "modernization/scenes/sanchou/plates.mjs",
+        "modernization/scenes/sanchou/highlands.mjs",
+        "modernization/scenes/sanchou/chambers.mjs",
+        "modernization/scenes/sanchou/furnishings.mjs",
+        "modernization/scenes/chitei/plates.mjs",
+        "modernization/scenes/chitei/cavern.mjs",
+        "modernization/scenes/chitei/interior.mjs",
+        "modernization/scenes/studio.mjs",
+        "modernization/scenes/domestic.mjs",
+        "modernization/scenes/outside.mjs",
+        "modernization/scenes/reiten/plates.mjs",
+        "modernization/scenes/meikai/plates.mjs",
+        "modernization/scenes/chikushou/plates.mjs",
+        "modernization/scenes/moon/plates.mjs",
+        "modernization/scenes/lunar-home/plates.mjs",
+        "modernization/scenes/home/plates.mjs",
+        "modernization/scenes/fields/plates.mjs",
+        "modernization/scripts/build-scenes.ts",
+        "web/app/game/scenes.ts"
+      ]
+    },
+    {
+      "id": "gathering-progress",
+      "kind": "pattern",
+      "source": "web/app/game/GatheringProgress.tsx",
+      "exports": [
+        "default",
+        "FRAME_COUNT",
+        "FRAME_MS"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "采集命令专用的有限帧进度展示。",
+      "use": "采集沿用既有帧序与回调；通用等待使用 ascii-wait。",
+      "related": [
+        "web/app/game/GameClient.tsx"
+      ]
+    },
+    {
+      "id": "cooking-station",
+      "kind": "component",
+      "source": "web/app/game/CookingStation.tsx",
+      "exports": ["CookingStation"],
+      "appliesTo": ["immersive"],
+      "summary": "料理工作台与两段掌勺。",
+      "use": "COM413 的分步菜单，保留直接制作并支持手动时机。",
+      "related": ["web/app/game/pixel/station-art.ts", "web/app/game/ascii/stations.css"]
+    },
+    {
+      "id": "bug-duel",
+      "kind": "component",
+      "source": "web/app/game/BugDuel.tsx",
+      "exports": ["BugDuel"],
+      "appliesTo": ["immersive"],
+      "summary": "斗虫单挑、大乱斗、团队战与训练师挑战的选人、编队、指挥和结算。",
+      "use": "COM483 和 COM497 的虫笼和战场共用 drawDuelist。单挑伤害预估读 duelForecast，快速与手动共用 previewBugDuel，提交时由运行时复核参赛者和输入。",
+      "related": ["web/app/game/pixel/station-art.ts", "web/app/game/ascii/stations.css"]
+    },
+    {
+      "id": "active-bug-net",
+      "kind": "component",
+      "source": "web/app/game/BugNet.tsx",
+      "exports": ["BugNet", "BugNetReplay"],
+      "appliesTo": ["immersive"],
+      "summary": "主动捕虫的虫迹选择、诱饵和挥网时机。",
+      "use": "捕虫菜单使用 BugNet，持续动作使用 BugNetReplay 旁观角色自动选点、挥网与捕获结果。共用 COM449 判定和轨道。",
+      "related": ["web/app/game/GameClient.tsx", "web/app/game/ascii/garden.css"]
+    },
+    {
+      "id": "game-options",
+      "kind": "component",
+      "source": "web/app/game/OptionsDialog.tsx",
+      "exports": [
+        "default"
+      ],
+      "appliesTo": [
+        "immersive"
+      ],
+      "summary": "玩家选项与 UI 偏好入口。",
+      "use": "通过现有 UI 偏好供字体缩放与减弱动效消费；响应式样式局部覆盖。",
+      "related": [
+        "web/app/state/ui-preferences.ts",
+        "web/app/game/responsive-ui.css"
+      ]
+    }
+  ]
+}

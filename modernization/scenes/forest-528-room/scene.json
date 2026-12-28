@@ -1,0 +1,13 @@
+{
+  "id": "forest-528-room",
+  "location": "人偶的洋馆:人偶洋館・倉庫",
+  "displayName": "人偶的洋馆 人偶洋館・倉庫",
+  "intro": "人偶的洋馆:人偶洋館・倉庫。",
+  "exits": [
+    {
+      "commandNo": 50053,
+      "toLocation": "人偶的洋馆:人偶洋館・二階",
+      "label": "前往 人偶洋館・二階"
+    }
+  ]
+}

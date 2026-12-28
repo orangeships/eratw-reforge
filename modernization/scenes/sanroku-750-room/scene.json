@@ -1,0 +1,18 @@
+{
+  "id": "sanroku-750-room",
+  "location": "圣域:驯子的小屋",
+  "displayName": "圣域 驯子的小屋",
+  "intro": "圣域:驯子的小屋。",
+  "exits": [
+    {
+      "commandNo": 70110,
+      "toLocation": "圣域:山中密道",
+      "label": "前往 山中密道"
+    },
+    {
+      "commandNo": 70111,
+      "toLocation": "浅间净秽山:浅间净秽山",
+      "label": "前往 浅间净秽山"
+    }
+  ]
+}

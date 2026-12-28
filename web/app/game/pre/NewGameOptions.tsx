@@ -7,6 +7,7 @@
  * unavailable instead of fabricating systems.
  */
 
+import OpeningChapter from "./OpeningChapter.js";
 import { useState } from "react";
 import { usePreGameStore } from "../../state/pre-game-store.js";
 import { setSceneBackgroundEnabled, useSceneBackgroundEnabled } from "../../state/scene-display-settings.js";
@@ -45,13 +46,14 @@ export default function NewGameOptions(props: NewGameOptionsProps) {
 
   return (
     <section className="pre-screen pre-screen--options" data-testid="screen-newgame-options">
+      <OpeningChapter step="核对" />
       <IntroText lines={INTRO} testId="newgame-options-intro" />
 
       <p className="pre-screen__lead">「不用想得太认真。就算弄错了些什么……那也未必是坏事，不是吗？」</p>
 
       <div className="pre-screen__menu pre-screen__menu--stack">
         <button type="button" data-testid="newgame-option-0" onClick={props.onEditIdentity}>
-          [0] {name}进行自定义角色
+          {name}　[修改角色]
         </button>
         <button
           type="button"
@@ -60,7 +62,7 @@ export default function NewGameOptions(props: NewGameOptionsProps) {
           title={hasMaleOrgan ? undefined : "当前身体没有男性器"}
           onClick={() => setEditingPenis((value) => !value)}
         >
-          [1] {name}的男性器为：{hasMaleOrgan ? penisShapeLabel(draft.penisShape) : "无"}
+          {name}的男性器为：{hasMaleOrgan ? penisShapeLabel(draft.penisShape) : "无"}
         </button>
         {editingPenis && hasMaleOrgan && (
           <div className="pre-screen__menu pre-screen__menu--stack" data-testid="newgame-penis-shapes">
@@ -86,17 +88,17 @@ export default function NewGameOptions(props: NewGameOptionsProps) {
           data-testid="newgame-option-3"
           onClick={() => setDraft({ noGuts: !draft.noGuts })}
         >
-          [3] {name}{gutsText}
+          {name}{gutsText}
         </button>
         <button type="button" data-testid="newgame-option-5" onClick={props.onEditResidence}>
-          [5] {name}居住在{homeLabel(draft.homeLocation)}
+          {name}居住在{homeLabel(draft.homeLocation)}
         </button>
         <button
           type="button"
           data-testid="newgame-option-6"
           onClick={() => setSceneBackgroundEnabled(!sceneBackgroundEnabled)}
         >
-          [6] 场景背景：{sceneBackgroundEnabled ? "开启" : "关闭"}
+          场景背景：{sceneBackgroundEnabled ? "开启" : "关闭"}
         </button>
       </div>
 
@@ -107,7 +109,7 @@ export default function NewGameOptions(props: NewGameOptionsProps) {
           className="pre-screen__primary"
           onClick={props.onDone}
         >
-          [100] 完成自定义并检查角色剧本 →
+          确认并检查角色剧本 →
         </button>
         {props.onBack && (
           <button type="button" data-testid="newgame-options-back" onClick={props.onBack}>

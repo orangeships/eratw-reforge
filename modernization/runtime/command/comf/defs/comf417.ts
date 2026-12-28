@@ -21,22 +21,21 @@
  *       · SOURCE:情愛 = 親密-bracket (ERB 49-66)
  *   - TIME += 90 (ERB 90)
  *
- * **DEFERRED (documented):**
- *   - 桐木床 furniture tiers (`回復率:MIN(ITEM:桐木床,3)` → higher rates) —
- *     ITEM not modeled; tier-0 rates used.
- *   - `CFLAG:333 += 90` (ERB 77 — id not in our table; minor accumulator).
- *   - `TFLAG:午睡 / 信頼度管理 / 194` transient flags (trust deferred
- *     uniformly in source-check).
+ * COM417:22–36 sets tiered recovery. The target shares the same
+ * recovery table, with its own delay and trust seed when napping along.
  *
  * **No outcome roll** — pinned to 通常.
  */
 import type { HandlerEntry } from "../../types.js";
 import {
   ABL_ID,
+  CFLAG_ID,
   BASE_ID,
   SOURCE_ID,
   recoverPermil,
 } from "../../../state/settlement.js";
+import { homeFurnitureTier, ITEM_ID } from "../../../state/items.js";
+import { allowOriginalEffects } from "../../../state/original-effects.js";
 import { computeAttitude } from "../../../state/attitude.js";
 import { TFLAG_ID, setTflag } from "../../../state/tflag.js";
 import { makeComfHandler } from "../make-comf-handler.js";
@@ -48,10 +47,8 @@ import {
   SHINMITSU_PLEASURE_NAP_TIERS,
 } from "../source-brackets.js";
 
-/** Tier-0 (no furniture) nap recovery rates, permille of MAXBASE. */
-const NAP_TAIRYOKU_PERMIL = 200; // 体力
-const NAP_KIRYOKU_PERMIL = 250; // 気力
-const NAP_SEIRYOKU_PERMIL = 100; // 精力
+/** COM417:22–36, per mille of stamina, willpower and energy. */
+const NAP_RATES = [[200, 250, 100], [240, 300, 120], [280, 320, 140], [300, 360, 160]] as const;
 
 /** Sleeping together: a present chara with 態度 (CFLAG:6) > 0 (ERB 40). */
 function napTogether(c: ComfCtx): boolean {
@@ -99,16 +96,20 @@ export const comf417Def: ComfDef = {
   },
 
   body: (c) => {
-    // ERB 86-88: master recovers (tier-0 rates).
-    recoverPermil(c.master, BASE_ID.体力, NAP_TAIRYOKU_PERMIL);
-    recoverPermil(c.master, BASE_ID.気力, NAP_KIRYOKU_PERMIL);
-    recoverPermil(c.master, BASE_ID.精力, NAP_SEIRYOKU_PERMIL);
-
-    // ERB 43-45: the napping-together chara recovers too.
-    if (napTogether(c)) {
-      recoverPermil(c.t, BASE_ID.体力, NAP_TAIRYOKU_PERMIL);
-      recoverPermil(c.t, BASE_ID.気力, NAP_KIRYOKU_PERMIL);
-      recoverPermil(c.t, BASE_ID.精力, NAP_SEIRYOKU_PERMIL);
+    const [stamina, will, energy] = NAP_RATES[homeFurnitureTier(c.ctx.state, ITEM_ID.桐木床)]!;
+    const together = napTogether(c);
+    for (const slot of together ? [c.master, c.t] : [c.master]) {
+      recoverPermil(slot, BASE_ID.体力, stamina);
+      recoverPermil(slot, BASE_ID.気力, will);
+      recoverPermil(slot, BASE_ID.精力, energy);
+    }
+    if (allowOriginalEffects(c.next)) {
+      setTflag(c.next, TFLAG_ID.SOURCEなどに影響しないSELECTCOMの分岐, together ? 1 : 2);
+      if (together) {
+        const flags = c.t.state.CFLAG;
+        flags[CFLAG_ID.延迟] = (flags[CFLAG_ID.延迟] ?? 0) + 90;
+        setTflag(c.next, TFLAG_ID.信頼度管理, 3);
+      }
     }
 
     // ERB 91: `TFLAG:昼寝 = 90`. Dual purpose (Parity QA Wave 7): the 90-min

@@ -7,10 +7,11 @@ export interface UiPreferences {
   lineHeight: number;
   reducedMotion: boolean;
   dialogueFade: boolean;
+  dialogueEffects: boolean;
   textSpeed: number;
 }
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
-  fontScale: 1, lineHeight: 1.5, reducedMotion: false, dialogueFade: true, textSpeed: 1,
+  fontScale: 1, lineHeight: 1.5, reducedMotion: false, dialogueFade: true, dialogueEffects: true, textSpeed: 1,
 };
 function normalize(value: Partial<UiPreferences>): UiPreferences {
   const bounded = (n: unknown, fallback: number, min: number, max: number) =>
@@ -20,6 +21,7 @@ function normalize(value: Partial<UiPreferences>): UiPreferences {
     lineHeight: bounded(value.lineHeight, 1.5, 1.3, 1.9),
     reducedMotion: value.reducedMotion === true,
     dialogueFade: value.dialogueFade !== false,
+    dialogueEffects: value.dialogueEffects !== false,
     textSpeed: [0, .5, 1, 2].includes(value.textSpeed ?? -1) ? value.textSpeed! : 1,
   };
 }

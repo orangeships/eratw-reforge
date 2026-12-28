@@ -21,53 +21,7 @@ export interface KojoPredicateCoverage {
   topUnsupported: { raw: string; count: number; reason: KojoUnsupportedReason }[];
 }
 
-interface KojoBundleVariant {
-  byCommand?: Record<string, KojoNode>;
-  byEventArm?: Record<string, KojoNode>;
-  bySpEvent?: Record<string, KojoNode>;
-  byEncounter?: KojoNode;
-  byDiaryExist?: KojoNode;
-  byDiaryText?: Record<string, KojoNode>;
-  byDiaryBeforeCheck?: KojoNode;
-  byDiaryAfterCheck?: KojoNode;
-  byDiaryHappens?: Record<string, KojoNode>;
-}
-
-interface KojoBundleLike {
-  byChara?: Record<string, { variants?: Record<string, KojoBundleVariant> }>;
-}
-
-function collectVariantRoots(variant: KojoBundleVariant): KojoNode[] {
-  const roots: KojoNode[] = [];
-  for (const group of [
-    variant.byCommand,
-    variant.byEventArm,
-    variant.bySpEvent,
-    variant.byDiaryText,
-    variant.byDiaryHappens,
-  ]) {
-    if (group) roots.push(...Object.values(group));
-  }
-  for (const node of [
-    variant.byEncounter,
-    variant.byDiaryExist,
-    variant.byDiaryBeforeCheck,
-    variant.byDiaryAfterCheck,
-  ]) {
-    if (node) roots.push(node);
-  }
-  return roots;
-}
-
-export function collectKojoBundleRoots(bundle: KojoBundleLike): KojoNode[] {
-  const roots: KojoNode[] = [];
-  for (const chara of Object.values(bundle.byChara ?? {})) {
-    for (const variant of Object.values(chara.variants ?? {})) {
-      roots.push(...collectVariantRoots(variant));
-    }
-  }
-  return roots;
-}
+export { collectKojoBundleRoots } from "./coverage-roots.js";
 
 interface MutableCoverage extends Omit<KojoPredicateCoverage, "coverageRatio" | "unsupported" | "topUnsupported"> {
   unsupportedRaw: Map<string, { count: number; reason: KojoUnsupportedReason }>;
@@ -77,6 +31,10 @@ function valueSupported(value: KojoValue): boolean {
   switch (value.kind) {
     case "var":
       return true;
+    case "level_threshold":
+      return valueSupported(value.index);
+    case "level_of":
+      return valueSupported(value.amount) && valueSupported(value.cap);
     case "dynamic_var":
       return valueSupported(value.id);
     case "room_data":
@@ -239,6 +197,12 @@ function inspectPredicate(predicate: KojoPredicate, coverage: MutableCoverage): 
       }
       return;
     case "system_var_compare":
+      if ((predicate.op === "==" || predicate.op === "!=") &&
+          ((predicate.left === "ROLE" && /^"(?:CLIENT|TARGET|NO_REPORT)"$/.test(predicate.right)) ||
+           (/^(?:RESULTS|LOCALS)(?::\d+)?$/.test(predicate.left) && /^"(?:[^"]|"")*"$/.test(predicate.right)))) {
+        coverage.supportedPredicates++;
+        return;
+      }
       // Task #4: bare-identifier comparison (`MODE == "指令"`,
       // `iRT >= K17C_恋慕`, `LOCALS == ""`, …). Both sides are kept as
       // strings; runtime consults `systemVarAccessor` for each side.
@@ -309,6 +273,7 @@ function inspectNode(node: KojoNode, coverage: MutableCoverage): void {
     case "rand":
       for (const child of node.cases) inspectNode(child, coverage);
       return;
+    case "call":
     case "for":
       inspectNode(node.body, coverage);
       return;
@@ -320,6 +285,7 @@ function inspectNode(node: KojoNode, coverage: MutableCoverage): void {
       inspectNode(node.body, coverage);
       return;
     case "break":
+    case "goto":
     case "continue":
       return;
     case "select":

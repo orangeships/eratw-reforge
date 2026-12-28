@@ -25,15 +25,9 @@
  *         target +2 if master 教養 > target 教養 (line 36),
  *         master +1 if master 教養 < target 教養 - 2 (line 38)
  *
- * **DEFERRED (documented, matching the 5C/5D port precedent):**
- *   - Furniture DOWNBASE variant (`ITEM:榉木桌椅` 1/2/3 → 90/270, 80/240,
- *     70/210) — ITEM is not modeled in GameState yet.
- *   - Weather/wind TIME bonuses (`TIME:5`/`WIND_VELOCITY` → 30/45 min) and
- *     `IS_WISEMAN()` — weather is not modeled yet; we take the 60-min base.
- *   - Item EXP bonuses (`ITEM:103/214/榉木桌椅` + `RAND` — lines 141-146).
- *   - `TFLAG:信頼度管理` / `情緒上昇抑制` (trust block — deferred uniformly
- *     in `source-check.ts`, same as every other port).
- *   - `CFLAG:同行 += 60` companion-time accrual (line 138).
+ * COM412:8–24/115–146: the desk reduces costs only at home. Its independent
+ * EXP roll works elsewhere too. Regional weather and IS_WISEMAN shorten time.
+ * **DEFERRED:**
  *   - All `MAGIC_DLC*` arms (DLC reward EXP, 禁断的知識 transfer, 約會経験).
  *   - `M_TFLAG:时间因子类型` time-factor tag.
  *
@@ -44,6 +38,13 @@
  * don't depend on it.
  */
 import type { HandlerEntry } from "../../types.js";
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { isWiseman } from "../../../state/original-bond.js";
+import { setTflag, TFLAG_ID } from "../../../state/tflag.js";
+import { WEATHER_ID, WIND_ID } from "../../../weather/constants.js";
+import { currentRegionWeather } from "../../../weather/region-override.js";
+import { getHeatThunderstorm } from "../../../weather/thunderstorm.js";
+import { hasItem, homeFurnitureTier, ITEM_ID, itemCount, removeItem } from "../../../state/items.js";
 import {
   ABL_ID,
   BASE_ID,
@@ -79,7 +80,7 @@ export const comf412Def: ComfDef = {
   // Master-centric: studying alone is valid; a chara may join.
   requiresTarget: false,
 
-  // ERB COM_ABLE412: `勉強可(現在位置)` unless the deferred self-room desk /
+  // ERB COM_ABLE412: `勉強可(現在位置)` unless the self-room desk /
   // gap-guest exceptions apply. The base room flag covers the visible menu.
   gate: { requiresStudyRoom: true },
 
@@ -88,11 +89,19 @@ export const comf412Def: ComfDef = {
   greatThreshold: 0,
   failThreshold: 101,
 
-  // ERB 135: the no-weather-bonus branch (weather deferred).
-  timeCost: 60,
+  timeCost(c) {
+    if (!allowOriginalEffects(c.next)) return 60;
+    const { weatherIndex, windIndex } = currentRegionWeather(c.next);
+    if (weatherIndex === WEATHER_ID.暴雨 || weatherIndex === WEATHER_ID.冰雹 ||
+        weatherIndex === WEATHER_ID.大雪 || windIndex >= WIND_ID.暴风 ||
+        (weatherIndex === WEATHER_ID.冰霰 && getHeatThunderstorm(c.next))) return 30;
+    return weatherIndex === WEATHER_ID.大雨 || windIndex >= WIND_ID.强风 || isWiseman(c.next) ? 45 : 60;
+  },
 
-  // ERB 22-23: the no-furniture branch (ITEM deferred).
-  downbase: { [BASE_ID.体力]: 100, [BASE_ID.気力]: 300 },
+  downbase(c) {
+    const stamina = 100 - homeFurnitureTier(c.ctx.state, ITEM_ID.榉木桌椅) * 10;
+    return { [BASE_ID.体力]: stamina, [BASE_ID.気力]: stamina * 3 };
+  },
 
   buildSources: (c): Record<number, number> => {
     if (!studyEngaged(c)) return {};
@@ -111,16 +120,35 @@ export const comf412Def: ComfDef = {
 
     // ERB 140: master always gains 1 (even studying alone).
     grant(c.master, 1);
+    if (hasItem(c.ctx.state, ITEM_ID.字典) && c.ctx.rng.int(2) === 0) grant(c.master, 1);
+    if (hasItem(c.ctx.state, ITEM_ID.作業)) grant(c.master, 1);
+    if (allowOriginalEffects(c.next)) {
+      if (hasItem(c.ctx.state, ITEM_ID.榉木桌椅) && c.ctx.rng.int(2) === 0) grant(c.master, 1);
+      if (c.hasTarget && c.t.state.CFLAG[CFLAG_ID.同行]) c.t.state.CFLAG[CFLAG_ID.同行]! += 60;
+    }
 
     if (studyEngaged(c)) {
       const km = c.mAbl(ABL_ID.教養);
       const kt = c.tAbl(ABL_ID.教養);
+      if (allowOriginalEffects(c.next)) {
+        setTflag(c.next, TFLAG_ID.情緒上昇抑制, 1);
+        setTflag(c.next, TFLAG_ID.信頼度管理, 3 + Number(km > 2) + Number(km > kt));
+      }
       if (km > kt) grant(c.t, 2); // ERB 36
       if (km < kt - 2) grant(c.master, 1); // ERB 38
       // ERB 66-67: non-DLC path (DLC deferred → treated inactive).
       grant(c.master, 1);
       grant(c.t, 1);
     }
+  },
+
+  afterSettlement: (c) => {
+    const before = itemCount(c.ctx.state, ITEM_ID.作業);
+    if (before <= 0) return undefined;
+    // Some personal kojo clears the homework itself, so only settle the
+    // generic MESSAGE_COM412 consumption if it has not already happened.
+    if (itemCount(c.next, ITEM_ID.作業) >= before) removeItem(c.next, ITEM_ID.作業, 1);
+    return "完成了作业。";
   },
 
   narration: (c, favorDelta) => {

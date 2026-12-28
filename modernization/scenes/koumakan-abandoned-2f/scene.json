@@ -1,0 +1,28 @@
+{
+  "id": "koumakan-abandoned-2f",
+  "location": "廃洋館:廃洋館・二階廊下",
+  "displayName": "廃洋館 廃洋館・二階廊下",
+  "intro": "废洋馆二层的长廊，踩上去会发出嘎吱声。",
+  "exits": [
+    {
+      "commandNo": 13083,
+      "toLocation": "廃洋館:廃洋館・大廳",
+      "label": "前往 廃洋館・大廳"
+    },
+    {
+      "commandNo": 13084,
+      "toLocation": "廃洋館:露娜薩私室",
+      "label": "前往 露娜薩私室"
+    },
+    {
+      "commandNo": 13086,
+      "toLocation": "廃洋館:梅露蘭私室",
+      "label": "前往 梅露蘭私室"
+    },
+    {
+      "commandNo": 13088,
+      "toLocation": "廃洋館:莉莉卡私室",
+      "label": "前往 莉莉卡私室"
+    }
+  ]
+}

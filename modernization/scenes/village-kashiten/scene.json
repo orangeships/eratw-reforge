@@ -1,0 +1,13 @@
+{
+  "id": "village-kashiten",
+  "location": "人間之里:甜品店",
+  "displayName": "人間之里 甜品店",
+  "intro": "东大街的甜品店，橱窗里摆着精致的甜点。",
+  "exits": [
+    {
+      "commandNo": 12040,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    }
+  ]
+}

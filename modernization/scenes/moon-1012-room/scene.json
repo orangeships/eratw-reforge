@@ -1,0 +1,13 @@
+{
+  "id": "moon-1012-room",
+  "location": "月之世界:酒屋",
+  "displayName": "月之世界 酒屋",
+  "intro": "月之世界:酒屋。",
+  "exits": [
+    {
+      "commandNo": 100030,
+      "toLocation": "月之世界:広場",
+      "label": "前往 広場"
+    }
+  ]
+}

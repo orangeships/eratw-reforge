@@ -1,0 +1,18 @@
+{
+  "id": "meikai-620-room",
+  "location": "白玉楼:冥界の門",
+  "displayName": "白玉楼 冥界の門",
+  "intro": "白玉楼:冥界の門。",
+  "exits": [
+    {
+      "commandNo": 60043,
+      "toLocation": "白玉楼:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 60044,
+      "toLocation": "彼岸:彼岸",
+      "label": "前往 彼岸"
+    }
+  ]
+}

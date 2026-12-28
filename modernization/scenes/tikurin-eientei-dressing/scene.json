@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-eientei-dressing",
+  "location": "永遠亭:脱衣所",
+  "displayName": "永遠亭 脱衣所",
+  "intro": "浴室旁的脱衣所，整齐地叠放着浴衣。",
+  "exits": [
+    {
+      "commandNo": 14064,
+      "toLocation": "永遠亭:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 14065,
+      "toLocation": "永遠亭:風呂",
+      "label": "前往 風呂"
+    }
+  ]
+}

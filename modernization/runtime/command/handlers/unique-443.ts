@@ -45,6 +45,7 @@ import {
   shopBuy,
 } from "../../state/shop.js";
 import { canAfford, formatMoney, grant, pay } from "../../state/money.js";
+import { poolUpgradeOptions, upgradePool } from "../../state/pool.js";
 import {
   COMMISSION_PROGRESS,
   eligibleDefsForClient,
@@ -52,7 +53,7 @@ import {
   setCommissionProgress,
   setNewCommission,
 } from "../../state/commission.js";
-import { GATHERING_SPOT_1_ITEMS } from "../../state/gathering.js";
+import { GATHERING_ITEMS } from "../../state/gathering.js";
 import {
   changeInsectForagingRegion,
   INSECT_FORAGING_REGIONS,
@@ -84,7 +85,7 @@ interface UniqueCommandBranch {
   readonly targets: readonly number[];
   readonly label: (state: Readonly<GameState>) => string;
   readonly available: (state: Readonly<GameState>) => boolean;
-  readonly prompt?: (state: Readonly<GameState>, values: PromptValues) => PromptSpec | null;
+  readonly prompt?: (state: Readonly<GameState>, values: PromptValues, target: number) => PromptSpec | null;
   readonly execute: (
     state: GameState,
     ctx: CommandContext,
@@ -205,7 +206,7 @@ function branchAvailable(state: Readonly<GameState>, target: number): UniqueComm
   );
 }
 
-function anyActiveSearchSlots(state: Readonly<GameState>): CommissionSlot[] {
+export function anyActiveSearchSlots(state: Readonly<GameState>): CommissionSlot[] {
   return (state.commissions?.slots ?? []).filter((slot) =>
     slot.kind === "common" &&
     [9, 10, 11].includes(slot.localId) &&
@@ -318,6 +319,25 @@ const MEDICINE_OFFERS = [
   { id: ITEM_ID.姜黄飲料, quantity: 1, price: 500, label: "姜黄饮料" },
   { id: 520, quantity: 1, price: 1000, label: "绷带" },
 ] as const;
+
+/** Specialist recycling for previously obtainable preparations whose
+ * original use is unavailable in the modern item menu. Kept out of the
+ * public roadside stall; the merchant removes the preparation from stock. */
+const MEDICINE_RECYCLING = [
+  { id: ITEM_ID.毒气花园, label: "毒气花园", price: 17500 },
+  { id: ITEM_ID.劇毒身軀, label: "劇毒身軀", price: 20000 },
+] as const;
+
+function fortuneCharmPrice(state: Readonly<GameState>): number {
+  const purchases = state.flagStore[FLAG_ID.開運大紋購入回数] ?? 0;
+  const price = purchases === 0 ? 1000 : purchases <= 3 ? 10000 : purchases <= 10 ? 20000 : purchases <= 20 ? 30000 : 50000;
+  return price >= 20000 && (state.charas[53]?.state.TALENT[TALENT_ID.恋慕] ?? 0) > 0 ? Math.trunc(price / 2) : price;
+}
+
+/** Add_Item.ERB applies a -40% discount per already held empty bottle. */
+function emptyBottlePrice(state: Readonly<GameState>): number {
+  return 5000 + 2000 * itemCount(state, ITEM_ID.瓶);
+}
 const HERBAL_SALE_EXCLUDED = new Set([
   600, 602, 610, 611, 616, 621, 626, 627, 628, 629, 630, 631, 636, 638, 639,
   642, 644, 645, 647, 648, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669,
@@ -597,13 +617,33 @@ const UNIQUE_COMMAND_BRANCHES: readonly UniqueCommandBranch[] = [
     targets: [51],
     label: () => "购买道具",
     available: () => true,
-    prompt: (state, values) => simplePrompt(
-      values,
-      "请选择要购买的道具（今天享受特别优惠）。",
-      [...catalogPromptOptions(state, KAPPA_SHOP_ITEM_IDS, KAPPA_DISCOUNT), cancelOption("返回")],
-      "shop",
-    ),
+    prompt: (state, values) => {
+      if (values.length === 0) {
+        const mods = itemCount(state, ITEM_ID.簡易泳池) > 0
+          ? [{ id: "pool-mod", label: "改造简易泳池" }]
+          : [];
+        return stagedPick("请选择要购买的道具（今天享受特别优惠）。",
+          [...catalogPromptOptions(state, KAPPA_SHOP_ITEM_IDS, KAPPA_DISCOUNT), ...mods, cancelOption("返回")], "shop");
+      }
+      if (values.length === 1 && values[0] === "pool-mod") {
+        return stagedPick("要怎么改造简易泳池呢？", [
+          ...poolUpgradeOptions(state).map(mod => ({
+            id: mod.id,
+            label: `${mod.name}（${mod.installed ? "已完成" : formatMoney(mod.cost)}）`,
+            detail: mod.detail,
+            disabled: !mod.available,
+          })),
+          cancelOption("返回"),
+        ], "shop");
+      }
+      return null;
+    },
     execute: (state, _ctx, values) => {
+      if (values[0] === "pool-mod") {
+        const mod = values.length === 2 && typeof values[1] === "string" ? upgradePool(state, values[1]) : null;
+        if (!mod) return branchNoop("没有改造简易泳池。");
+        return branchResult(`安装了${mod.name}，支付${formatMoney(mod.cost)}。${mod.detail}`, 0);
+      }
       const id = parsePrefixedNumber(values[0], "item:");
       if (id === undefined || !KAPPA_SHOP_ITEM_IDS.includes(id as (typeof KAPPA_SHOP_ITEM_IDS)[number])) {
         return branchNoop("没有购买道具。");
@@ -618,11 +658,11 @@ const UNIQUE_COMMAND_BRANCHES: readonly UniqueCommandBranch[] = [
   {
     id: "medicine-shop",
     targets: [52, 53],
-    label: () => "买药",
+    label: state => MEDICINE_RECYCLING.some(offer => itemCount(state, offer.id) > 0) ? "买药／药品回收" : "买药",
     available: () => true,
-    prompt: (state, values) => simplePrompt(
+    prompt: (state, values, target) => simplePrompt(
       values,
-      "请选择要购买的药品。",
+      MEDICINE_RECYCLING.some(offer => itemCount(state, offer.id) > 0) ? "请选择要购买或回收的药品。" : "请选择要购买的药品。",
       [
         ...MEDICINE_OFFERS.map((offer) => ({
           id: `medicine:${offer.id}`,
@@ -630,12 +670,44 @@ const UNIQUE_COMMAND_BRANCHES: readonly UniqueCommandBranch[] = [
           detail: formatMoney(offer.price),
           disabled: state.money < offer.price || (state.items?.[offer.id] ?? 0) + offer.quantity > 999,
         })),
+        { id: `medicine:${ITEM_ID.瓶}`, label: "空瓶", detail: formatMoney(emptyBottlePrice(state)), disabled: state.money < emptyBottlePrice(state) || itemCount(state, ITEM_ID.瓶) >= 999 },
+        ...(target === 53 && (state.items?.[ITEM_ID.開運大紋] ?? 0) === 0 ? [{
+          id: `medicine:${ITEM_ID.開運大紋}`,
+          label: "兔符「开运大纹」",
+          detail: formatMoney(fortuneCharmPrice(state)),
+          disabled: state.money < fortuneCharmPrice(state),
+        }] : []),
+        ...MEDICINE_RECYCLING.filter(offer => itemCount(state, offer.id) > 0).map(offer => ({
+          id: `recycle:${offer.id}`,
+          label: `回收${offer.label} ×1`,
+          detail: `收入 ${formatMoney(offer.price)}`,
+        })),
         cancelOption("返回"),
       ],
       "shop",
     ),
-    execute: (state, _ctx, values) => {
+    execute: (state, ctx, values) => {
+      const recycleId = parsePrefixedNumber(values[0], "recycle:");
+      const recycling = MEDICINE_RECYCLING.find(offer => offer.id === recycleId);
+      if (recycling) {
+        if (itemCount(state, recycling.id) <= 0) return branchNoop("没有可回收的药品。");
+        removeItem(state, recycling.id, 1);
+        grant(state, recycling.price);
+        return branchResult(`药品回收完成，收入${formatMoney(recycling.price)}。`, 0);
+      }
       const id = parsePrefixedNumber(values[0], "medicine:");
+      if (id === ITEM_ID.瓶) {
+        const price = emptyBottlePrice(state);
+        if (!buyBundle(state, ITEM_ID.瓶, 1, price)) return branchNoop("钱或库存上限不够，买不了空瓶。");
+        return branchResult(`支付${formatMoney(price)}购买了一个空瓶。`, 0);
+      }
+      if (id === ITEM_ID.開運大紋) {
+        if (ctx.target !== 53 || itemCount(state, ITEM_ID.開運大紋) > 0) return branchNoop("现在无法购买开运大纹。");
+        const price = fortuneCharmPrice(state);
+        if (!buyBundle(state, ITEM_ID.開運大紋, 1, price)) return branchNoop("钱不够，买不了开运大纹。");
+        state.flagStore[FLAG_ID.開運大紋購入回数] = (state.flagStore[FLAG_ID.開運大紋購入回数] ?? 0) + 1;
+        return branchResult(`支付${formatMoney(price)}购买了兔符「开运大纹」。`, 0);
+      }
       const offer = MEDICINE_OFFERS.find((candidate) => candidate.id === id);
       if (!offer) return branchNoop("没有购买药品。");
       if (!buyBundle(state, offer.id, offer.quantity, offer.price)) {
@@ -747,7 +819,7 @@ const UNIQUE_COMMAND_BRANCHES: readonly UniqueCommandBranch[] = [
     available: () => true,
     prompt: (state, values) => {
       if (values.length === 0) {
-        const items = GATHERING_SPOT_1_ITEMS.filter((item) =>
+        const items = GATHERING_ITEMS.filter((item) =>
           item.id >= 600 && item.id < 700 &&
           !HERBAL_SALE_EXCLUDED.has(item.id) && itemCount(state as GameState, item.id) > 0,
         );
@@ -762,7 +834,7 @@ const UNIQUE_COMMAND_BRANCHES: readonly UniqueCommandBranch[] = [
       }
       if (values[0] === "cancel") return null;
       const id = parsePrefixedNumber(values[0], "herb:");
-      const item = GATHERING_SPOT_1_ITEMS.find((candidate) => candidate.id === id);
+      const item = GATHERING_ITEMS.find((candidate) => candidate.id === id);
       if (!item || HERBAL_SALE_EXCLUDED.has(item.id)) return null;
       const owned = itemCount(state as GameState, item.id);
       return stagedPick("要卖出多少个？", [
@@ -773,7 +845,7 @@ const UNIQUE_COMMAND_BRANCHES: readonly UniqueCommandBranch[] = [
     execute: (state, _ctx, values) => {
       const id = parsePrefixedNumber(values[0], "herb:");
       const quantity = parsePrefixedNumber(values[1], "qty:");
-      const item = GATHERING_SPOT_1_ITEMS.find((candidate) => candidate.id === id);
+      const item = GATHERING_ITEMS.find((candidate) => candidate.id === id);
       if (!item || HERBAL_SALE_EXCLUDED.has(item.id) || !quantity || quantity > itemCount(state, item.id)) {
         return branchNoop("没有卖出生药。");
       }
@@ -1033,7 +1105,7 @@ export const comf443HandlerEntry: HandlerEntry = {
   },
   prompt: (ctx) => {
     const branch = branchAvailable(ctx.state, ctx.target);
-    return branch?.prompt?.(ctx.state, valuesOf(ctx.promptAnswer)) ?? null;
+    return branch?.prompt?.(ctx.state, valuesOf(ctx.promptAnswer), ctx.target) ?? null;
   },
   handler: (ctx): CommandResult => {
     const next = cloneGameState(ctx.state);

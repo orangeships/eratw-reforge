@@ -1,0 +1,28 @@
+{
+  "id": "koumakan-library",
+  "location": "紅魔館:図書館",
+  "displayName": "紅魔館 図書館",
+  "intro": "红魔馆的大图书馆，帕秋莉正在书架间穿梭。",
+  "exits": [
+    {
+      "commandNo": 13028,
+      "toLocation": "紅魔館:東陽台",
+      "label": "前往 東陽台"
+    },
+    {
+      "commandNo": 13031,
+      "toLocation": "紅魔館:大廳",
+      "label": "前往 大廳"
+    },
+    {
+      "commandNo": 13042,
+      "toLocation": "紅魔館:帕秋莉私室",
+      "label": "前往 帕秋莉私室"
+    },
+    {
+      "commandNo": 13044,
+      "toLocation": "紅魔館:小悪魔私室",
+      "label": "前往 小悪魔私室"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import type { MotionGlyph } from "./scene-motion.js";
 
 export interface NativeSceneMotion {
+  weatherWindows?: readonly (readonly [number, number, number, number])[];
   version: number; cols: number; rows: number; cellHeight: number;
   cells: readonly (readonly [number, number, string, readonly number[], number])[];
   /** Creator-authored horizontal sway: anchor x, row, glyph, color, amplitude, radians/sec, phase. */
@@ -26,6 +27,9 @@ export function nativeSceneGlyphs(data: NativeSceneMotion, seconds: number): Mot
     let scale = 1, glyph = text;
     if (tag === 1) scale = 0.84 + 0.16 * Math.sin(frame * 0.85 + x * 1.3 + y) * Math.sin(frame * 0.37 + y);
     else if (tag === 2 && hash(x, y, 300) < 0.3) scale = 0.55 + 0.45 * Math.sin(frame * 0.25 + hash(x, y, 301) * 20);
+    // Falling water follows the pipe. Instrument lamps sweep along a panel.
+    else if (tag === 5) glyph = "|:.'|"[(y + x + 5 - frame % 5) % 5];
+    else if (tag === 6) scale = 0.52 + 0.48 * Math.max(0, Math.cos(x * 0.21 + y * 0.13 - frame * 0.12));
     else if (tag === 3 || tag === 4) {
       const h = hash(x, y + (frame >> 1) * 7, 302);
       glyph = tag === 3 ? (h < 0.12 ? " " : "=-~"[Math.floor(h * 3)]) : h < 0.6 ? text : h < 0.8 ? "~" : "-";

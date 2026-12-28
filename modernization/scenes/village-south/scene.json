@@ -1,0 +1,48 @@
+{
+  "id": "village-south",
+  "location": "人間之里:南大街",
+  "displayName": "人間之里 南大街",
+  "intro": "热闹的南大街，酒屋和小料理屋的香气飘散在空气中。",
+  "exits": [
+    {
+      "commandNo": 12002,
+      "toLocation": "人間之里",
+      "label": "前往 人里的門"
+    },
+    {
+      "commandNo": 12004,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12023,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    },
+    {
+      "commandNo": 12025,
+      "toLocation": "人間之里:酒屋",
+      "label": "前往 酒屋"
+    },
+    {
+      "commandNo": 12027,
+      "toLocation": "人間之里:咖啡館",
+      "label": "前往 咖啡館"
+    },
+    {
+      "commandNo": 12029,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12031,
+      "toLocation": "人間之里:食料品店",
+      "label": "前往 食料品店"
+    },
+    {
+      "commandNo": 12033,
+      "toLocation": "人間之里:小料理屋",
+      "label": "前往 小料理屋"
+    }
+  ]
+}

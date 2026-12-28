@@ -1,0 +1,10 @@
+{
+  "id": "shrine-temizuya",
+  "location": "神社:手水舎",
+  "displayName": "博麗神社 手水舎",
+  "intro": "参道旁的手水舎，清澈的水从竹管中流出。",
+  "exits": [
+    { "commandNo": 10794, "toLocation": "神社:境内", "label": "返回 境内" }
+  ],
+  "backgroundImage": "scenes/shrine-temizuya.webp"
+}

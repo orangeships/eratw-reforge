@@ -1,0 +1,28 @@
+{
+  "id": "reiten-musashi",
+  "location": "命蓮寺:村紗私室",
+  "displayName": "命蓮寺 村紗私室",
+  "intro": "村紗的私室，船模和航海圖掛滿牆壁。",
+  "exits": [
+    {
+      "commandNo": 11051,
+      "toLocation": "命蓮寺:一輪私室",
+      "label": "前往 一輪私室"
+    },
+    {
+      "commandNo": 11053,
+      "toLocation": "命蓮寺:鵺私室",
+      "label": "前往 鵺私室"
+    },
+    {
+      "commandNo": 11055,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    },
+    {
+      "commandNo": 11064,
+      "toLocation": "命蓮寺:鵺私室",
+      "label": "前往 鵺私室"
+    }
+  ]
+}

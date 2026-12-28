@@ -1,0 +1,48 @@
+{
+  "id": "chitei-914-room",
+  "location": "地灵殿:二階廊下",
+  "displayName": "地灵殿 二階廊下",
+  "intro": "地灵殿:二階廊下。",
+  "exits": [
+    {
+      "commandNo": 90026,
+      "toLocation": "地灵殿:一階廊下",
+      "label": "前往 一階廊下"
+    },
+    {
+      "commandNo": 90027,
+      "toLocation": "地灵殿:露台",
+      "label": "前往 露台"
+    },
+    {
+      "commandNo": 90028,
+      "toLocation": "地灵殿:庫房",
+      "label": "前往 庫房"
+    },
+    {
+      "commandNo": 90029,
+      "toLocation": "地灵殿:二層廁所",
+      "label": "前往 二層廁所"
+    },
+    {
+      "commandNo": 90030,
+      "toLocation": "地灵殿:恋私室",
+      "label": "前往 恋私室"
+    },
+    {
+      "commandNo": 90031,
+      "toLocation": "地灵殿:覚私室",
+      "label": "前往 覚私室"
+    },
+    {
+      "commandNo": 90032,
+      "toLocation": "地灵殿:書斎",
+      "label": "前往 書斎"
+    },
+    {
+      "commandNo": 90033,
+      "toLocation": "地灵殿:脱衣所",
+      "label": "前往 脱衣所"
+    }
+  ]
+}

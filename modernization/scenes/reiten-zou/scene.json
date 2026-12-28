@@ -1,0 +1,13 @@
+{
+  "id": "reiten-zou",
+  "location": "霊廟:蔵",
+  "displayName": "霊廟 蔵",
+  "intro": "神霊廟的倉庫，堆滿各類物資。",
+  "exits": [
+    {
+      "commandNo": 11078,
+      "toLocation": "霊廟:霊廟広場",
+      "label": "前往 霊廟広場"
+    }
+  ]
+}

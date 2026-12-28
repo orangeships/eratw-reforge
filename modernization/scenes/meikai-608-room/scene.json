@@ -1,0 +1,13 @@
+{
+  "id": "meikai-608-room",
+  "location": "彼岸:潤美的家",
+  "displayName": "彼岸 潤美的家",
+  "intro": "彼岸:潤美的家。",
+  "exits": [
+    {
+      "commandNo": 60024,
+      "toLocation": "彼岸:賽の河原",
+      "label": "前往 賽の河原"
+    }
+  ]
+}

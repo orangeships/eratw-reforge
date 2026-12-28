@@ -1,0 +1,28 @@
+{
+  "id": "tikurin-sunflower-field",
+  "location": "迷途竹林:太陽花田",
+  "displayName": "迷途竹林 太陽花田",
+  "intro": "一望无际的太阳花田，风见幽香常在此徘徊。",
+  "exits": [
+    {
+      "commandNo": 14102,
+      "toLocation": "迷途竹林:拉尔瓦的家",
+      "label": "前往 拉尔瓦的家"
+    },
+    {
+      "commandNo": 14103,
+      "toLocation": "夢幻館:玄関",
+      "label": "前往 玄関"
+    },
+    {
+      "commandNo": 14104,
+      "toLocation": "迷途竹林:無名之丘",
+      "label": "前往 無名之丘"
+    },
+    {
+      "commandNo": 14105,
+      "toLocation": "夢幻館:庭",
+      "label": "前往 庭"
+    }
+  ]
+}

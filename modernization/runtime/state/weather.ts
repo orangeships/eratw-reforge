@@ -241,10 +241,14 @@ export function skySceneTextFromState(state: GameState): string {
  */
 export function skySceneTextFromStateAtLocation(state: GameState, location: string): string {
   const tz = currentTimezone(state.time.hourOfDay);
+  const realWeather = weatherIndexAtLocation(state, location);
+  return `${TIMEBAND_NOUN[tz]}，${WEATHER_SCENERY[realWeather] ?? WEATHER_SCENERY[0]!}。`;
+}
+
+export function weatherIndexAtLocation(state: GameState, location: string): number {
   const w = getWeatherState(state);
   const regionId = mapIdOfLocation(location);
-  const realWeather = (regionId !== null ? w.gensokyoWeatherSystem[regionId] : undefined)
+  return (regionId !== null ? w.gensokyoWeatherSystem[regionId] : undefined)
     ?? w.gensokyoWeatherSystem[0]
     ?? weatherIndexNow(state.time);
-  return `${TIMEBAND_NOUN[tz]}，${WEATHER_SCENERY[realWeather] ?? WEATHER_SCENERY[0]!}。`;
 }

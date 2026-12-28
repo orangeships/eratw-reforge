@@ -8,7 +8,7 @@ import {
   PALAM_ID,
   TALENT_ID,
   TCVAR_ID,
-} from "./settlement.js";
+} from "./settlement-ids.js";
 import {
   TFLAG_FIELD_REGISTRY,
   type TflagLifecycle,

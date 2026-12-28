@@ -1,0 +1,23 @@
+{
+  "id": "reiten-sei",
+  "location": "命蓮寺:星私室",
+  "displayName": "命蓮寺 星私室",
+  "intro": "星的私室，天文望遠鏡架在窗邊，星空圖滿佈牆面。",
+  "exits": [
+    {
+      "commandNo": 11044,
+      "toLocation": "命蓮寺:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 11057,
+      "toLocation": "命蓮寺:白蓮私室",
+      "label": "前往 白蓮私室"
+    },
+    {
+      "commandNo": 11059,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    }
+  ]
+}

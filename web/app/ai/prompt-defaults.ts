@@ -10,7 +10,7 @@ import { KOJO_CONTRACT_PROMPT, KOJO_CONTEXT_PROMPT } from "./context.js";
 import { H_SCENE_BASE_WRITING_GUIDANCE, KOJO_WRITING_GUIDANCE } from "./kojo-writing.js";
 import { H_SCENE_CONTRACT_PROMPT, H_SCENE_CONTEXT_GUIDANCE, H_SCENE_TASK_GUIDANCE, L1_TASK_GUIDANCE } from "./kojo-context-policy.js";
 import { AMBIENT_SYSTEM_PROMPT } from "./ambient-context.js";
-import { RADIO_SYSTEM_PROMPT } from "./radio-runtime.js";
+import { RADIO_PROGRAM_PROMPT, RADIO_SYSTEM_PROMPT } from "./radio-runtime.js";
 import { buildCardEditSystemPrompt } from "./character-card-ai.js";
 import { MOB_GIRL_INTRO_SYSTEM_PROMPT, MOB_GIRL_PERSONA_SYSTEM_PROMPT } from "./mob-girl-profile.js";
 
@@ -33,6 +33,7 @@ export const AI_PROMPT_DEFAULTS: Record<AiPromptSlotId, string> = {
   "l1.kojo.scene.h.context": H_SCENE_CONTEXT_GUIDANCE,
   "l1.ambient": AMBIENT_SYSTEM_PROMPT,
   "l1.radio": RADIO_SYSTEM_PROMPT,
+  "l1.radio.program": RADIO_PROGRAM_PROMPT,
   "l1.card": buildCardEditSystemPrompt(),
   "l1.mob.intro": MOB_GIRL_INTRO_SYSTEM_PROMPT,
   "l1.mob.persona": MOB_GIRL_PERSONA_SYSTEM_PROMPT,

@@ -1,0 +1,33 @@
+{
+  "id": "sanchou",
+  "location": "妖怪之山・山顶",
+  "displayName": "山頂入口",
+  "intro": "妖怪之山・山顶。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 80001,
+      "toLocation": "妖怪之山・山顶:橋",
+      "label": "前往 橋"
+    },
+    {
+      "commandNo": 80002,
+      "toLocation": "妖怪之山・山顶:椛宅",
+      "label": "前往 椛宅"
+    }
+  ]
+}

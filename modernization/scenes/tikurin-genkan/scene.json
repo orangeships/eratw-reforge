@@ -1,0 +1,33 @@
+{
+  "id": "tikurin-genkan",
+  "location": "夢幻館:玄関",
+  "displayName": "夢幻館 玄関",
+  "intro": "梦幻馆的玄关，西洋风的门厅透着异国情调。",
+  "exits": [
+    {
+      "commandNo": 14129,
+      "toLocation": "迷途竹林:太陽花田",
+      "label": "前往 太陽花田"
+    },
+    {
+      "commandNo": 14130,
+      "toLocation": "夢幻館:胡桃私室",
+      "label": "前往 胡桃私室"
+    },
+    {
+      "commandNo": 14131,
+      "toLocation": "夢幻館:艾麗私室",
+      "label": "前往 艾麗私室"
+    },
+    {
+      "commandNo": 14132,
+      "toLocation": "夢幻館:大堂",
+      "label": "前往 大堂"
+    },
+    {
+      "commandNo": 14133,
+      "toLocation": "夢幻館:庭",
+      "label": "前往 庭"
+    }
+  ]
+}

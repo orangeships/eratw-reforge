@@ -1,0 +1,48 @@
+{
+  "id": "moon-1022-room",
+  "location": "绵月亭:一階回廊",
+  "displayName": "绵月亭 一階回廊",
+  "intro": "绵月亭:一階回廊。",
+  "exits": [
+    {
+      "commandNo": 100046,
+      "toLocation": "绵月亭:食堂",
+      "label": "前往 食堂"
+    },
+    {
+      "commandNo": 100047,
+      "toLocation": "绵月亭:綿月亭・脱衣所",
+      "label": "前往 綿月亭・脱衣所"
+    },
+    {
+      "commandNo": 100048,
+      "toLocation": "绵月亭:宝物庫",
+      "label": "前往 宝物庫"
+    },
+    {
+      "commandNo": 100049,
+      "toLocation": "绵月亭:鈴仙二號私室",
+      "label": "前往 鈴仙二號私室"
+    },
+    {
+      "commandNo": 100050,
+      "toLocation": "绵月亭:綿月亭・空的部屋",
+      "label": "前往 綿月亭・空的部屋"
+    },
+    {
+      "commandNo": 100051,
+      "toLocation": "绵月亭:二階回廊",
+      "label": "前往 二階回廊"
+    },
+    {
+      "commandNo": 100052,
+      "toLocation": "绵月亭:綿月亭・玄関",
+      "label": "前往 綿月亭・玄関"
+    },
+    {
+      "commandNo": 100053,
+      "toLocation": "绵月亭:中庭",
+      "label": "前往 中庭"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"id":"shrine-sunny-room","location":"神社:桑尼私室","displayName":"三妖精之家 桑尼私室","intro":"桑尼米尔克的私人房间。","exits":[{"commandNo":10779,"toLocation":"神社:三妖精之家・二階廊下","label":"前往 二階廊下"}],"backgroundImage": "scenes/shrine-sunny-room.webp"}

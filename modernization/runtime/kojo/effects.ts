@@ -1,11 +1,19 @@
-import { cloneGameState, type GameState } from "../state/index.js";
+import { cloneGameState, type GameState } from "../state/game-state.js";
+import { setKojoAffinity } from "../world/relation.js";
+import { deliverEikiPiece, holdEikiPiece } from "../state/eiki-collection.js";
+import { writeEikiDiary } from "./eiki-diary.js";
+import { commitOrinGift } from "../state/panty-collection.js";
+import { answerWorkplaceInvitation, commitKagerouRetrieval } from "../state/kagerou.js";
+import { allowOriginalEffects } from "../state/original-effects.js";
 import { recordKojoClone } from "./stats.js";
-import type { KojoStagedEffect } from "./types.js";
-import type { DialogueRouter, KojoLine } from "./types.js";
+import type { KojoEffectTarget, KojoStagedEffect } from "./types.js";
+import type { DialogueRouter, KojoLine, InteractiveKojoResolution } from "./types.js";
 import type { Rng } from "../command/types.js";
-import { getTflag, setTflag } from "../state/tflag.js";
+import { createTurnContext, getTflag, setTflag } from "../state/tflag.js";
+import { writeKojoProgress } from "../state/kojo-progress.js";
 import { ensureFishingGear } from "../state/fishing.js";
-import { advanceTimeTicks, CFLAG_ID } from "../state/settlement.js";
+import { advanceTimeTicks, CFLAG_ID, SAVEDATA_KEY } from "../state/settlement.js";
+import { withKojoClock } from "./kojo-clock.js";
 import { roomIdToLocation, setSlotLocation } from "../world/room-id-location.js";
 
 function memoryBucket(
@@ -20,7 +28,9 @@ function memoryBucket(
     : state.kojoMemory[charaNum]!.once;
 }
 
-function writeDirectEffect(state: GameState, effect: Exclude<KojoStagedEffect, { kind: "memory" | "display-name" | "fish-ledger" | "frame-double-message-bit" | "string-set" }>): void {
+type DirectEffect = Extract<KojoStagedEffect, { target: KojoEffectTarget }>;
+
+function writeDirectEffect(state: GameState, effect: DirectEffect): void {
   const { target, value } = effect;
   if (target.ns === "FLAG") {
     const current = state.flagStore[target.id] ?? 0;
@@ -186,7 +196,7 @@ function writeStringEffect(state: GameState, effect: Extract<KojoStagedEffect, {
 
 function applyOperation(
   current: number,
-  kind: Exclude<KojoStagedEffect["kind"], "memory" | "display-name" | "fish-ledger" | "frame-double-message-bit" | "string-set">,
+  kind: DirectEffect["kind"],
   value: number,
 ): number {
   switch (kind) {
@@ -235,13 +245,101 @@ export function applyKojoEffectsInPlace(
   state: GameState,
   effects: readonly KojoStagedEffect[],
 ): void {
+  if (effects.length) applyKojoEffectsToDraft(state, allowOriginalEffects(state) ? effects : committableKojoEffects(state, effects));
+}
+
+/** A SUCCESS line may describe an acceptance, refusal, or price.
+ * Check the original path before AI filtering erases that decision. */
+export function canPresentSuccess(state: Readonly<GameState>, effects: readonly KojoStagedEffect[]): boolean {
+  return allowOriginalEffects(state) || effects.every(e =>
+    e.kind === "set" && e.target.ns === "TFLAG" && e.value === 0);
+}
+
+/** Keep dialogue progression and names. Stat, inventory, time and other
+ * numeric writes belong to the original scripts and must not double-settle
+ * on top of AI gameplay. Re-check at commit in case the mode has changed. */
+export function committableKojoEffects(
+  state: Readonly<GameState>,
+  effects: readonly KojoStagedEffect[],
+): KojoStagedEffect[] {
+  if (allowOriginalEffects(state)) return effects.slice();
+  // K60 UPDATE uses FIRSTTIME as a migration receipt and clears existing
+  // diary pages in the same transaction as repairs to ABL, EXP and RELATION.
+  // Keep the entire repair pending until offline, including at late commit.
+  const parseeUpgrade = effects.some(effect => effect.kind === "memory" && effect.charaNum === 60 &&
+    effect.memory === "FIRSTTIME" && /^(?:Pre120(?:RC3)?Bugfixes|Pre121Changes|Pre132Changes)$/.test(effect.key.replace(/^"(.*)"$/, "$1")));
+  if (parseeUpgrade) return [];
+  return effects.filter((effect) => {
+    switch (effect.kind) {
+      case "dialogue-progress":
+        // The daily confiscation limit belongs to the physical transfer.
+        return !(effect.charaNum === 30 && effect.key.endsWith(":K30_没收日"));
+      case "memory":
+        // This prompt is the one-time consent for the numeric branch of
+        // yuka_sw_event8. A presentation-only answer cannot consume it.
+        return !(effect.charaNum === 68 && effect.memory === "FIRSTTIME" &&
+          (effect.key === '"1105"' || effect.key === "1105"));
+      case "eiki-diary":
+      case "kagerou-visit":
+      case "display-name":
+      case "string-set":
+      case "frame-double-message-bit":
+        return true;
+      case "eiki-collection":
+      case "kagerou-retrieve":
+      case "orin-collection":
+      case "suika-setting":
+      case "npc-affinity":
+      case "alice-voice":
+      case "fish-ledger":
+        return false;
+      default:
+        return ["DIARY", "MAX_DIARY_PAGE", "PAGESET"].includes(effect.target.ns);
+    }
+  });
+}
+
+/** Only for a private walk snapshot. Authored conditions later in the same
+ * passage must see earlier assignments even in presentation-only mode. */
+export function applyKojoEffectsToDraft(
+  state: GameState,
+  effects: readonly KojoStagedEffect[],
+): void {
   for (const effect of effects) {
     if (effect.kind === "memory") {
       memoryBucket(state, effect.charaNum, effect.memory)[effect.key] = true;
+    } else if (effect.kind === "dialogue-progress") {
+      writeKojoProgress(state, effect.charaNum, effect.key, effect.value);
     } else if (effect.kind === "display-name") {
       state.displayNames ??= {};
       state.displayNames[effect.observer] ??= {};
       state.displayNames[effect.observer]![effect.subject] = effect.value;
+    } else if (effect.kind === "suika-setting") {
+      (state.dlcSavedata ??= {})[SAVEDATA_KEY[effect.key]] = effect.value;
+    } else if (effect.kind === "npc-affinity") {
+      setKojoAffinity(state, effect.from, effect.to, effect.value);
+    } else if (effect.kind === "alice-voice") {
+      const flags = state.charas[17]?.state.CFLAG;
+      if (!flags) continue;
+      flags[CFLAG_ID.K17_语气亲密度] = effect.rank;
+      flags[CFLAG_ID.K17_语气部位] = effect.part;
+      flags[CFLAG_ID.K17_语气类型] = effect.style;
+      if (effect.counted) {
+        const key = CFLAG_ID.K17_语气次数起点 + effect.style;
+        flags[key] = Math.min(10000, (flags[key] ?? 0) + 1);
+      }
+    } else if (effect.kind === "eiki-diary") {
+      writeEikiDiary(state, effect.entry);
+    } else if (effect.kind === "eiki-collection") {
+      if (effect.action === "deliver") deliverEikiPiece(state, effect.amount, effect.pending);
+      else if (effect.action === "hold") holdEikiPiece(state, effect.amount);
+      else (state.turnContext ??= createTurnContext()).eikiLectureOwners = effect.amount;
+    } else if (effect.kind === "orin-collection") {
+      commitOrinGift(state, effect.piece);
+    } else if (effect.kind === "kagerou-visit") {
+      answerWorkplaceInvitation(state, effect.accepted);
+    } else if (effect.kind === "kagerou-retrieve") {
+      commitKagerouRetrieval(state, effect.receipt);
     } else if (effect.kind === "fish-ledger") {
       const gear = ensureFishingGear(state);
       const bag = effect.field === "count" ? gear.catchCounts : gear.bestSizes;
@@ -275,17 +373,46 @@ export function resolveEventKojoAndApply(
   arm: number,
   rng: Rng,
   args: number[] = [],
+  timestampMs?: number,
 ): KojoLine[] {
-  const detailed = router.resolveEventKojoDetailed?.(charaNum, arm, state, rng, args);
-  if (!detailed) return router.resolveEventKojo(charaNum, arm, state, rng, args);
+  const snapshot = timestampMs === undefined ? state : withKojoClock(state, timestampMs);
+  const detailed = router.resolveEventKojoDetailed?.(charaNum, arm, snapshot, rng, args);
+  if (!detailed) return router.resolveEventKojo(charaNum, arm, snapshot, rng, args);
   if (detailed.status === "resolved" && detailed.effects.length > 0) {
-    Object.assign(state, applyKojoEffects(state, detailed.effects));
+    // The event owner already holds a mutable state. Keep its character-slot
+    // references live while the authored effect is committed, otherwise a
+    // subsequent one-shot talent write can land on the replaced old slot.
+    applyKojoEffectsInPlace(state, detailed.effects);
   }
   return detailed.lines;
 }
 
+type DiaryRouter = Pick<DialogueRouter, "resolveDiaryKojo" | "resolveDiaryKojoDetailed" | "resolveDiaryKojoInteractive">;
+
+/** Ask for a real choice when possible. A default answer must not unlock
+ * another page or apply any effects on behalf of the reader. */
+export function resolveDiaryPassage(
+  router: DiaryRouter,
+  state: Readonly<GameState>,
+  charaNum: number,
+  page: number,
+  rng: Rng,
+  args: number[] = [],
+  mode?: string,
+): InteractiveKojoResolution {
+  const interactive = router.resolveDiaryKojoInteractive?.(charaNum, page, state, rng, args, [], mode);
+  if (interactive) return interactive;
+  const detailed = router.resolveDiaryKojoDetailed?.(charaNum, page, state, rng, args, mode);
+  if (detailed) return { pending: null, ...detailed };
+  const lines = router.resolveDiaryKojo?.(charaNum, page, state, rng, args, mode) ?? [];
+  return {
+    status: lines.length ? "resolved" : "not-authored", lines, pending: null,
+    effects: [], unsupportedPredicates: [], unsupportedEffects: [], diagnostics: [],
+  };
+}
+
 export function resolveDiaryKojoAndApply(
-  router: Pick<DialogueRouter, "resolveDiaryKojo" | "resolveDiaryKojoDetailed">,
+  router: DiaryRouter,
   state: GameState,
   charaNum: number,
   page: number,
@@ -293,10 +420,8 @@ export function resolveDiaryKojoAndApply(
   args: number[] = [],
   mode?: string,
 ): KojoLine[] {
-  const detailed = router.resolveDiaryKojoDetailed?.(charaNum, page, state, rng, args, mode);
-  if (!detailed) return router.resolveDiaryKojo?.(charaNum, page, state, rng, args, mode) ?? [];
-  if (detailed.status === "resolved" && detailed.effects.length > 0) {
-    Object.assign(state, applyKojoEffects(state, detailed.effects));
-  }
-  return detailed.lines;
+  const result = resolveDiaryPassage(router, state, charaNum, page, rng, args, mode);
+  if (result.pending || result.status !== "resolved") return [];
+  applyKojoEffectsInPlace(state, result.effects);
+  return result.lines;
 }

@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-869-room",
+  "location": "饭纲丸邸:龙宅客卧(P869)",
+  "displayName": "饭纲丸邸 龙宅客卧(P869)",
+  "intro": "饭纲丸邸:龙宅客卧(P869)。",
+  "exits": [
+    {
+      "commandNo": 80148,
+      "toLocation": "饭纲丸邸:龙宅二楼走廊",
+      "label": "前往 龙宅二楼走廊"
+    }
+  ]
+}

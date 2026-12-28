@@ -1,5 +1,6 @@
 import type { GameState } from "../state/game-state.js";
 import type { FuncLocation, KojoCommandIndex } from "./types.js";
+import { expandCommandDialogueHelpers } from "./command-helpers.js";
 import { resolveActiveKojoVariantCode } from "./variant-selection.js";
 
 export interface InteractiveKojoTarget {
@@ -47,6 +48,14 @@ export function collectInteractiveKojoPreparations(
       add(`EVENT_ARM:${charaNum}:${variantCode}:1`, variant.events?.["EVENT:1"]);
       add(`${charaNum}:${variantCode}:CATCHALL:0`, variant.catchAll);
     }
+    for (const command of commandNos) {
+      add(`SUCCESS:${charaNum}:${variantCode}:${command}`, variant.successes?.[command]);
+    }
+    if (commandNos.includes(480)) add(`MINIGAME:${charaNum}:${variantCode}:DANMAKU`, variant.minigames?.DANMAKU);
+    if (commandNos.includes(484)) add(`MINIGAME:${charaNum}:${variantCode}:SUIKA`, variant.minigames?.SUIKA);
+    if (commandNos.includes(483) || commandNos.includes(497)) {
+      add(`MINIGAME:${charaNum}:${variantCode}:MUSHI_BATTLE`, variant.minigames?.MUSHI_BATTLE);
+    }
     // Conversation first, then the runtime's currently usable commands.
     const commands = [...new Set(commandNos)]
       .filter((command) => Number.isInteger(command) && command >= 0)
@@ -57,7 +66,8 @@ export function collectInteractiveKojoPreparations(
     for (const command of commands) {
       for (const kind of ["COM", "SCOM"] as const) {
         add(`${charaNum}:${variantCode}:${kind}:${command}`,
-          variant.commands[`${kind}:${command}`] ?? variant.commands[`CUSTOM_${kind}:${command}`]);
+          variant.commands[`${kind}:${command}`] ?? variant.commands[`CUSTOM_${kind}:${command}`],
+          expandCommandDialogueHelpers(charaNum, command));
       }
     }
     if (options.commandOnly) add(`${charaNum}:${variantCode}:CATCHALL:0`, variant.catchAll);

@@ -58,6 +58,11 @@ export function setGiftCatalog(c: GiftCatalog | null | undefined): void {
   catalog = c ?? { mains: {}, adjects: {} };
 }
 
+/** Unmodified noun used by GIFTDATA_MAIN. Does not draw another gift. */
+export function giftMainName(id: number): string | undefined {
+  return catalog.mains[String(id)]?.name;
+}
+
 export function giftCatalogLoaded(): boolean {
   return Object.keys(catalog.mains).length > 0;
 }

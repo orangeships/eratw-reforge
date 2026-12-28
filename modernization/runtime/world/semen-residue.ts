@@ -30,7 +30,11 @@ import {
   BASE_ID,
   CFLAG_ID,
   EX_ID,
+  EXP_ID,
   PALAM_ID,
+  STAIN_ID,
+  TCVAR_ID,
+  TEQUIP_ID,
   TALENT_ID,
 } from "../state/settlement.js";
 import { juelAdd } from "../state/juel.js";
@@ -120,8 +124,47 @@ export function depositEjaculate(state: GameState, input: DepositEjaculateInput)
   }
 }
 
+/** SOURCE_射精確定後処理.ERB:505-586, SAMEN_SHOOT3 + ADD_SAMEN_V.
+ * This scripted transfer has a different donor/EX contract from an ordinary
+ * H command. Only the corrected amount is eligible for the nightly roll. */
+export function addScriptedVaginalDeposit(state: GameState, receiver: number, requested: number): number {
+  const target = state.charas[receiver]?.state;
+  if (!target || !Number.isSafeInteger(requested) || requested <= 0) return 0;
+  const player = state.master.state;
+  const available = player.BASE[BASE_ID.精力] ?? 0;
+  const amount = Math.min(available, requested);
+  if (amount <= 0) return 0;
+  const sender = state.master.charaNum;
+  const stage = target.TEQUIP[TEQUIP_ID.子宮] ?? 0;
+  let correction = [150, 120, 100][stage] ?? 0;
+  if (target.TCVAR[TCVAR_ID.Counter行動的派生] === 2 &&
+      [500, 5001].includes(target.TCVAR[TCVAR_ID.Counter行動] ?? 0)) correction -= 30;
+  const level = player.ABL[ABL_ID.Ｃ感覚] ?? 0;
+  correction -= level >= 17 ? 100 : level >= 13 ? 75 : level >= 9 ? 50 : level >= 5 ? 25 : 0;
+  let eligible = Math.max(0, amount - Math.max(0, correction));
+  if (!target.TALENT[TALENT_ID.路人]) {
+    const exp = target.EXP[EXP_ID.子宮口開発経験] ?? 0;
+    if (exp < 300) eligible = exp > 100 ? trunc(eligible * 2 / 3) : trunc(eligible / 2);
+  }
+  player.TCVAR[TCVAR_ID.種付け量] = (player.TCVAR[TCVAR_ID.種付け量] ?? 0) + eligible;
+  player.BASE[BASE_ID.精力] = available - amount;
+  target.EX[EX_ID.子宮内精液] = (target.EX[EX_ID.子宮内精液] ?? 0) + eligible;
+  target.EX[EX_ID.膣内精液] = (target.EX[EX_ID.膣内精液] ?? 0) + amount;
+  target.CFLAG[2000 + sender] = cflag(target, 2000 + sender) + eligible;
+  target.CFLAG[2500 + sender] = cflag(target, 2500 + sender) + amount;
+  target.CFLAG[VAGINAL_DONOR_BASE + sender] = cflag(target, VAGINAL_DONOR_BASE + sender) + amount;
+  target.CFLAG[CFLAG_ID.累計膣内精液] = cflag(target, CFLAG_ID.累計膣内精液) + amount;
+  target.TCVAR[TCVAR_ID.種付けられ自覚] = 1;
+  target.STAIN[STAIN_ID.Ｖ] = (target.STAIN[STAIN_ID.Ｖ] ?? 0) | 4;
+  target.STAIN[STAIN_ID.膣内] = (target.STAIN[STAIN_ID.膣内] ?? 0) | 4;
+  player.STAIN[STAIN_ID.Ｐ] = (player.STAIN[STAIN_ID.Ｐ] ?? 0) | 5;
+  return amount;
+}
+
 export interface SemenResidueDeps {
   now: () => number;
+  /** AFTERTRA:542 still reads these values after the daily event. */
+  deferCleanup?: boolean;
 }
 
 /**
@@ -265,10 +308,23 @@ export function runSemenResidueSettlement(
       }
     }
 
-    // ----- JYCL 残留处理 (AFTERTRA:254-260): JYCL 未建模 → 默认 0，不保留 -----
+  }
+  if (!deps.deferCleanup) clearNightResidue(state);
+  return events;
+}
+
+/** Keep the donor ledger until the single conception pass has consumed it.
+ * Separate clearing from mood and jewel settlement so a late night visitor
+ * cannot receive two daily rolls or lose the mood just earned. */
+export function clearNightResidue(state: GameState): void {
+  const charaNums = [0, ...Object.keys(state.charas).map(Number)];
+  for (const num of charaNums) {
+    const st = (num === 0 ? state.master : state.charas[num])?.state;
+    if (!st) continue;
     st.CFLAG[CFLAG_ID.子宮内精子] = 0;
     for (const donor of charaNums) {
       st.CFLAG[VAGINAL_DONOR_BASE + donor] = 0;
+      st.CFLAG[ANAL_DONOR_BASE + donor] = 0;
       st.CFLAG[2000 + donor] = 0;
     }
     // EX 残留当夜清零（等价上游 BEFORETRAIN:892 晨清；在此清零防隔夜重复计伤）。
@@ -277,15 +333,4 @@ export function runSemenResidueSettlement(
     st.EX[EX_ID.精液残量] = 0;
     st.EX[EX_ID.アナル精液残量] = 0;
   }
-
-  // 肛内捐赠者残留标记全清 (AFTERTRA:277-280)。
-  for (const num of charaNums) {
-    const slot = num === 0 ? state.master : state.charas[num];
-    if (!slot) continue;
-    for (const donor of charaNums) {
-      slot.state.CFLAG[ANAL_DONOR_BASE + donor] = 0;
-    }
-  }
-
-  return events;
 }

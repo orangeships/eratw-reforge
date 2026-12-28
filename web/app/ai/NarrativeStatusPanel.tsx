@@ -1,3 +1,7 @@
+import StoryReplyMenu from "../game/StoryReplyMenu.js";
+import PinnedMemories from "./PinnedMemories.js";
+import { TABLE_INTENT } from "./table-host.js";
+import PlayRecipeJournal from "../game/PlayRecipeJournal.js";
 import { useEffect, useState } from "react";
 import type { GameState } from "../../../modernization/runtime/state/index.js";
 import type { StoryProgram } from "../../../modernization/runtime/story/types.js";
@@ -17,6 +21,19 @@ const LABELS: Record<string, string> = {
 const label = (value: string) => LABELS[value] ?? value;
 const programTitle = (program: StoryProgram) => program.version === 2 ? program.title : `旧版剧情 ${program.templateId}`;
 
+/** Only show actual player words retained by this Arc. Scripted graph
+ * decisions (including autonomous choices) have their own counter. */
+function recentReplies(state: GameState, arcId?: string) {
+  const ids = state.storyArcs?.find(arc => arc.id === arcId)?.maintenance?.interaction?.evidenceIds ?? [];
+  return ids.flatMap(id => {
+    const entry = state.acceptedExperiences?.find(item => item.id === id && item.kind === "story-interaction");
+    if (!entry || !("source" in entry.payload) || entry.payload.source !== "choice" || !("lines" in entry.payload)
+      || !entry.sourceIds.some(source => source.startsWith("choice:"))) return [];
+    const text = entry.payload.lines.find(line => line.speaker === "player")?.text;
+    return text ? [{ id, text, speaker: entry.payload.speakerId }] : [];
+  });
+}
+
 function ProgramProgress({ program }: { program: StoryProgram }) {
   return <div className="l3-status__program">
     <p>执行器：{label(program.status)}{program.version === 2 && program.lifecycleReason ? `；${program.lifecycleReason}` : ""}</p>
@@ -24,15 +41,21 @@ function ProgramProgress({ program }: { program: StoryProgram }) {
       {program.lifecycleReason?.startsWith("dialogue-wait:") && <p>本次剧情未推进，等待下一次演化；故事线仍保留。</p>}
       {program.status === "active" && program.nodes.some(node => node.id === program.cursorNodeId && node.kind === "dialogue-hook")
         && <p>等待角色通过普通交谈或 AI 对话自然引出剧情；不会预先播放固定台词。</p>}
-      <p>第 {(program.roundIndex ?? 0) + 1} 幕 · 本幕已执行 {program.executedNodeIds.length} / {program.nodes.length} 个节点（分支不会全部执行）</p>
-      <p>当前节点：{program.cursorNodeId ?? "本幕结束"}；已完成 {program.rounds?.length ?? 0} 幕</p>
-      <p>已执行能力：{program.executedCapabilityIds.length}；已记录选择：{Object.keys(program.selectedChoices).length}</p>
+      {program.status === "awaiting-player" && !program.nodes.length
+        ? <p>已完成 {program.rounds?.length ?? 0} 幕 · {program.continuationEvidence ? "已收到新的回应" : "等待下一次互动"}</p>
+        : <>
+          <p>第 {(program.roundIndex ?? 0) + 1} 幕 · 本幕已执行 {program.executedNodeIds.length} / {program.nodes.length} 个节点（分支不会全部执行）</p>
+          <p>当前节点：{program.cursorNodeId ?? "本幕结束"}；已完成 {program.rounds?.length ?? 0} 幕</p>
+        </>}
+      <p>本幕执行能力：{program.executedCapabilityIds.length}；本幕脚本分支：{Object.keys(program.selectedChoices).length}；过往各幕脚本分支：{(program.rounds ?? []).reduce((n, round) => n + Object.keys(round.selectedChoices ?? {}).length, 0)}</p>
     </> : <p>兼容旧版剧情（V1）</p>}
   </div>;
 }
 
 /** Live diagnostics with explicit, Runtime-owned story management actions. */
-export default function NarrativeStatusPanel({ state }: { state: GameState }) {
+export default function NarrativeStatusPanel({ state, onStartTable, onStartPlay }: {
+  state: GameState; onStartTable?: () => void; onStartPlay?: () => void;
+}) {
   const settings = useAiStore(s => s.settings);
   const entries = useAiStore(s => s.debugEntries);
   const status = useGameStateStore(s => s.narrativeDirectorStatus);
@@ -50,12 +73,15 @@ export default function NarrativeStatusPanel({ state }: { state: GameState }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [status, choosing]);
-  const logs = entries.filter(e => e.feature === "narrative-director");
+  const logs = entries.filter(e => e.feature === "narrative-director" || e.feature === "local-play");
   const running = logs.find(e => e.status === "pending");
   const view = describeNarrativeDirectorStatus(state, status, entries);
   const events = state.narrativeEvents ?? [];
   const arcs = state.storyArcs ?? [];
   const visibleArcs = arcs.filter(arc => showHistory || ["active", "paused"].includes(arc.status));
+  const latestEnding = arcs.filter(arc => arc.templateId === "free-story" && ["completed", "expired"].includes(arc.status))
+    .sort((a, b) => (b.status === "expired" ? b.deadlineTick : b.beatHistory.at(-1)?.resolvedAtTick ?? 0)
+      - (a.status === "expired" ? a.deadlineTick : a.beatHistory.at(-1)?.resolvedAtTick ?? 0))[0];
   const visibleEvents = events.filter(event => showHistory || ["scheduled", "ready", "active"].includes(event.status));
   const liveArcCount = arcs.filter(arc => ["active", "paused"].includes(arc.status)).length;
   const session = state.narrativeSituationSession;
@@ -77,7 +103,7 @@ export default function NarrativeStatusPanel({ state }: { state: GameState }) {
     setChoosing(true);
     setChoiceResult(null);
     try {
-      setChoiceResult(await choose(id) ? "剧情已创建，可查看下方事件和进度。" : getFailure());
+      setChoiceResult(await choose(id) ? "已经记在手记里了。" : getFailure());
     } catch (error) {
       setChoiceResult(`创建失败：${String(error)}`);
     } finally { setChoosing(false); }
@@ -92,6 +118,107 @@ export default function NarrativeStatusPanel({ state }: { state: GameState }) {
   };
 
   return <div className="l3-status" data-testid="l3-status-panel">
+    {onStartTable && <div className="story-table__launch"><button type="button" disabled={busy} onClick={onStartTable}>
+      [临场跑团]</button>　{state.master.location.split(":").at(-1)}</div>}
+    <PlayRecipeJournal state={state} onStartPlay={busy ? undefined : onStartPlay} />
+    {settings.enabled && state.agentRuntime?.settings.masterEnabled && <PinnedMemories state={state} />}
+    {busy && <p role="status">正在续写故事…</p>}
+    {arcs.map(arc => {
+      const m = arc.maintenance;
+      if (arc.templateId !== "free-story" || !m || (arc !== latestEnding && !visibleArcs.includes(arc))) return null;
+      const ending = arc.beatHistory.at(-1);
+      const assessment = m.interaction?.lastAssessment;
+      const played = [...m.recentScenes].reverse().find(s => s.programId === ending?.programId && s.outcomeId === ending.outcomeId);
+      const finished = arc.status === "completed";
+      const expired = arc.status === "expired";
+      const live = arc.status === "active" || arc.status === "paused";
+      const decisions = m.recentScenes.filter(scene => scene.outcomeId.startsWith("choice:"));
+      let summary = played?.summary;
+      if (assessment && (finished ? assessment.frontier === "conclude" : !played || assessment.atTick >= played.atTick)) {
+        summary = assessment.summary;
+      }
+      if (!summary && !decisions.length && !m.confirmedChanges.length && !m.nextChance && !finished) return null;
+      return <article className="story-journal" key={arc.id + "-progress"}>
+        <div className="story-journal__meta">{finished ? "故事结局" : expired ? "已到期 · 未完结" : label(arc.status)} · {arc.title}</div>
+        {summary && <p>{summary}</p>}
+        {decisions.length > 0 && <details className="story-journal__replies">
+          <summary>做过的选择 · {decisions.length}</summary>
+          {decisions.map((decision, index) => <p key={index}>{decision.summary}</p>)}
+        </details>}
+        {expired && <p>最后一次机会已经过去，未完成的事保留原状。</p>}
+        {m.confirmedChanges.length > 0 && <p>已发生　{m.confirmedChanges.map(c => c.text).join("、")}</p>}
+        {live && m.nextChance && <p>下次见面　{m.nextChance.locationIds.join("、")}　{formatNarrativeWindow(m.nextChance.earliestTick, m.nextChance.latestTick)}</p>}
+      </article>;
+    })}
+    {visibleArcs.filter(arc => !visibleEvents.some(event => event.arcId === arc.id)
+      && ["active", "paused"].includes(arc.status)).map(arc => <article key={arc.id} className="story-journal">
+      <h3>{arc.title}</h3>
+      <p>{arc.status === "paused" ? "暂时搁下了。" : "这件事还有下文，过些时候再来看看。"}</p>
+    </article>)}
+    {!busy && !session && !events.length && !arcs.length && <p>还没有新的见闻。和身边的人聊聊，或翻看过去的故事。</p>}
+    {[...visibleEvents].reverse().map(event => {
+      const cast = event.participantIds.filter(id => id > 0).map(name).join("、");
+      const replies = recentReplies(state, event.arcId);
+      const current = program?.id === event.program.id ? program : event.program;
+      const ownWords = current.version === 2 ? current.rounds?.filter(round => round.outcomeId === "open-reply") ?? [] : [];
+      const live = ["scheduled", "ready", "active"].includes(event.status);
+      const hook = current.version === 2 && current.nodes.find(node => node.id === current.cursorNodeId);
+      const waiting = view?.arcId === event.arcId && view?.state === "preparing";
+      return <article key={event.id} className="story-journal">
+        <div className="story-journal__meta">{event.status === "scheduled" ? "未赴之约" : event.status === "ready" ? "此刻可去" : label(event.status)} · {cast}</div>
+        <h3>{event.title}</h3>
+        <div className="story-journal__place">{event.locationIds[0]?.replace(":", " · ")}　{formatNarrativeWindow(event.windowStartTick, event.windowEndTick)}</div>
+        {event.introText && <p>{event.introText}</p>}
+        {live && <p className="story-journal__lead">{
+          waiting ? (view.exhausted ? "今天的回应已经记下，等明天再看看吧。" : "你的话已记下，看看接下来会怎样。")
+          : event.status === "ready" ? event.startCommandLabel ?? "过去看看"
+          : hook && hook.kind === "dialogue-hook" ? `可以和${name(hook.actorId)}聊聊。`
+          : event.objectiveText || (event.status === "active" ? "听听身边的人怎么说。" : "到时候去看看。")}</p>}
+        {ownWords.length > 0 && <details className="story-journal__replies">
+          <summary>另提的做法 · {ownWords.length}</summary>
+          {ownWords.map(round => <div key={round.index}>
+            <p>第 {round.index} 幕　{round.summary}</p>
+            {round.narration.filter(text => /^(你尝试「|主持叙述（仅本幕）)/u.test(text))
+              .map((text, i) => <p key={i}>{text}</p>)}
+          </div>)}
+        </details>}
+        {live && replies.length > 0 && <details className="story-journal__replies">
+          <summary>这条故事线里最近的回应 · {replies.length}</summary>
+          {replies.map(reply => <p key={reply.id}>对{name(reply.speaker)}　{reply.text}</p>)}
+        </details>}
+      </article>;
+    })}
+    <div className="l3-status__toolbar">
+      <label><input type="checkbox" checked={showHistory} onChange={event => setShowHistory(event.target.checked)} /> 显示已结束 / 过期记录</label>
+      <span>错过这一次，也许还会再遇见。</span>
+    </div>
+    {managementResult && <p className="l3-status__feedback" role="status">{managementResult}</p>}
+
+    {session && <section aria-label="候选故事方向">
+      <h3>{session.autoSelect ? "故事正在展开…" : "想去看看哪件事？"}</h3>
+      {session.playerIntent?.startsWith(TABLE_INTENT + "\n") ? <details className="story-journal">
+        <summary>跑团开场记录</summary>
+        {session.playerIntent.split("\n").slice(1).map((line, i) => {
+          const roll = /^你尝试「.*」 · (D20 .+)$/u.exec(line)?.[1];
+          return <p key={i}>{roll ? line.slice(0, -roll.length - 3) : line.replace(/^主持叙述（仅本幕） /u, "")}
+            {roll && <span data-table-check>检定　{roll}</span>}</p>;
+        })}
+      </details> : session.playerIntent && <p>你的意图：{session.playerIntent}</p>}
+      <StoryReplyMenu key={session.id} pending={busy} premise
+        onReply={session.autoSelect ? undefined : playerIntent =>
+          useGameStateStore.getState().runNarrativeDirectorAction({ manual: true, playerIntent })}>
+      {session.situations.map(situation => <article className="l3-status__card" key={situation.id}>
+        <strong>{situation.premise}</strong>
+        <p>{situation.tension}</p><p>相遇线索：{situation.meetingPoint}</p>
+        <p>参与者：{situation.participantIds.map(name).join("、")}；地点：{situation.locationIds.join("、")}</p>
+        {!session.autoSelect && <button type="button" disabled={!canChoose} onClick={() => void chooseSituation(situation.id)}>从这里开始</button>}
+      </article>)}
+      </StoryReplyMenu>
+    </section>}
+    {choiceResult && <p role="status">{choiceResult}</p>}
+
+    <details className="l3-status__diagnostics" data-testid="story-diagnostics">
+      <summary>故事管理与调试</summary>
     <div className="l3-status__summary" role="status" aria-live="polite">
       <strong>{status ? NARRATIVE_PHASE_LABELS[status.phase] : program && !["completed", "aborted"].includes(program.status) ? `当前剧情：${label(program.status)}` : view?.label ?? "当前没有正在生成的 L3 请求"}</strong>
       {view?.detail && <p>{view.detail}</p>}
@@ -101,30 +228,12 @@ export default function NarrativeStatusPanel({ state }: { state: GameState }) {
       <p>累计包含已完成、错过和过期记录；本次生成结果请查看候选菜单或最近请求。</p>
       {events.length === 0 && <p>{program ? "已有保存的剧情执行器，尚无叙事事件记录。" : "尚未创建叙事事件。候选方向生成成功后，还需要选定方向并通过剧情校验。"}</p>}
     </div>
-    <div className="l3-status__toolbar">
-      <label><input type="checkbox" checked={showHistory} onChange={event => setShowHistory(event.target.checked)} /> 显示已结束 / 过期记录</label>
-      <span>过期的是事件窗口时，所属故事线仍可能演化。</span>
-    </div>
-    {managementResult && <p className="l3-status__feedback" role="status">{managementResult}</p>}
-
-    {session && <section aria-label="候选故事方向">
-      <h3>候选方向 · {session.autoSelect ? "由系统选择" : "请选择一个，继续创建剧情"}</h3>
-      {session.playerIntent && <p>你的意图：{session.playerIntent}</p>}
-      {session.situations.map(situation => <article className="l3-status__card" key={situation.id}>
-        <strong>{situation.premise}</strong>
-        <p>{situation.tension}</p><p>相遇线索：{situation.meetingPoint}</p>
-        <p>参与者：{situation.participantIds.map(name).join("、")}；地点：{situation.locationIds.join("、")}</p>
-        {!session.autoSelect && <button type="button" disabled={!canChoose} onClick={() => void chooseSituation(situation.id)}>选择这个方向并生成剧情</button>}
-      </article>)}
-    </section>}
-    {choiceResult && <p role="status">{choiceResult}</p>}
-
     <section aria-label="故事线进度">
       <h3>故事线与等待条件</h3>
       <p className="l3-status__hint">暂停可恢复；结束会停止后续演化并保留历史，不会补写剧情结局。</p>
       {!visibleArcs.length && <p>{arcs.length ? "所有故事线均已结束，可勾选上方选项查看历史。" : "尚无故事线。"}</p>}
       {visibleArcs.map(arc => <article className="l3-status__card" key={arc.id}>
-        <div className="l3-status__card-head"><strong>{arc.title}</strong><span className="l3-status__badge">{label(arc.status)} · 阶段 {arc.phase}</span></div>
+        <div className="l3-status__card-head"><strong>故事线 · {arc.title}</strong><span className="l3-status__badge">{label(arc.status)} · 阶段 {arc.phase}</span></div>
         {["active", "paused"].includes(arc.status) && <div className="l3-status__actions">
           <button type="button" onClick={() => manageArc(arc.id, arc.title, arc.status === "paused" ? "active" : "paused")}>{arc.status === "paused" ? "恢复故事线" : "暂停故事线"}</button>
           <button type="button" className="l3-status__danger" onClick={() => manageArc(arc.id, arc.title, "abandoned")}>结束故事线</button>
@@ -140,6 +249,7 @@ export default function NarrativeStatusPanel({ state }: { state: GameState }) {
         {arc.maintenance?.waitOn && <p>等待条件：{({ time: "时间", event: "事件", meeting: "相遇", "player-action": "玩家行动" })[arc.maintenance.waitOn.kind]} {arc.maintenance.waitOn.refId ?? ""}</p>}
         {arc.maintenance?.nextChance && <p>下次机会：{arc.maintenance.nextChance.locationIds.join("、")}；{formatNarrativeWindow(arc.maintenance.nextChance.earliestTick, arc.maintenance.nextChance.latestTick)}（机会承诺，尚不代表事件已创建）</p>}
         {(arc.maintenance?.lastFailure || arc.lifecycleReason) && <p>最近原因：{arc.maintenance?.lastFailure?.reason ?? arc.lifecycleReason}</p>}
+        <p>近期对话回应：{recentReplies(state, arc.id).length}（仅统计本故事线保留的互动记录）</p>
         <small>{arc.id}</small>
       </article>)}
       {(state.storylets ?? []).filter(story => showHistory || story.status === "active").map(story => <article className="l3-status__card" key={story.id}>
@@ -190,11 +300,13 @@ export default function NarrativeStatusPanel({ state }: { state: GameState }) {
       <summary>最近请求与输出（{logs.length}）</summary>
       {!logs.length && <p>本次会话暂无 L3 请求记录。已创建的剧情仍以上方存档状态为准。</p>}
       {logs.map(entry => <details className="l3-status__card" key={entry.requestId}>
-        <summary>{new Date(entry.createdAt).toLocaleTimeString()} · {entry.narrativePhase ? NARRATIVE_PHASE_LABELS[entry.narrativePhase] : "L3 调度"} · {label(entry.status)}{entry.durationMs !== undefined ? ` · ${(entry.durationMs / 1000).toFixed(1)} 秒` : ""}</summary>
-        <p>{entry.error ?? entry.skipReason ?? (entry.status === "success" ? "该请求阶段已通过；剧情是否创建以上方事件列表为准。" : entry.status === "pending" ? "等待模型响应或提交校验。" : "请求已结束，未提交新结果。")}</p>
+        <summary>{new Date(entry.createdAt).toLocaleTimeString()} · {entry.feature === "local-play" ? "生活玩法" : entry.narrativePhase ? NARRATIVE_PHASE_LABELS[entry.narrativePhase] : "L3 调度"} · {label(entry.status)}{entry.durationMs !== undefined ? ` · ${(entry.durationMs / 1000).toFixed(1)} 秒` : ""}</summary>
+        <p>{entry.error ?? entry.skipReason ?? (entry.status === "success" ? entry.feature === "local-play" ? "玩法已通过规则校验。" : "该请求阶段已通过；剧情是否创建以上方事件列表为准。" : entry.status === "pending" ? "等待模型响应或提交校验。" : "请求已结束，未提交新结果。")}</p>
+        {entry.feature === "local-play" && entry.tokenUsage && <small>输入 {entry.tokenUsage.promptTokens} · 输出 {entry.tokenUsage.completionTokens} tokens{entry.tokenUsage.source === "estimated" ? "（估算）" : ""}</small>}
         <small>{entry.requestId}</small>
         {entry.response && <pre>{entry.response}</pre>}
       </details>)}
+    </details>
     </details>
   </div>;
 }

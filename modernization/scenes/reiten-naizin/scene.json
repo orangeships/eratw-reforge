@@ -1,0 +1,23 @@
+{
+  "id": "reiten-naizin",
+  "location": "命蓮寺:納茲琳私室",
+  "displayName": "命蓮寺 納茲琳私室",
+  "intro": "納茲琳的私室，各種藥劑和魔法書籍散落各處。",
+  "exits": [
+    {
+      "commandNo": 11042,
+      "toLocation": "命蓮寺:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 11047,
+      "toLocation": "命蓮寺:一輪私室",
+      "label": "前往 一輪私室"
+    },
+    {
+      "commandNo": 11049,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "moon-1033-room",
+  "location": "绵月亭:綿月亭・空的部屋",
+  "displayName": "绵月亭 綿月亭・空的部屋",
+  "intro": "绵月亭:綿月亭・空的部屋。",
+  "exits": [
+    {
+      "commandNo": 100070,
+      "toLocation": "绵月亭:一階回廊",
+      "label": "前往 一階回廊"
+    }
+  ]
+}

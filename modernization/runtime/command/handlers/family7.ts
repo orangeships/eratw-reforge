@@ -109,6 +109,7 @@ import {
 } from "../../state/game-state.js";
 import { selectPresentCharas } from "../../scene/presence.js";
 import { canBringCommissionClient } from "../../state/commission.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
 import { isHMode } from "../h-mode.js";
 import { applyOneMinuteHCommandTimeCorrection, applySourceCheck } from "../source-check.js";
 import {
@@ -136,10 +137,14 @@ import {
   hConsentAcquired,
   isOtokoGirai,
 } from "../../state/attitude.js";
+import { personalDecision } from "../personal-success.js";
 import { TFLAG_ID, getTflag, isCommandActionPhase, setTflag } from "../../state/tflag.js";
 import { getPalamLv } from "../../state/palam-level.js";
 import { pickOne, requirePickOne } from "../prompt.js";
+import { resolveCommandDisplayName } from "../display-name.js";
+import { OMANEKI_PLACE } from "../../world/omaneki.js";
 import { setSleep } from "../../world/set-sleep.js";
+import { JOB_ID } from "../../world/work/work-manifest.js";
 import {
   activeHInsertionSites,
   clearHInteractionState,
@@ -236,9 +241,7 @@ export const comf351HandlerEntry: HandlerEntry = {
   commandNo: 351,
   displayCheck: (ctx) => ({
     shown: true,
-    labelOverride: (targetSlot(ctx)?.state.CFLAG[CFLAG_ID.同行] ?? 0) !== 0
-      ? "解除同行"
-      : "带出去",
+    labelOverride: resolveCommandDisplayName(351, ctx.state, ctx.target),
   }),
   execCheck: (ctx) => {
     const r = check351(ctx);
@@ -402,11 +405,16 @@ export const comf355HandlerEntry: HandlerEntry = {
 // COMF356 物陰に誘う (うふふ-into-ambush entry)
 // ===========================================================================
 
+const ACTION_WORKING = 5; // MOVEMENTS 行動, projected by beginOrRefreshWork.
+
 function check356(ctx: CommandContext): Precond {
   if (ctx.target <= 0 || !targetSlot(ctx))
     return { ok: false, reason: { kind: "precondition", message: "需要目标角色在场。" } };
   if ((ctx.state.flagStore[FLAG_ID.時間停止] ?? 0) !== 0)
     return { ok: false, reason: { kind: "precondition", message: "时间停止中无法邀去阴暗处。" } };
+  const original = allowOriginalEffects(ctx.state);
+  if (original && ctx.state.master.location === OMANEKI_PLACE)
+    return { ok: false, reason: { kind: "precondition", message: "在待客室无法邀去阴暗处。" } };
   const t = targetSlot(ctx)!;
   if ((t.state.CFLAG[CFLAG_ID.诶嘿嘿] ?? 0) !== 0)
     return { ok: false, reason: { kind: "precondition", message: "已在诶嘿嘿中。" } };
@@ -425,6 +433,12 @@ function check356(ctx: CommandContext): Precond {
     return { ok: false, reason: { kind: "precondition", message: "気力不足。" } };
   if ((ctx.state.flagStore[FLAG_ID.甲斐性無] ?? 0) !== 0)
     return { ok: false, reason: { kind: "precondition", message: "甲斐性無，不敢下手。" } };
+  // COM_ABLE356:100 checks the current action, independently of the shift
+  // window used in personal dialogue. Banquet setup and cleanup still count.
+  const job = t.state.CFLAG[CFLAG_ID.职种];
+  if (original && t.state.CFLAG[CFLAG_ID.行动] === ACTION_WORKING &&
+      job !== JOB_ID.宴会参加 && job !== JOB_ID.酔いつぶれる)
+    return { ok: false, reason: { kind: "precondition", message: "目标正在工作。" } };
   return { ok: true };
 }
 
@@ -437,9 +451,11 @@ export const comf356HandlerEntry: HandlerEntry = {
   handler: (ctx) => {
     const next = cloneGameState(ctx.state);
     const t = next.charas[ctx.target]!;
-    // ERB 10-14: kojo force-success/fail (TFLAG:192). Defer (no kojo).
+    // COM356:10–14. The resolver has checked eligibility before resolving
+    // the personal branch. A positive result skips only the ordinary refusal check.
+    const decision = personalDecision(next);
+    if (decision < 0) return { state: next, outcome: "noop", events: [] };
     // ERB 16-24: refusal — SHIRAHU && !無知 && 露出癖+羞恥心 < 3 → refuse.
-    // 露出癖 = ABL:14, 羞恥心 = TALENT:33. SHIRAHU (conscious) defer (assume true).
     const isIgnorant = (t.state.TALENT[TALENT_ID.無知] ?? 0) !== 0;
     // COMMON.ERB:SHIRAHU is true only while the target is awake, not陪睡中,
     // not烂醉, and not衰弱. 烂醉 is the explicit COM_ABLE356 escape hatch,
@@ -449,12 +465,12 @@ export const comf356HandlerEntry: HandlerEntry = {
       (t.state.CFLAG[CFLAG_ID.陪睡中] ?? 0) === 0 &&
       (t.state.TCVAR[TCVAR_ID.泥酔] ?? 0) === 0 &&
       (t.state.CFLAG[CFLAG_ID.衰弱] ?? 0) === 0;
-    const exposure = (t.state.ABL[/* 露出癖 */ 14] ?? 0);
+    const exposure = t.state.ABL[ABL_ID.露出癖] ?? 0;
     const shame = (t.state.TALENT[TALENT_ID.羞恥心] ?? 0);
-    if (isShirahu && !isIgnorant && exposure + shame < 3) {
+    if (decision !== 1 && isShirahu && !isIgnorant && exposure + shame < 3) {
       // ERB 19-22: refuse.
       setTflag(next, TFLAG_ID.SELECTCOM的分岐, -1);
-      next.flagStore[102] = 0; // TFLAG:COMABLE管理 = 0
+      setTflag(next, TFLAG_ID.COMABLE管理, 0);
       advanceTimeTicks(next, 5);
       return {
         state: next,
@@ -954,7 +970,7 @@ export const comf361HandlerEntry: HandlerEntry = {
 };
 
 // ===========================================================================
-// COMF368 自由行動に付き合う (free-action companion — 17/20 types wired)
+// COMF368 自由行動に付き合う (free-action companion — 20 activity types)
 // ===========================================================================
 //
 // ERB `COMF368 自由行動に付き合う.ERB`: requires Activity_Duration:TARGET
@@ -990,7 +1006,7 @@ export const comf368HandlerEntry: HandlerEntry = {
       return { ok: false, reason: { kind: "precondition", message: "目标没有进行中的自由行动。" } };
     }
     if (!companionActionAvailable(ctx.state, t.charaNum))
-      return { ok: false, reason: { kind: "precondition", message: "这种自由行动尚未支持陪同结算。" } };
+      return { ok: false, reason: { kind: "precondition", message: "当前没有可陪同的自由行动。" } };
     return { ok: true };
   },
   handler: (ctx) => {
@@ -1024,7 +1040,8 @@ export const comf368HandlerEntry: HandlerEntry = {
         { kind: "NARRATION" as const, timestamp: ctx.now(), text: outcome.text },
         ...kojo.events,
       ],
-      outcome: outcome.completed ? ("ok" as const) : ("ok" as const),
+      outcome: "ok" as const,
+      commandKojoResolution: kojo.resolution,
       pendingKojoChoice: kojo.pendingKojoChoice,
       kojoHandled: true,
     };

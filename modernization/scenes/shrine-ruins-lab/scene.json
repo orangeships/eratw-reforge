@@ -1,0 +1,10 @@
+{
+  "id": "shrine-ruins-lab",
+  "location": "神社:夢幻遺跡・研究室",
+  "displayName": "夢幻遺跡 研究室",
+  "intro": "遗迹的研究室，散落着实验器具。",
+  "exits": [
+    { "commandNo": 10829, "toLocation": "神社:夢幻遺跡・二階通路", "label": "返回 二階通路" }
+  ],
+  "backgroundImage": "scenes/shrine-ruins-lab.webp"
+}

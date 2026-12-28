@@ -1,0 +1,13 @@
+{
+  "id": "chitei-916-room",
+  "location": "地灵殿:庫房",
+  "displayName": "地灵殿 庫房",
+  "intro": "地灵殿:庫房。",
+  "exits": [
+    {
+      "commandNo": 90035,
+      "toLocation": "地灵殿:二階廊下",
+      "label": "前往 二階廊下"
+    }
+  ]
+}

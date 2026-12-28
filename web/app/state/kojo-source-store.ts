@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { LazyStore } from "@tauri-apps/plugin-store";
+import type { KojoCommandIndex } from "../../../modernization/runtime/kojo/types.js";
 import {
   addKojoSourceScope,
   pickKojoSourceDir,
@@ -12,6 +13,8 @@ const KEY_KOJO_SOURCE = "kojo_source_path";
 const store = new LazyStore(STORE_FILE);
 
 interface KojoSourceState {
+  /** The currently published Studio router's catalog. Never persisted. */
+  liveIndex: Readonly<KojoCommandIndex> | null;
   selectedPath: string | null;
   validation: KojoSourceValidation | null;
   loading: boolean;
@@ -31,6 +34,7 @@ async function validateAndAuthorize(path: string): Promise<KojoSourceValidation>
 }
 
 export const useKojoSourceStore = create<KojoSourceState>((set) => ({
+  liveIndex: null,
   selectedPath: null,
   validation: null,
   loading: false,
@@ -73,6 +77,6 @@ export const useKojoSourceStore = create<KojoSourceState>((set) => ({
   async clear() {
     await store.delete(KEY_KOJO_SOURCE).catch(() => undefined);
     await store.save().catch(() => undefined);
-    set({ selectedPath: null, validation: null, loading: false, error: null });
+    set({ selectedPath: null, validation: null, loading: false, error: null, liveIndex: null });
   },
 }));

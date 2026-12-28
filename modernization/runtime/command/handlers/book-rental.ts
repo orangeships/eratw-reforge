@@ -5,9 +5,7 @@
  * the held book extends the loan a week. State + rules live in
  * `runtime/state/book-rental.ts`.
  *
- * DEFER (faithful, in book-rental.ts): CHARISMA chip payment, the nested
- * 「先归还当前书吗?」ASK (auto-returned), overdue auto-return (no upstream
- * writer), 紙芝居 借阅-skip quirk.
+ * DEFER: CHARISMA chip payment and the nested「先归还当前书吗?」ASK.
  */
 
 import type { GameState } from "../../state/game-state.js";
@@ -39,7 +37,10 @@ function rentalPrompt(state: GameState): PromptSpec {
   const held = heldBookIndex(state);
   const options = bookIndexes()
     .map((n) => {
-      if (n === held) return { id: n, label: `《${bookName(n)}》（续借）`, detail: `${BOOK_RENTAL_FEE} 円` };
+      if (n === held) {
+        const days = Math.max(0, (state.flagStore[FLAG_ID.借书返还期限] ?? BOOK_LOAN_DEADLINE) - 1);
+        return { id: n, label: `《${bookName(n)}》（续借）`, detail: `剩余 ${days} 天 · ${BOOK_RENTAL_FEE} 円` };
+      }
       if (isBookOut(state, n)) return null; // 外借中 — someone else has it
       return { id: n, label: `《${bookName(n)}》`, detail: `${BOOK_RENTAL_FEE} 円` };
     })

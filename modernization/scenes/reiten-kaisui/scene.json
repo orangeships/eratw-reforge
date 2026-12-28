@@ -1,0 +1,18 @@
+{
+  "id": "reiten-kaisui",
+  "location": "霊廟:枯山水",
+  "displayName": "霊廟 枯山水",
+  "intro": "枯山水庭園，石頭與砂紋構成禪意畫卷。",
+  "exits": [
+    {
+      "commandNo": 11094,
+      "toLocation": "霊廟:客間",
+      "label": "前往 客間"
+    },
+    {
+      "commandNo": 11096,
+      "toLocation": "霊廟:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

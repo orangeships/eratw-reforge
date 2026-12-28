@@ -42,7 +42,6 @@ import type { ObservationEvent } from "../../../schemas/types.js";
 import type { HandlerEntry } from "../types.js";
 import { requireYesNo, type PromptSpec } from "../prompt.js";
 import { cloneGameState } from "../../state/game-state.js";
-import { selectPresentCharas } from "../../scene/presence.js";
 import {
   CFLAG_ID,
   FLAG_ID,
@@ -52,7 +51,7 @@ import {
 } from "../../state/settlement.js";
 import { clearDish, getDish, tasteCount } from "../../state/dish.js";
 import { bathCheck, inRoom } from "../../world/location-predicates.js";
-import { runMealParticipant, mealEaterEvents } from "./meal.js";
+import { finishMeal, serveMealGroup } from "./meal.js";
 import { assembleForMeal } from "../../world/assemble-for-meal.js";
 
 // ---------------------------------------------------------------------------
@@ -93,7 +92,7 @@ function checkServeEligible(
   }
   // ERB 134-139: 食べたばかり — TARGET must be hungry (bare TCVAR → TARGET).
   const isDessert = dish.type === "甜点";
-  const clockId = isDessert ? 313 : 312;
+  const clockId = isDessert ? TCVAR_ID.甜点空腹時刻 : TCVAR_ID.空腹時刻;
   const threshold = tSlot.state.TCVAR[clockId] ?? 0;
   if (state.time.tickValue < threshold) {
     return { ok: false, reason: { kind: "precondition", message: "对方刚吃过，还不饿。" } };
@@ -156,7 +155,7 @@ export const serveMealHandlerEntry: HandlerEntry = {
     // (group) branch assembles hungry nearby NPCs first (ERB 15) before the
     // eat loop. Direct runtime callers without the UI prompt retain the
     // historical private-meal default; normal command dispatch supplies ASK_YN.
-    const targetOnly = ctx.promptAnswer ? requireYesNo(ctx.promptAnswer) : true;
+    const targetOnly = ctx.promptAnswer ? (requireYesNo(ctx.promptAnswer) ?? true) : true;
 
     const eatTime = dish.type === "主食" ? 40 : 20;
     let tflag194 = 0;
@@ -174,42 +173,9 @@ export const serveMealHandlerEntry: HandlerEntry = {
       }
     }
 
-    // CVARSET 料理評価値 = 0 (ERB 17) — zero present NPCs (incl. assembled).
-    next.master.state.TCVAR[TCVAR_ID.料理評価値] = 0;
-    const present = selectPresentCharas(next, next.master.location);
-    const npcNums = present
-      .filter((s) => s.charaNum !== 0)
-      .map((s) => s.charaNum)
-      .sort((a, b) => a - b);
-    for (const n of npcNums) next.charas[n]!.state.TCVAR[TCVAR_ID.料理評価値] = 0;
-
-    const participantNames: string[] = [];
-    const eaterEvents: ObservationEvent[] = [];
-    // Non-target group loop (ERB 55-86) — skipped when TARGET_ONLY.
-    if (!targetOnly) {
-      for (const n of npcNums) {
-        if (n === target) continue;
-        const other = runMealParticipant(
-          next,
-          n,
-          eatTime,
-          n === dish.assi || (next.charas[n]!.state.CFLAG[CFLAG_ID.行动] ?? 0) === 5,
-          tflag194,
-          ctx.rng,
-        );
-        if (other.ate) {
-          participantNames.push(next.charas[n]?.callName ?? `#${n}`);
-          eaterEvents.push(...mealEaterEvents(next, n, other.tflag193, dish.name, /*serve*/ true, ctx.now));
-        }
-      }
-    }
-    // TARGET eats with BONUS=1 (ERB 91). No master eat (serve semantics).
-    // isTarget: only the TARGET's meal drives TFLAG:信頼度管理 (ERB 93).
-    const r = runMealParticipant(next, target, eatTime, true, tflag194, ctx.rng, /*isTarget*/ true);
-    if (r.ate) {
-      participantNames.push(next.charas[target]?.callName ?? `#${target}`);
-      eaterEvents.push(...mealEaterEvents(next, target, r.tflag193, dish.name, /*serve*/ true, ctx.now));
-    }
+    const group = serveMealGroup(ctx, next, eatTime, tflag194, targetOnly);
+    if ("declined" in group) return group.declined;
+    const { participants: participantNames, eaterEvents, reactions } = group;
 
     // TIME += EAT_TIME (ERB 94) + CFLAG:MASTER:同行 += EAT_TIME (ERB 95-96).
     // Preserve the pre-tick master companion value before the clock's
@@ -230,10 +196,6 @@ export const serveMealHandlerEntry: HandlerEntry = {
     const text = `向${guests}招待了${dish.name}。（经过 ${eatTime} 分钟）`;
     events.push({ kind: "NARRATION", timestamp: ctx.now(), text });
     events.push(...eaterEvents);
-    return {
-      state: next,
-      events,
-      outcome: "ok" as const,
-    };
+    return finishMeal(ctx, next, dish, reactions, events);
   },
 };

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tauri::ipc::Channel;
 
 #[derive(Debug, Deserialize)]
 pub struct AiHttpRequest {
@@ -33,8 +34,7 @@ fn request_method(method: &str) -> Result<reqwest::Method, String> {
 /// HTTP(S) URLs, rejects embedded URL credentials, and supports only the GET
 /// and POST operations used by the provider adapter. The API key is kept in
 /// the IPC argument and is never logged or persisted by this layer.
-#[tauri::command]
-pub async fn ai_http_request(request: AiHttpRequest) -> Result<AiHttpResponse, String> {
+async fn send_request(request: AiHttpRequest) -> Result<reqwest::Response, String> {
     let url = reqwest::Url::parse(request.url.trim())
         .map_err(|error| format!("invalid AI endpoint URL: {}", error))?;
     if !matches!(url.scheme(), "http" | "https") {
@@ -63,16 +63,25 @@ pub async fn ai_http_request(request: AiHttpRequest) -> Result<AiHttpResponse, S
             .body(body);
     }
 
-    let response = builder
+    builder
         .send()
         .await
-        .map_err(|error| format!("AI HTTP request failed: {}", error))?;
-    let status = response.status().as_u16();
-    let content_type = response
+        .map_err(|error| format!("AI HTTP request failed: {}", error))
+}
+
+fn content_type(response: &reqwest::Response) -> Option<String> {
+    response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .map(ToOwned::to_owned);
+        .map(ToOwned::to_owned)
+}
+
+#[tauri::command]
+pub async fn ai_http_request(request: AiHttpRequest) -> Result<AiHttpResponse, String> {
+    let response = send_request(request).await?;
+    let status = response.status().as_u16();
+    let content_type = content_type(&response);
     let body = response
         .text()
         .await
@@ -83,4 +92,98 @@ pub async fn ai_http_request(request: AiHttpRequest) -> Result<AiHttpResponse, S
         content_type,
         body,
     })
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AiHttpEvent {
+    Headers {
+        status: u16,
+        #[serde(rename = "contentType")]
+        content_type: Option<String>,
+    },
+    Chunk {
+        bytes: Vec<u8>,
+    },
+    End,
+}
+
+/// Forward bytes, not strings: an HTTP chunk may end halfway through a
+/// Chinese character. The WebView shares the browser's SSE decoder.
+#[tauri::command]
+pub async fn ai_http_stream(
+    request: AiHttpRequest,
+    on_event: Channel<AiHttpEvent>,
+) -> Result<(), String> {
+    let mut response = send_request(request).await?;
+    let send = |event| on_event.send(event).map_err(|error| error.to_string());
+    send(AiHttpEvent::Headers {
+        status: response.status().as_u16(),
+        content_type: content_type(&response),
+    })?;
+    while let Some(bytes) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("failed to read AI HTTP stream: {}", error))?
+    {
+        send(AiHttpEvent::Chunk {
+            bytes: bytes.to_vec(),
+        })?;
+    }
+    // The invoke promise can settle before the last large channel message.
+    // Keep the end marker on the same ordered channel as the body.
+    send(AiHttpEvent::End)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+    use tauri::ipc::InvokeResponseBody;
+
+    #[test]
+    fn delivers_first_bytes_while_the_server_is_still_writing() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/chat/completions", server.local_addr().unwrap());
+        let (ack, wait) = mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let (mut socket, _) = server.accept().unwrap();
+            let mut buffer = [0; 2048];
+            assert!(socket.read(&mut buffer).unwrap() > 0);
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: first\n\n").unwrap();
+            wait.recv_timeout(Duration::from_secs(5)).unwrap();
+            socket.write_all(b"data: [DONE]\n\n").unwrap();
+        });
+        let (sent, received) = mpsc::channel();
+        let events = Channel::new(move |body| {
+            let InvokeResponseBody::Json(json) = body else {
+                panic!("expected a JSON channel event");
+            };
+            let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+            if value["kind"] == "chunk" {
+                let _ = ack.send(());
+            }
+            sent.send(value).unwrap();
+            Ok(())
+        });
+        let request = AiHttpRequest {
+            url,
+            method: "POST".into(),
+            api_key: String::new(),
+            body: None,
+        };
+        tauri::async_runtime::block_on(ai_http_stream(request, events)).unwrap();
+        writer.join().unwrap();
+        let events: Vec<_> = received.try_iter().collect();
+        assert_eq!(events[0]["contentType"], "text/event-stream");
+        assert_eq!(events.last().unwrap()["kind"], "end");
+        let bytes: Vec<u8> = events
+            .iter()
+            .filter(|e| e["kind"] == "chunk")
+            .flat_map(|e| serde_json::from_value::<Vec<u8>>(e["bytes"].clone()).unwrap())
+            .collect();
+        assert_eq!(bytes, b"data: first\n\ndata: [DONE]\n\n");
+    }
 }

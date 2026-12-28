@@ -123,19 +123,22 @@ function runCounterForTarget(
   const session = result.state.training;
   if (session) session.lastCounterAction = chosenDef.id;
   const applied = chosenDef.apply(result.state, target, rng);
+  // SOURCE.ERB:48–55 collects counters before the single FAVOR / TRUST pass.
+  // Modern dialogue chooses the counter later. Settle just that action's
+  // additional PALAM if the handler already paid for this participant.
+  const sourceSettled = frame?.sourceSettledByChara;
   if (applied.masterSources && Object.keys(applied.masterSources).length > 0) {
-    if (frame) frame.sourceByChara[0] = { ...frame.sourceByChara[0], ...applied.masterSources };
-    // Dual-participant counter actions use the same master-side SOURCE owner
-    // as ordinary H commands: PALAM/CUP settle without a target favor write.
-    settleSourcePalam(result.state, result.state.master, result.state.master, applied.masterSources);
+    const master = result.state.master;
+    settleSourcePalam(result.state, master, master, applied.masterSources, {
+      incremental: sourceSettled?.[master.charaNum] || sourceSettled?.[target],
+    });
   }
   if (applied.sources && Object.keys(applied.sources).length > 0) {
-    if (frame) frame.sourceByChara[target] = { ...frame.sourceByChara[target], ...applied.sources };
-    // Counter actions are real command SOURCE producers. Reuse the same
-    // settlement owner as ordinary H commands so cross-participant CUP,
-    // PALAM, favor, and fatigue ordering cannot diverge. The frame guard in
-    // SOURCE_CHECK prevents a second time advance for this command.
-    applySourceCheck(result.state, target, applied.sources);
+    if (sourceSettled?.[target]) {
+      settleSourcePalam(result.state, slot, result.state.master, applied.sources, { incremental: true });
+    } else {
+      applySourceCheck(result.state, target, applied.sources);
+    }
     finalizeTrainingMarkAcquisitionChecks(result.state, target);
   }
 

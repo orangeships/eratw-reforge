@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-parlor",
+  "location": "紅魔館:會客廳",
+  "displayName": "紅魔館 會客廳",
+  "intro": "红魔馆的会客厅，摆满了西洋风的家具和装饰。",
+  "exits": [
+    {
+      "commandNo": 13035,
+      "toLocation": "紅魔館:大廳",
+      "label": "前往 大廳"
+    },
+    {
+      "commandNo": 13048,
+      "toLocation": "紅魔館:西陽台",
+      "label": "前往 西陽台"
+    }
+  ]
+}

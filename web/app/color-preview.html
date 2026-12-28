@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>eraTW 配色方案 — 幻想乡印象</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: "Cascadia Mono", Consolas, "Microsoft YaHei", monospace;
+      background: #05070c;
+      color: #e8eef5;
+      line-height: 1.6;
+    }
+
+    /* ===== 新配色系统 ===== */
+    :root {
+      /* Surface ladder — 深色阶梯，带暖色调倾向 */
+      --surface-0: #05070c;    /* 最深层（背景） */
+      --surface-1: #0a0d12;    /* 面板背景 */
+      --surface-2: #0f1218;    /* 悬停/分组 */
+      --surface-3: #151a22;    /* 卡片 */
+      --surface-4: #1c222c;    /* 抬升元素 */
+
+      /* 边框 */
+      --line-hard: #2a3340;
+      --line-soft: #1a2028;
+
+      /* 主强调色 — 琥珀金（神社/御守/纸符） */
+      --accent-amber: #f0b855;
+      --accent-amber-bright: #ffd36e;
+      --accent-amber-dim: #d1a85a;
+
+      /* 支撑色 — 朱红（鸟居/和风） */
+      --support-cinnabar: #e85d4a;
+      --support-cinnabar-soft: #c75846;
+
+      /* 功能色 */
+      --info-cyan: #63d8ff;
+      --success-jade: #62d89e;
+      --warning-orange: #ff9a5a;
+      --danger-red: #ff6b7d;
+
+      /* 文本 */
+      --text-primary: #e8eef5;
+      --text-secondary: #b8c4d2;
+      --text-muted: #8a95a3;
+      --text-dim: #5a6674;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 60px 32px;
+    }
+
+    /* ===== Header ===== */
+    .hero {
+      text-align: center;
+      padding: 80px 0 60px;
+      border-bottom: 1px solid var(--line-soft);
+      margin-bottom: 60px;
+      background:
+        radial-gradient(ellipse at 50% 30%, rgba(240, 184, 85, 0.08), transparent 60%),
+        var(--surface-0);
+    }
+
+    .hero__title {
+      font-size: clamp(42px, 6vw, 72px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, var(--accent-amber-bright), var(--support-cinnabar));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero__subtitle {
+      font-size: 18px;
+      color: var(--text-muted);
+      letter-spacing: 0.12em;
+    }
+
+    /* ===== Palette Grid ===== */
+    .section {
+      margin-bottom: 80px;
+    }
+
+    .section__title {
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--accent-amber);
+      margin-bottom: 32px;
+      letter-spacing: 0.06em;
+    }
+
+    .palette {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+      margin-bottom: 40px;
+    }
+
+    .swatch {
+      padding: 24px;
+      border-radius: 12px;
+      border: 1px solid var(--line-hard);
+    }
+
+    .swatch__color {
+      width: 100%;
+      height: 80px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+    }
+
+    .swatch__name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .swatch__value {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: "Cascadia Mono", monospace;
+    }
+
+    .swatch__desc {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+
+    /* ===== Component Showcase ===== */
+    .showcase {
+      display: grid;
+      gap: 32px;
+    }
+
+    .card {
+      background: var(--surface-1);
+      border: 1px solid var(--line-hard);
+      border-radius: 12px;
+      padding: 28px;
+    }
+
+    .card__title {
+      font-size: 18px;
+      color: var(--accent-amber);
+      margin-bottom: 20px;
+      font-weight: 600;
+    }
+
+    /* Status Bar 模拟 */
+    .status-bar-demo {
+      background: linear-gradient(180deg, rgba(21, 26, 34, 0.98), rgba(10, 13, 18, 0.98));
+      border: 1px solid var(--line-hard);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .status-bar-demo__line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      margin: 6px 0;
+    }
+
+    .status-bar-demo__item {
+      color: var(--text-secondary);
+    }
+
+    .status-bar-demo__accent {
+      color: var(--accent-amber);
+      font-weight: 700;
+    }
+
+    .status-bar-demo__support {
+      color: var(--support-cinnabar);
+    }
+
+    /* Command Grid 模拟 */
+    .command-grid-demo {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 4px;
+    }
+
+    .command-btn {
+      padding: 6px 12px;
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      text-align: left;
+      font: inherit;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: all 0.15s ease;
+    }
+
+    .command-btn:hover {
+      background: linear-gradient(90deg, rgba(240, 184, 85, 0.14), transparent);
+      color: var(--text-primary);
+      box-shadow: inset 2px 0 var(--accent-amber);
+    }
+
+    .command-btn--highlighted {
+      background: linear-gradient(90deg, rgba(240, 184, 85, 0.20), transparent);
+      color: var(--accent-amber-bright);
+      box-shadow: inset 2px 0 var(--accent-amber);
+    }
+
+    /* Gauge 模拟 */
+    .gauge-demo {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      margin-top: 16px;
+    }
+
+    .gauge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .gauge__label {
+      min-width: 4em;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .gauge__track {
+      width: 140px;
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+    }
+
+    .gauge__fill {
+      height: 100%;
+      border-radius: inherit;
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .gauge__fill--amber {
+      width: 75%;
+      background: linear-gradient(90deg, #c4924a, var(--accent-amber));
+      color: rgba(240, 184, 85, 0.35);
+    }
+
+    .gauge__fill--cinnabar {
+      width: 60%;
+      background: linear-gradient(90deg, #b84838, var(--support-cinnabar));
+      color: rgba(232, 93, 74, 0.35);
+    }
+
+    .gauge__fill--cyan {
+      width: 45%;
+      background: linear-gradient(90deg, #42a8cc, var(--info-cyan));
+      color: rgba(99, 216, 255, 0.35);
+    }
+
+    .gauge__value {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Typography Showcase */
+    .typo-grid {
+      display: grid;
+      gap: 20px;
+    }
+
+    .typo-sample {
+      padding: 16px;
+      background: var(--surface-2);
+      border-radius: 8px;
+      border-left: 3px solid var(--accent-amber);
+    }
+
+    .typo-sample__label {
+      font-size: 11px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 8px;
+    }
+
+    .typo-sample__text {
+      line-height: 1.5;
+    }
+
+    .text--dialogue {
+      color: #ffb3c1;
+    }
+
+    .text--narration {
+      color: var(--text-secondary);
+    }
+
+    .text--movement {
+      color: var(--accent-amber);
+    }
+
+    .text--status {
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* Code block */
+    .code-block {
+      background: var(--surface-2);
+      border: 1px solid var(--line-hard);
+      border-radius: 8px;
+      padding: 20px;
+      overflow-x: auto;
+      margin-top: 24px;
+    }
+
+    .code-block pre {
+      color: var(--text-secondary);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .code-block__var {
+      color: var(--accent-amber);
+    }
+
+    .code-block__val {
+      color: var(--support-cinnabar);
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <h1 class="hero__title">eraTW 幻想乡</h1>
+    <p class="hero__subtitle">琥珀金 × 朱红 — 温暖的神社印象</p>
+  </div>
+
+  <div class="container">
+    <!-- Palette -->
+    <section class="section">
+      <h2 class="section__title">配色系统</h2>
+
+      <h3 style="color: var(--text-muted); font-size: 16px; margin-bottom: 16px;">主色调</h3>
+      <div class="palette">
+        <div class="swatch">
+          <div class="swatch__color" style="background: var(--accent-amber);"></div>
+          <div class="swatch__name">琥珀金</div>
+          <div class="swatch__value">#f0b855</div>
+          <div class="swatch__desc">主强调色 — 神社御守、纸符、命令高亮</div>
+        </div>
+
+        <div class="swatch">
+          <div class="swatch__color" style="background: var(--accent-amber-bright);"></div>
+          <div class="swatch__name">明金</div>
+          <div class="swatch__value">#ffd36e</div>
+          <div class="swatch__desc">高亮文本、悬停状态</div>
+        </div>
+
+        <div class="swatch">
+          <div class="swatch__color" style="background: var(--support-cinnabar);"></div>
+          <div class="swatch__name">朱红</div>
+          <div class="swatch__value">#e85d4a</div>
+          <div class="swatch__desc">支撑色 — 鸟居、和风点缀、警示</div>
+        </div>
+      </div>
+
+      <h3 style="color: var(--text-muted); font-size: 16px; margin: 32px 0 16px;">表面层次</h3>
+      <div class="palette">
+        <div class="swatch" style="background: var(--surface-0);">
+          <div class="swatch__color" style="background: var(--surface-0); border: 1px solid var(--line-soft);"></div>
+          <div class="swatch__name">Surface 0</div>
+          <div class="swatch__value">#05070c</div>
+          <div class="swatch__desc">最深背景</div>
+        </div>
+
+        <div class="swatch" style="background: var(--surface-1);">
+          <div class="swatch__color" style="background: var(--surface-1);"></div>
+          <div class="swatch__name">Surface 1</div>
+          <div class="swatch__value">#0a0d12</div>
+          <div class="swatch__desc">面板底色</div>
+        </div>
+
+        <div class="swatch" style="background: var(--surface-2);">
+          <div class="swatch__color" style="background: var(--surface-2);"></div>
+          <div class="swatch__name">Surface 2</div>
+          <div class="swatch__value">#0f1218</div>
+          <div class="swatch__desc">悬停/分组</div>
+        </div>
+
+        <div class="swatch" style="background: var(--surface-3);">
+          <div class="swatch__color" style="background: var(--surface-3);"></div>
+          <div class="swatch__name">Surface 3</div>
+          <div class="swatch__value">#151a22</div>
+          <div class="swatch__desc">卡片/弹窗</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Component Examples -->
+    <section class="section">
+      <h2 class="section__title">组件演示</h2>
+
+      <div class="showcase">
+        <!-- Status Bar -->
+        <div class="card">
+          <h3 class="card__title">状态栏</h3>
+          <div class="status-bar-demo">
+            <div class="status-bar-demo__line">
+              <span class="status-bar-demo__item">
+                <span class="status-bar-demo__accent">12500</span>円
+              </span>
+              <span class="status-bar-demo__item">
+                <span class="status-bar-demo__accent">博麗神社</span>
+              </span>
+              <span class="status-bar-demo__item" style="margin-left: auto;">
+                <span style="color: var(--text-muted);">春</span> 1日 08:00
+              </span>
+            </div>
+            <div class="status-bar-demo__line">
+              <span class="status-bar-demo__item">
+                对象: <span class="status-bar-demo__support">博麗　霊夢</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Command Grid -->
+        <div class="card">
+          <h3 class="card__title">命令网格</h3>
+          <div class="command-grid-demo">
+            <button class="command-btn">和她说说话</button>
+            <button class="command-btn">握住她的手</button>
+            <button class="command-btn command-btn--highlighted">前往神社</button>
+            <button class="command-btn">调查周围</button>
+            <button class="command-btn">打开背包</button>
+            <button class="command-btn">查看地图</button>
+          </div>
+        </div>
+
+        <!-- Gauges -->
+        <div class="card">
+          <h3 class="card__title">进度条</h3>
+          <div class="gauge-demo">
+            <div class="gauge">
+              <span class="gauge__label">好感度</span>
+              <div class="gauge__track">
+                <div class="gauge__fill gauge__fill--amber"></div>
+              </div>
+              <span class="gauge__value">750 / 1000</span>
+            </div>
+
+            <div class="gauge">
+              <span class="gauge__label">信頼度</span>
+              <div class="gauge__track">
+                <div class="gauge__fill gauge__fill--cinnabar"></div>
+              </div>
+              <span class="gauge__value">600 / 1000</span>
+            </div>
+
+            <div class="gauge">
+              <span class="gauge__label">体力</span>
+              <div class="gauge__track">
+                <div class="gauge__fill gauge__fill--cyan"></div>
+              </div>
+              <span class="gauge__value">450 / 1000</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Typography -->
+        <div class="card">
+          <h3 class="card__title">文本样式</h3>
+          <div class="typo-grid">
+            <div class="typo-sample">
+              <div class="typo-sample__label">Dialogue</div>
+              <div class="typo-sample__text text--dialogue">
+                「ここは博麗神社よ。何か用？」
+              </div>
+            </div>
+
+            <div class="typo-sample" style="border-left-color: var(--text-muted);">
+              <div class="typo-sample__label">Narration</div>
+              <div class="typo-sample__text text--narration">
+                春天的微风吹过神社，樱花花瓣随风飘落。
+              </div>
+            </div>
+
+            <div class="typo-sample" style="border-left-color: var(--support-cinnabar);">
+              <div class="typo-sample__label">Movement</div>
+              <div class="typo-sample__text text--movement">
+                → 博麗神社 · 拝殿
+              </div>
+            </div>
+
+            <div class="typo-sample" style="border-left-color: var(--line-hard);">
+              <div class="typo-sample__label">Status</div>
+              <div class="typo-sample__text text--status">
+                [系统] 时间前进了30分钟
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CSS Variables -->
+    <section class="section">
+      <h2 class="section__title">CSS 变量</h2>
+      <div class="card">
+        <div class="code-block">
+          <pre><span class="code-block__var">--accent-amber:</span>       <span class="code-block__val">#f0b855</span>   <span style="color: var(--text-dim);">/* 主强调 — 琥珀金 */</span>
+<span class="code-block__var">--accent-amber-bright:</span> <span class="code-block__val">#ffd36e</span>   <span style="color: var(--text-dim);">/* 明金高亮 */</span>
+<span class="code-block__var">--accent-amber-dim:</span>    <span class="code-block__val">#d1a85a</span>   <span style="color: var(--text-dim);">/* 暗金柔和 */</span>
+
+<span class="code-block__var">--support-cinnabar:</span>      <span class="code-block__val">#e85d4a</span>   <span style="color: var(--text-dim);">/* 支撑色 — 朱红 */</span>
+<span class="code-block__var">--support-cinnabar-soft:</span> <span class="code-block__val">#c75846</span>   <span style="color: var(--text-dim);">/* 柔和朱红 */</span>
+
+<span class="code-block__var">--surface-0:</span> <span class="code-block__val">#05070c</span>   <span style="color: var(--text-dim);">/* 最深背景 */</span>
+<span class="code-block__var">--surface-1:</span> <span class="code-block__val">#0a0d12</span>   <span style="color: var(--text-dim);">/* 面板 */</span>
+<span class="code-block__var">--surface-2:</span> <span class="code-block__val">#0f1218</span>   <span style="color: var(--text-dim);">/* 悬停 */</span>
+<span class="code-block__var">--surface-3:</span> <span class="code-block__val">#151a22</span>   <span style="color: var(--text-dim);">/* 卡片 */</span>
+<span class="code-block__var">--surface-4:</span> <span class="code-block__val">#1c222c</span>   <span style="color: var(--text-dim);">/* 抬升 */</span></pre>
+        </div>
+
+        <p style="margin-top: 20px; color: var(--text-muted); font-size: 14px; line-height: 1.6;">
+          替换方案：将 styles.css 中的 <code style="color: var(--accent-amber); background: var(--surface-2); padding: 2px 6px; border-radius: 3px;">--era-green</code>
+          系列替换为 <code style="color: var(--accent-amber); background: var(--surface-2); padding: 2px 6px; border-radius: 3px;">--accent-amber</code>，
+          保留 cyan/blue/gold 作为功能色和信息提示。
+        </p>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

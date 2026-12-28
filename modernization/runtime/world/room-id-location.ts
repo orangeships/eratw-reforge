@@ -40,7 +40,7 @@ import {
   CONFIGURED_ROOM_LOCATIONS_REVERSE,
 } from "./configured-room-locations.js";
 import { ROOM_CATALOG_BY_ID, ROOM_CATALOG_BY_LOCATION } from "./room-catalog.js";
-import { CFLAG_ID } from "../state/settlement.js";
+import { CFLAG_ID } from "../state/settlement-ids.js";
 import type { CharaSlot } from "../state/game-state.js";
 
 /** pNum-number → location, built once from SHRINE_ROOM_PROPS (P13 → 神社:風呂). */

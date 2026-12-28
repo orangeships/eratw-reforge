@@ -1,0 +1,1 @@
+{"id":"shrine-ruins-front","location":"神社:夢幻遺跡前","displayName":"博麗神社 夢幻遺跡前","intro":"参道深处的梦幻遗迹入口。","exits":[{"commandNo":10785,"toLocation":"神社:参道","label":"前往 参道"},{"commandNo":10786,"toLocation":"神社:夢幻遺跡・一階通路","label":"进入 夢幻遺跡"}],"backgroundImage": "scenes/shrine-ruins-front.webp"}

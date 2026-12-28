@@ -1,6 +1,5 @@
 import type { AiCompletionRequest, AiSettings } from "./types.js";
-import { providerResponse } from "./provider.js";
-import { JEV_DECISIONS_URL, JEV_DIALOGUE_MODEL } from "./dialogue-action.js";
+import { JEV_DIALOGUE_MODEL, requestJev } from "./jev.js";
 import { jsonBody } from "./response-validator.js";
 
 /** Today's accepted material only. Long-term retrieval is deliberately unchanged. */
@@ -57,12 +56,7 @@ export function createJevDiaryJudge(settings: Pick<AiSettings, "dialogueActionAp
   return { async judge(input, signal) {
     const key = settings.dialogueActionApiKey?.trim();
     if (!key) throw new Error("未配置 JEV Key，跳过日记判断；夜间反思仍保留");
-    const response = await providerResponse({ baseUrl: JEV_DECISIONS_URL, apiKey: key }, JEV_DECISIONS_URL, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify(buildJevDiaryRequest(input)),
-    }, signal);
-    if (!response.ok) throw new Error(`JEV diary HTTP ${response.status}`);
-    return parseJevDiaryDecision(await response.json());
+    return parseJevDiaryDecision(await requestJev(key, buildJevDiaryRequest(input), signal));
   } };
 }
 

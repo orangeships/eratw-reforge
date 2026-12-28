@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-abandoned-bath",
+  "location": "廃洋館:廃洋館・風呂",
+  "displayName": "廃洋館 廃洋館・風呂",
+  "intro": "废洋馆的浴场，干涸的浴缸和剥落的瓷砖。",
+  "exits": [
+    {
+      "commandNo": 13081,
+      "toLocation": "廃洋館:廃洋館・大廳",
+      "label": "前往 廃洋館・大廳"
+    }
+  ]
+}

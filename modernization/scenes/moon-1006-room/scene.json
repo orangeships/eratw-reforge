@@ -1,0 +1,13 @@
+{
+  "id": "moon-1006-room",
+  "location": "月之世界:探女宅・寝室",
+  "displayName": "月之世界 探女宅・寝室",
+  "intro": "月之世界:探女宅・寝室。",
+  "exits": [
+    {
+      "commandNo": 100022,
+      "toLocation": "月之世界:探女宅・居間",
+      "label": "前往 探女宅・居間"
+    }
+  ]
+}

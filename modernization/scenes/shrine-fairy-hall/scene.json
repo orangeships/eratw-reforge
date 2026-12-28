@@ -1,0 +1,14 @@
+{
+  "id": "shrine-fairy-hall",
+  "location": "神社:三妖精之家・大廳",
+  "displayName": "三妖精之家 大廳",
+  "intro": "三月精共同生活的大厅，楼梯通向三人的私室。",
+  "exits": [
+    { "commandNo": 10775, "toLocation": "神社:鎮守之森", "label": "前往 鎮守之森" },
+    { "commandNo": 10776, "toLocation": "神社:三妖精之家・二階廊下", "label": "前往 二階廊下" },
+    { "commandNo": 10807, "toLocation": "神社:三妖精之家・廚房", "label": "前往 廚房" },
+    { "commandNo": 10809, "toLocation": "神社:三妖精之家・風呂", "label": "前往 風呂" },
+    { "commandNo": 10811, "toLocation": "神社:三妖精之家・地下室", "label": "前往 地下室" }
+  ],
+  "backgroundImage": "scenes/shrine-fairy-hall.webp"
+}

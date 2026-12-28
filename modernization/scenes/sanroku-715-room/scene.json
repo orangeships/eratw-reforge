@@ -1,0 +1,23 @@
+{
+  "id": "sanroku-715-room",
+  "location": "秋姊妹的家:秋姉妹的家・畑",
+  "displayName": "秋姊妹的家 秋姉妹的家・畑",
+  "intro": "秋姊妹的家:秋姉妹的家・畑。",
+  "exits": [
+    {
+      "commandNo": 70054,
+      "toLocation": "妖怪之山・山麓:山道・通往沼澤之道",
+      "label": "前往 山道・通往沼澤之道"
+    },
+    {
+      "commandNo": 70055,
+      "toLocation": "秋姊妹的家:秋姉妹的家・土間",
+      "label": "前往 秋姉妹的家・土間"
+    },
+    {
+      "commandNo": 70056,
+      "toLocation": "秋姊妹的家:秋姉妹的家・座敷",
+      "label": "前往 秋姉妹的家・座敷"
+    }
+  ]
+}

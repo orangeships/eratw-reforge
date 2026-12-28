@@ -2,7 +2,7 @@
  * A1 — Agent runtime state types (persistence foundation, no LLM calls).
  *
  * All types are JSON-safe: no Map, Set, Date, class instance, or function.
- * Every collection array has a documented maximum length enforced by the
+ * Cognitive collection arrays have documented maximum lengths enforced by the
  * `enforceCognitiveCaps` helper in init.ts.  Callers should not rely on
  * lengths staying within caps without explicitly calling that helper.
  */
@@ -14,6 +14,8 @@ import type { CommissionTaskKind } from "../state/game-state.js";
 export interface AgentRuntimeState {
   /** Durable historical roots; full records are save attachments, outside hot state. */
   memoryArchive?: import("./memory-archive.js").AgentMemoryArchiveV1;
+  /** Accepted facts awaiting cold storage. Remove only after successful root publication. */
+  pendingWorldEvidence?: import("../experience.js").AcceptedExperience[];
   /** Monotonic version for agent-runtime-internal migration.  Starts at 1. */
   version: number;
   /** Per-character cognitive state, keyed by charaNum. */

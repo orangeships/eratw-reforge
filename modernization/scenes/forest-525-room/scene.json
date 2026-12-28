@@ -1,0 +1,48 @@
+{
+  "id": "forest-525-room",
+  "location": "人偶的洋馆:人偶洋館・生活間",
+  "displayName": "人偶的洋馆 人偶洋館・生活間",
+  "intro": "人偶的洋馆:人偶洋館・生活間。",
+  "exits": [
+    {
+      "commandNo": 50045,
+      "toLocation": "魔法之森:人偶洋館前",
+      "label": "前往 人偶洋館前"
+    },
+    {
+      "commandNo": 50046,
+      "toLocation": "人偶的洋馆:人偶洋館・愛麗絲的房間",
+      "label": "前往 人偶洋館・愛麗絲的房間"
+    },
+    {
+      "commandNo": 50047,
+      "toLocation": "人偶的洋馆:人偶洋館・神綺的房間",
+      "label": "前往 人偶洋館・神綺的房間"
+    },
+    {
+      "commandNo": 50048,
+      "toLocation": "人偶的洋馆:人偶洋館・夢子的房間",
+      "label": "前往 人偶洋館・夢子的房間"
+    },
+    {
+      "commandNo": 50049,
+      "toLocation": "人偶的洋馆:人偶洋館・研究室",
+      "label": "前往 人偶洋館・研究室"
+    },
+    {
+      "commandNo": 50050,
+      "toLocation": "人偶的洋馆:人偶洋館・風呂",
+      "label": "前往 人偶洋館・風呂"
+    },
+    {
+      "commandNo": 50051,
+      "toLocation": "人偶的洋馆:人偶洋館・露台",
+      "label": "前往 人偶洋館・露台"
+    },
+    {
+      "commandNo": 50052,
+      "toLocation": "人偶的洋馆:人偶洋館・二階",
+      "label": "前往 人偶洋館・二階"
+    }
+  ]
+}

@@ -43,6 +43,8 @@
  * COM_ABLE display gates (亲热<1, 行動==5 仕事中, 約會) are resolver-side.
  */
 
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { originalDailyOutcome } from "../daily-outcome.js";
 import type { HandlerEntry } from "../../types.js";
 import { ABL_ID, BASE_ID, CFLAG_ID, SOURCE_ID } from "../../../state/settlement.js";
 import { makeComfHandler } from "../make-comf-handler.js";
@@ -56,6 +58,7 @@ import {
 
 export const comf307Def: ComfDef = {
   commandNo: 307,
+  resolveOutcome: originalDailyOutcome,
   label: "頬をつまむ",
   // @COM_ABLE307 (Slice 7): the modelable gates — 亲热≥1, not working,
   // master 気力>0, not time-stopped. (307 deliberately allows an asleep
@@ -73,7 +76,14 @@ export const comf307Def: ComfDef = {
   failThreshold: 90, // GET_SUCCESS_RATE deferred → 90
 
   // ERB 67-69 (ELSE arm, 睡眠=0 in clean state): 体力 20 + 気力 50 + MASTER:気力 50
-  downbase: { [BASE_ID.体力]: 20, [BASE_ID.気力]: 100 },
+  downbase: c => ({
+    [BASE_ID.体力]: allowOriginalEffects(c.next) ? 0 : 20,
+    [BASE_ID.気力]: allowOriginalEffects(c.next) ? 50 : 100,
+  }),
+  targetDownbase: c => {
+    const awake = allowOriginalEffects(c.next) && !c.tCflag(CFLAG_ID.睡眠);
+    return { [BASE_ID.体力]: awake ? 20 : 0, [BASE_ID.気力]: awake ? 50 : 0 };
+  },
 
   buildSources: (c) => {
     const shinmitsu = c.tAbl(ABL_ID.親密);

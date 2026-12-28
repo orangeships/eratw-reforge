@@ -1,0 +1,155 @@
+;============================================================================
+; trace-state.erb  —  golden-trace oracle RECORDING tool  (modernization A-track)
+;
+; Pairs with dump-state.erb. Where @DUMP_STATE takes ONE manual snapshot, this
+; file RECORDS a whole play session: every command's post-settlement state is
+; appended to an in-memory buffer, flushed to one file on stop. The harness
+; then replays the same command chain in the TS runtime and diffs each step.
+;
+; This is a TOOL, NOT part of upstream eratw. Additive + read-only w.r.t. game
+; state (reads vars, writes one text file). Workflow: see README.md.
+;
+; HOW IT HOOKS (zero upstream modification)
+;   eraTW runs EVERY @EVENTCOMEND definition across all loaded ERB files, in
+;   load order (the extension pattern used by DLC/Addition/QOL/魔改). So simply
+;   defining @EVENTCOMEND here makes it auto-run after every command's
+;   settlement — no edit to USERCOM.ERB / EVENTCOMEND.ERB needed.
+;
+; RECORDING MODEL
+;   trace = TRACE_START + baseline dump + (per-command: CMD header + dump)* +
+;           TRACE_END. We store NO "before" snapshot: command N's before-state
+;   = command N-1's after-state (the baseline is command 1's before). So one
+;   dump per command — smallest file, least I/O.
+;
+;   Buffer = G_ORACLE_BUF (a GLOBAL #DIMS declared in oracle-vars.ERH,
+;   session-persistent across @EVENTCOMEND calls). Flushed once via SAVETEXT
+;   on stop (same single-write model as dump-state.erb). [V2] if a long
+;   session overruns Emuera's string cap, the fallback is per-command
+;   LOADTEXT+append+SAVETEXT (file as buffer).
+;
+; TRIGGER (see DEBUG.ERB buttons)
+;   [9902] 开始录像  → CALL TRACE_START     [9903] 结束录像 → CALL TRACE_STOP
+;
+; FORMAT (text<fileNo>.sav, single line, '#' separated — fileNo = G_ORACLE_FILE_NO,
+;         auto-increments 9910..9999 so each recording is a NEW file, no overwrite)
+;   TRACE_START
+;   CMD|<seq>|<com>|<tgt>        ← seq 0 = baseline (com=-1, tgt=0 占位)
+;   <full dump 0>                (META/TIME/DAY/MONEY/C|…/NS|id|value — 同 dump-state;
+;                                if G_ORACLE_FULL_BASELINE, this one dump holds ALL 168 charas)
+;   CMD|1|<com>|<tgt>            ← 命令1 后态
+;   <full dump 1>
+;   …
+;   TRACE_END
+;
+; VERIFY-IN-EMUERA: same [V1]-[V4] as dump-state.erb (shared DUMP_STATE_TO_STR).
+; Plus: confirm SELECTCOM still holds the just-run command at @EVENTCOMEND
+; (TURN_RESET runs in the canonical EVENTCOMEND before/after us). If the cmd
+; number in the trace looks wrong, cache SELECTCOM in @EVENTCOM instead.
+;============================================================================
+
+;--- screen capture: read the on-screen text this command produced ----------
+; eraTW's PRINT output sits in Emuera's display-line buffer; GETDISPLAYLINE(i)
+; returns line i as a plain string (eraTW's own COMMON.ERB uses it, so EMv18
+; supports it). We read every displayed line 0..LINECOUNT and join with literal
+; newlines. The trace format is '#'-separated and '|'-fielded, so we REPLACE any
+; '#'/'|' inside screen text with safe placeholders (<H>/<P>) first, then emit
+; ONE token: "SCREEN|<text-with-newlines>". parseTrace treats it as an extra
+; token after the dump (parseDump ignores unknown heads → backward compatible).
+;
+; SCOPE NOTE: reads the WHOLE display buffer (all visible lines 0..LINECOUNT),
+; not just this command's new lines. The buffer accumulates across commands
+; until a CLEARLINE / page turn, so consecutive steps overlap. The TS side
+; de-dupes per step (this step's NEW lines = its screen minus the previous
+; step's). [V] verify on first real capture — if rows duplicate or go missing,
+; switch to the eraTW-native delta pattern (cache LINECOUNT in @EVENTCOM as a
+; baseline, read only lineRecord1-lineRecord0 new lines here).
+; Mirrors eraTW's own BODY_INFO/PRINT_STATE_BODYGRAPH.ERB pattern:
+;   lineRecord = LINECOUNT ; ... ; FOR i,0,LINECOUNT: %GETDISPLAYLINE(i)%
+; LINECOUNT is a readable variable (COMMON.ERB:3891 `WHILE LINECOUNT < ARG`).
+; GETDISPLAYLINE(i) returns line i as plain text (no HTML tags). We read ALL
+; visible lines 0..LINECOUNT and join with the literal placeholder "<NL>" (NOT
+; "\n" — Emuera string literals may not interpret backslash escapes, and a real
+; newline would break the single-line SAVETEXT). '#' and '|' inside screen text
+; are REPLACE'd to <H>/<P> so they don't break the trace's delimiters. Emits one
+; token: "SCREEN|<line0><NL><line1>…". parseDump ignores it; parseTrace collects
+; it (forward compatible).
+@DUMP_SCREEN_TO_STR
+#DIM scn_i
+#DIMS scn_line
+LOCALS '= "SCREEN|"
+FOR scn_i, 0, LINECOUNT
+	scn_line '= GETDISPLAYLINE(scn_i)
+	; sanitize trace delimiters out of free-form screen text (REPLACE = regex,
+	; so escape the regex-special '|').
+	scn_line '= REPLACE(scn_line, "#", "<H>")
+	scn_line '= REPLACE(scn_line, "\|", "<P>")
+	SIF scn_i != 0
+		LOCALS '= LOCALS + "<NL>"
+	LOCALS '= LOCALS + scn_line
+NEXT
+RESULTS '= LOCALS
+RETURN
+
+;--- auto-hook: runs after every command's settlement -----------------------
+; G_ORACLE_* are GLOBAL vars declared once in oracle-vars.ERH (Emuera auto-
+; loads every .ERH before any .ERB). Do NOT re-declare them here — #DIM GLOBAL
+; is only legal in an ERH header, not in an ERB function body.
+@EVENTCOMEND
+IF G_ORACLE_REC
+	; RESULTS is set by DUMP_STATE_TO_STR (the dump string).
+	CALL DUMP_STATE_TO_STR
+	G_ORACLE_BUF '= G_ORACLE_BUF + "CMD|" + TOSTR(G_ORACLE_SEQ) + "|" + TOSTR(SELECTCOM) + "|" + TOSTR(TARGET) + "#" + RESULTS
+	; append the on-screen text this command produced (after the state dump).
+	; "#" before AND after so the SCREEN token is its own '#'-delimited token and
+	; doesn't glue onto the next CMD| header or the trailing TRACE_END.
+	CALL DUMP_SCREEN_TO_STR
+	G_ORACLE_BUF '= G_ORACLE_BUF + "#" + RESULTS + "#"
+	G_ORACLE_SEQ += 1
+ENDIF
+
+;--- [9902] start recording -------------------------------------------------
+@TRACE_START
+G_ORACLE_BUF '= ""
+G_ORACLE_SEQ = 0
+G_ORACLE_REC = 1
+; baseline = current state BEFORE any recorded command (command 0's "before").
+; Scope = master + currently-focused TARGET(s), SAME as the command steps.
+;
+; Why NOT all 168 charas: @DUMP_STATE_TO_STR is O(charas × VARSIZE) and VARSIZE
+; returns the DECLARED array size (CFLAG=10000, TCVAR=10000, …), not the count
+; of non-zero entries. master+target (2 charas) already takes ~5s; ALL charas is
+; ~84× → millions of empty iterations → Emuera's "possible infinite loop" force-
+; kill (the v22+EMv18 build trips at ~8.7M lines). So a full-roster baseline is
+; not viable with this dump; it must stay master+target.
+;
+; The "missing chara" divergence for an off-master TARGET is therefore handled
+; by WORKFLOW, not a fat baseline: focus the chara you want to test BEFORE 9902
+; so it lands in the baseline (master + that TARGET).
+CALL DUMP_STATE_TO_STR
+G_ORACLE_BUF '= "TRACE_START#" + "CMD|0|-1|0#" + RESULTS
+G_ORACLE_SEQ = 1
+PRINTL [oracle] recording STARTED — play normally, then 结束录像 to flush a new trace file
+
+;--- [9903] stop recording + flush ------------------------------------------
+@TRACE_STOP
+IF !G_ORACLE_REC
+	PRINTL [oracle] not recording (开始录像 first)
+ELSE
+	; No extra dump here: the last command's @EVENTCOMEND already captured its
+	; after-state. We just close the trace. (If no command ran between START
+	; and STOP, the trace is baseline-only — still valid, just empty.)
+	G_ORACLE_BUF '= G_ORACLE_BUF + "TRACE_END#"
+	G_ORACLE_REC = 0
+	; Write to a NEW file each time: G_ORACLE_FILE_NO auto-increments (9910..)
+	; so recordings never overwrite each other. First use: init to 9910.
+	IF G_ORACLE_FILE_NO == 0
+		G_ORACLE_FILE_NO = 9910
+	ENDIF
+	;[V1] verify SAVETEXT signature if nothing is written
+	SAVETEXT G_ORACLE_BUF, G_ORACLE_FILE_NO
+	PRINTFORML [oracle] recording STOPPED — text{G_ORACLE_FILE_NO}.sav written (send to the harness)
+	G_ORACLE_FILE_NO += 1
+	IF G_ORACLE_FILE_NO > 9999
+		G_ORACLE_FILE_NO = 9910
+	ENDIF
+ENDIF

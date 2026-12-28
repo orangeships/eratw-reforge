@@ -1,0 +1,23 @@
+{
+  "id": "reiten-joen",
+  "location": "命蓮寺:女苑私室",
+  "displayName": "命蓮寺 女苑私室",
+  "intro": "精緻的女苑私室，窗邊種著竹林。",
+  "exits": [
+    {
+      "commandNo": 11032,
+      "toLocation": "命蓮寺:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 11037,
+      "toLocation": "命蓮寺:白蓮私室",
+      "label": "前往 白蓮私室"
+    },
+    {
+      "commandNo": 11039,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    }
+  ]
+}

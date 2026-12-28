@@ -1,0 +1,88 @@
+{
+  "id": "village-nagaya",
+  "location": "人間之里:長屋前",
+  "displayName": "人間之里 長屋前",
+  "intro": "连排长屋前的小巷，晾衣竿与红灯笼错落。",
+  "exits": [
+    {
+      "commandNo": 12030,
+      "toLocation": "人間之里:南大街",
+      "label": "前往 南大街"
+    },
+    {
+      "commandNo": 12068,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    },
+    {
+      "commandNo": 12083,
+      "toLocation": "人間之里:雷鼓的房間",
+      "label": "前往 雷鼓的房間"
+    },
+    {
+      "commandNo": 12085,
+      "toLocation": "人間之里:八橋的房間",
+      "label": "前往 八橋的房間"
+    },
+    {
+      "commandNo": 12087,
+      "toLocation": "人間之里:弁弁的房間",
+      "label": "前往 弁弁的房間"
+    },
+    {
+      "commandNo": 12089,
+      "toLocation": "人間之里:空的部屋",
+      "label": "前往 空的部屋"
+    },
+    {
+      "commandNo": 12091,
+      "toLocation": "人間之里:蛮奇的房間",
+      "label": "前往 蛮奇的房間"
+    },
+    {
+      "commandNo": 12093,
+      "toLocation": "人間之里:蓮子的房間",
+      "label": "前往 蓮子的房間"
+    },
+    {
+      "commandNo": 12095,
+      "toLocation": "人間之里:梅莉的房間",
+      "label": "前往 梅莉的房間"
+    },
+    {
+      "commandNo": 12097,
+      "toLocation": "人間之里:雪的房間",
+      "label": "前往 雪的房間"
+    },
+    {
+      "commandNo": 12099,
+      "toLocation": "人間之里:舞的房間",
+      "label": "前往 舞的房間"
+    },
+    {
+      "commandNo": 12101,
+      "toLocation": "人間之里:公用廁所",
+      "label": "前往 公用廁所"
+    },
+    {
+      "commandNo": 12103,
+      "toLocation": "人間之里:公用水井",
+      "label": "前往 公用水井"
+    },
+    {
+      "commandNo": 12105,
+      "toLocation": "人間之里:空的部屋(241)",
+      "label": "前往 空的部屋(241)"
+    },
+    {
+      "commandNo": 12107,
+      "toLocation": "人間之里:麟的房间",
+      "label": "前往 麟的房间"
+    },
+    {
+      "commandNo": 12109,
+      "toLocation": "人間之里:空的部屋(243)",
+      "label": "前往 空的部屋(243)"
+    }
+  ]
+}

@@ -21,6 +21,9 @@ export default function AsciiSceneMotion({ sceneId, weather = CLEAR_SCENE_WEATHE
     const input = JSON.parse(weatherKey) as SceneWeather;
     const profile = motionProfile(sceneId, input.exposed);
     const native = nativeArtwork && !reduced ? authoredSceneMotion(sceneId) : undefined;
+    // No native motion and no ambient glyphs: only window precipitation can paint, so stay still while it is dry.
+    const idle = !native && profile.ambient === "none" && profile.rainWindows !== undefined
+      && (profile.rainWindows.length === 0 || input.effects.length === 0);
     let frame = 0, last = 0;
     const draw = () => {
       const width = el.clientWidth, height = el.clientHeight;
@@ -38,7 +41,7 @@ export default function AsciiSceneMotion({ sceneId, weather = CLEAR_SCENE_WEATHE
       ctx.textBaseline = "top";
       const glyphs = [
         ...(native ? nativeSceneGlyphs(native, elapsed.current) : []),
-        ...motionGlyphs(profile, input, sceneMotionSeed(sceneId), elapsed.current, !reduced && !native),
+        ...motionGlyphs(profile, input, sceneMotionSeed(sceneId), elapsed.current, !reduced && (!native || profile.ambient === "dust" || profile.ambient === "tea")),
       ];
       for (const glyph of glyphs) {
         ctx.fillStyle = glyph.color; ctx.globalAlpha = glyph.alpha;
@@ -59,7 +62,7 @@ export default function AsciiSceneMotion({ sceneId, weather = CLEAR_SCENE_WEATHE
       cancelAnimationFrame(frame); last = 0;
       if (document.hidden) return;
       draw();
-      if (!stopped && !reduced) frame = requestAnimationFrame(tick);
+      if (!stopped && !reduced && !idle) frame = requestAnimationFrame(tick);
     };
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(draw) : null;
     observer?.observe(el);

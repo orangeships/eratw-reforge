@@ -84,11 +84,11 @@ function conditionHolds(state: Readonly<GameState>, condition: ItemExplanationCo
 
 /**
  * The 说明文 for item `id` in the current state, or `null` when the item has
- * no authored explanation (upstream's `"??????"` case) or the table is not
- * injected. Pure — reads state, never writes.
+ * no authored explanation (upstream's `"??????"` case). Isolated UI previews
+ * can provide the same bundled defaults before App injects its table.
  */
-export function itemExplanation(state: Readonly<GameState>, id: number): string | null {
-  const entry = table.byId[String(id)];
+export function itemExplanation(state: Readonly<GameState>, id: number, defaults?: ItemExplanationTable): string | null {
+  const entry = table.byId[id] ?? defaults?.byId[id];
   if (entry === undefined) return null;
   if (entry.condition !== undefined && entry.conditionalText !== undefined) {
     return conditionHolds(state, entry.condition) ? entry.conditionalText : entry.text;

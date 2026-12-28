@@ -1,0 +1,33 @@
+{
+  "id": "meikai",
+  "location": "彼岸",
+  "displayName": "中有之道",
+  "intro": "彼岸。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 60001,
+      "toLocation": "彼岸:賽の河原",
+      "label": "前往 賽の河原"
+    },
+    {
+      "commandNo": 60002,
+      "toLocation": "八云邸:八雲邸玄関",
+      "label": "前往 八雲邸玄関"
+    }
+  ]
+}

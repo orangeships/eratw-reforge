@@ -20,6 +20,7 @@ import { useSceneAmbientStore } from "./ambient-store.js";
 import { currentAiCharacterProfile, currentAiSettings, useAiStore } from "./store.js";
 import type { SceneAmbientEntry } from "./types.js";
 import { ambientEligibleCandidates } from "./ambient-eligibility.js";
+import { useArrivalScene } from "./use-arrival-scene.js";
 
 export interface UseSceneAmbientInput {
   state: Readonly<GameState>;
@@ -134,6 +135,8 @@ function requestStillCurrent(
 export function useSceneAmbient(input: UseSceneAmbientInput): SceneAmbientEntry | null {
   const settings = useAiStore((entry) => entry.settings);
   const session = useSceneAmbientStore((entry) => entry.session);
+  const allBlocked = input.formalInteractionActive || input.exclusiveSurfaceActive;
+  const arrival = useArrivalScene(session, allBlocked, scheduleAfterPaint);
   const beginLocationSession = useSceneAmbientStore((entry) => entry.beginLocationSession);
   const startRequest = useSceneAmbientStore((entry) => entry.startRequest);
   const updatePartial = useSceneAmbientStore((entry) => entry.updatePartial);
@@ -186,7 +189,7 @@ export function useSceneAmbient(input: UseSceneAmbientInput): SceneAmbientEntry 
     const state = stateRef.current;
     const liveSession = useSceneAmbientStore.getState().session;
     if (
-      blockedRef.current ||
+      blockedRef.current || arrival.current ||
       !liveSettings.enabled ||
       !liveSettings.ambientEnabled ||
       !liveSession ||
@@ -206,7 +209,7 @@ export function useSceneAmbient(input: UseSceneAmbientInput): SceneAmbientEntry 
       nowMs: Date.now(),
       location: liveSession.location,
       candidates,
-      relationOf,
+      relationOf: (from, to) => relationOf(from, to, state),
       locationCooldownUntil: liveSession.locationCooldownUntil,
       characterCooldownUntil: liveSession.characterCooldownUntil,
       scenePublishedCount: liveSession.publishedCount,
@@ -224,7 +227,7 @@ export function useSceneAmbient(input: UseSceneAmbientInput): SceneAmbientEntry 
       seed,
       visibleFacts: publicFacts(state.eventLog),
     }, preparationController.signal).then(async (prepared) => {
-      if (!prepared || preparationController.signal.aborted || blockedRef.current) return;
+      if (!prepared || preparationController.signal.aborted || blockedRef.current || arrival.current) return;
       const currentSession = useSceneAmbientStore.getState().session;
       if (!currentSession || currentSession.requestId !== null || currentSession.location !== state.master.location) return;
       startRequest(prepared.requestId, opportunity);
@@ -282,7 +285,6 @@ export function useSceneAmbient(input: UseSceneAmbientInput): SceneAmbientEntry 
     }
   }, [clearEntry, profileEligibilitySignature]);
 
-  const allBlocked = input.formalInteractionActive || input.exclusiveSurfaceActive;
   useEffect(() => {
     if (allBlocked) {
       cancelScheduledAttempt();

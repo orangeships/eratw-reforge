@@ -11,15 +11,21 @@
 
 import type { GameState, CharaSlot } from "../../state/game-state.js";
 import { cloneGameState } from "../../state/game-state.js";
-import { advanceTimeTicks } from "../../state/settlement.js";
+import { advanceTimeTicks, TCVAR_ID } from "../../state/settlement.js";
 import { presentNpcs } from "../../scene/presence.js";
-import { applySourceCheck } from "../source-check.js";
+import { applySourceCheck, settleSourcePalam } from "../source-check.js";
 import { getCurrentRoomProps } from "../comable/shrine-rooms.js";
 import { chkDateNow } from "../../world/location-predicates.js";
 import type { CommandContext, CommandResult, HandlerEntry } from "../types.js";
 import type { ObservationEvent } from "../../../schemas/types.js";
 import { collectCommandKojo } from "../command-kojo.js";
 import { applyKojoEffects } from "../../kojo/effects.js";
+import { hasItem, ITEM_ID, removeItem } from "../../state/items.js";
+import { pickOne, requirePickOne, type PromptSpec } from "../prompt.js";
+import { dailyRoll } from "../comf/daily-outcome.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { personalDecision } from "../personal-success.js";
+import { setTflag, TFLAG_ID } from "../../state/tflag.js";
 
 // Numeric ids are pinned in settlement.ts / CSV and mirrored here so this
 // file stays robust across mojibake-prone terminals.
@@ -47,11 +53,13 @@ function teaTrackerSlot(state: Readonly<GameState>, target: number): Readonly<Ch
   return target > 0 && state.charas[target] ? state.charas[target]! : state.master;
 }
 
-function teaTrackerValue(state: Readonly<GameState>, target: number): number {
+export function teaTrackerValue(state: Readonly<GameState>, target: number): number {
   return teaTrackerSlot(state, target).state.TCVAR[TCVAR_飲茶時刻] ?? 0;
 }
 
-function sourceForTeaTarget(slot: CharaSlot, outcome: -1 | 0 | 1): Record<number, number> {
+const BLACK_TEA_FANS = new Set([15, 16, 17, 38, 50, 54, 59, 75]);
+
+function sourceForTeaTarget(slot: CharaSlot, outcome: -1 | 0 | 1, blackTea: boolean): Record<number, number> {
   const abl = slot.state.ABL;
   const cflag = slot.state.CFLAG;
 
@@ -84,6 +92,10 @@ function sourceForTeaTarget(slot: CharaSlot, outcome: -1 | 0 | 1): Record<number
     sources[SOURCE_歓楽] = times(sources[SOURCE_歓楽]!, 2.0);
     sources[SOURCE_征服] = times(sources[SOURCE_征服]!, 2.0);
     sources[SOURCE_受動] = times(sources[SOURCE_受動]!, 2.0);
+  }
+  if (blackTea) {
+    const multiplier = BLACK_TEA_FANS.has(slot.charaNum) ? 2 : 1.5;
+    for (const key of [SOURCE_歓楽, SOURCE_征服, SOURCE_受動]) sources[key] = times(sources[key]!, multiplier);
   }
 
   return sources;
@@ -164,12 +176,37 @@ function teaExecCheck(ctx: CommandContext): ReturnType<NonNullable<HandlerEntry[
 export const teaHandlerEntry: HandlerEntry = {
   commandNo: 301,
   execCheck: teaExecCheck,
+  prompt: ({ state }): PromptSpec | null =>
+    hasItem(state as GameState, ITEM_ID.紅茶) && !((state.master.state.TCVAR[TCVAR_ID.特別的茶水] ?? 0) & 1)
+      ? pickOne("要泡什么茶？", [{ id: "ordinary", label: "普通茶" }, { id: "black-tea", label: "红茶（消耗 1 包）" }])
+      : null,
   handler: (ctx: CommandContext): CommandResult => {
     let next = cloneGameState(ctx.state as GameState);
-    const outcome = outcomeRoll(ctx);
-    const trust = trustSeed(outcome);
+    const teaFlags = next.master.state.TCVAR[TCVAR_ID.特別的茶水] ?? 0;
+    let blackTea = (teaFlags & 1) !== 0;
+    const prompt = teaHandlerEntry.prompt!({ ...ctx, state: next });
+    if (ctx.promptAnswer) {
+      const answer = prompt && requirePickOne(prompt, ctx.promptAnswer);
+      if (answer === "black-tea" && hasItem(next, ITEM_ID.紅茶)) {
+        removeItem(next, ITEM_ID.紅茶, 1);
+        blackTea = true;
+      } else if (answer !== "ordinary") {
+        return { state: next, events: [], outcome: "noop" };
+      }
+    }
+    if (blackTea) next.master.state.TCVAR[TCVAR_ID.特別的茶水] = teaFlags | 1;
+    const slot = next.charas[ctx.target];
+    const original = allowOriginalEffects(next);
+    const forced = personalDecision(next);
+    const raw = original && slot ? dailyRoll(ctx, next, slot, forced) : outcomeRoll(ctx);
+    const outcome = original && raw < 0 && slot?.state.TCVAR[TCVAR_ID.Counter行動] ? 0 : raw;
+    if (original) setTflag(next, TFLAG_ID.情緒上昇抑制, 1);
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, outcome);
+    setTflag(next, TFLAG_ID.SOURCEなどに影響しないSELECTCOMの分岐, blackTea ? 1 : 0);
+    const trust = forced === -1 ? 2 : trustSeed(raw);
     const events: ObservationEvent[] = [];
     let pendingKojoChoice: CommandResult["pendingKojoChoice"];
+    let commandKojoResolution: CommandResult["commandKojoResolution"];
 
     // @COM301: DOWNBASE:MASTER:気力 += 100 / 体力 += 50.
     next.master.state.BASE[BASE_気力] = (next.master.state.BASE[BASE_気力] ?? 0) - 100;
@@ -181,13 +218,15 @@ export const teaHandlerEntry: HandlerEntry = {
     for (const slot of affected) {
       // @COM301_1: DOWNBASE:TARGET:気力 += 10, then SOURCE settlement.
       slot.state.BASE[BASE_気力] = (slot.state.BASE[BASE_気力] ?? 0) - 10;
-      const settled = applySourceCheck(
-        next,
-        slot.charaNum,
-        sourceForTeaTarget(slot, outcome),
-        0,
-        trust,
-      );
+      const source = sourceForTeaTarget(slot, outcome, blackTea);
+      const targetCosts = { [BASE_気力]: 10 };
+      if (original && slot.charaNum !== ctx.target) {
+        settleSourcePalam(next, slot, next.master, source, { secondary: true, prepaid: { target: targetCosts } });
+        continue;
+      }
+      const settled = applySourceCheck(next, slot.charaNum, source, 0, trust, {
+        master: { [BASE_気力]: 100, [BASE_体力]: 50 }, target: targetCosts,
+      });
       for (const e of settled.events) {
         events.push("text" in e ? {
           ...e,
@@ -206,6 +245,8 @@ export const teaHandlerEntry: HandlerEntry = {
     // committed between targets in source order, matching the upstream loop.
     for (const slot of affected) {
       const kojo = collectCommandKojo({ ...ctx, state: next }, slot.charaNum, 301);
+      // Retain only the addressed participant's actual route receipt.
+      if (slot.charaNum === ctx.target) commandKojoResolution = kojo.resolution;
       events.push(...kojo.events);
       if (kojo.effects.length > 0) next = applyKojoEffects(next, kojo.effects);
       if (kojo.pendingKojoChoice) {
@@ -213,6 +254,7 @@ export const teaHandlerEntry: HandlerEntry = {
         break;
       }
     }
+    if (blackTea) next.master.state.TCVAR[TCVAR_ID.特別的茶水] = (next.master.state.TCVAR[TCVAR_ID.特別的茶水] ?? 0) & ~1;
 
     // `COM301_1` writes TCVAR:300 before COM301's trailing `TIME += 30`.
     // Stamping after the advance accidentally turns the intended 60-minute
@@ -232,7 +274,7 @@ export const teaHandlerEntry: HandlerEntry = {
       kind: "NARRATION",
       timestamp: ctx.now(),
       text: affected.length > 0
-        ? "泡好了茶，在场的人都端起了茶杯。"
+        ? `泡好了${blackTea ? "红茶" : "茶"}，在场的人都端起了茶杯。`
         : "泡好了茶，独自慢慢喝了一杯。",
     };
 
@@ -245,6 +287,7 @@ export const teaHandlerEntry: HandlerEntry = {
       ],
       outcome: "ok",
       pendingKojoChoice,
+      ...(commandKojoResolution && { commandKojoResolution }),
       kojoHandled: true,
     };
   },

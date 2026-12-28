@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-841-room",
+  "location": "比那名居邸:衣玖私室",
+  "displayName": "比那名居邸 衣玖私室",
+  "intro": "比那名居邸:衣玖私室。",
+  "exits": [
+    {
+      "commandNo": 80114,
+      "toLocation": "比那名居邸:比那名居邸居間",
+      "label": "前往 比那名居邸居間"
+    }
+  ]
+}

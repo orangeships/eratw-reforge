@@ -4,6 +4,10 @@
     "skipLibCheck": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "#kojo-source": ["../modernization/importer/kojo-source/index.ts"]
+    },
     "allowSyntheticDefaultImports": true,
     "strict": true,
     "types": ["node"]

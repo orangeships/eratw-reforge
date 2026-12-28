@@ -2,9 +2,31 @@ import type { Rng } from "../command/types.js";
 import type { GameState } from "../state/index.js";
 import type { CharaSlot } from "../state/game-state.js";
 import { showBottom, showLowerUnderwear, showTop, showUpperUnderwear } from "../state/clothing.js";
+import { locationToRoomId, roomIdToLocation } from "../world/room-id-location.js";
+import { monthName } from "../world/calendar.js";
+import { odekakeDestinationForMap, zoneOf } from "../world/odekake.js";
+import { atPlayerBase, chkDateNow, playerBaseOwner, mapIdOfLocation, MAIN_MAP_ID } from "../world/location-predicates.js";
+import { CSTR_ID, initialKojoString } from "../state/kojo-strings.js";
+import { clothingPieceByCategory } from "../state/clothing-catalog.js";
+import { charaOutfit } from "../state/clothing-outfits.js";
+import { familyKojoRecord } from "../state/child-activity.js";
+import { MAXPANTS, pantyPieceName } from "../state/panty-collection.js";
+import { formatMoney } from "../state/money.js";
+import { EIKI_DIARY_PLACES, MENTIONED_CHARACTERS, OUTING_ZONE_NAMES, SEKIBANKI_MENU } from "./formatter-data.generated.js";
+import { ITEM_NAMES } from "../state/item-names.generated.js";
+import { DEFAULT_KOJO_SYMBOLS, resolveKojoSymbol } from "./symbol-table.js";
+import { relationOf } from "../world/relation.js";
+import { aliceClothingWord, eikiDiaryField, eikiJobName, parseeAttitude } from "./personal-dialogue.js";
+import { timeZoneOf } from "../world/time-of-day.js";
+import { aliceArgument, aliceName, aliceShuffle, aliceVoice } from "./alice-voice.js";
+import { personalVoice } from "./personal-voice.js";
+import { getTflag, TFLAG_ID } from "../state/tflag.js";
 import { talentDisplayName } from "../state/talent-categories.js";
 import {
+  ABL_ID,
   CFLAG_ID,
+  FLAG_ID,
+  MARK_ID,
   EQUIP_SLOT,
   EXP_ID,
   PALAM_ID,
@@ -25,6 +47,11 @@ export interface KojoNameRenderOptions {
   masterName?: string;
   targetName?: string;
   targetFallback?: string;
+  /** Only numeric scratch registers of this invocation. */
+  numericLocals?: readonly number[];
+  numericArgs?: readonly number[];
+  namedLocals?: Readonly<Record<string, number>>;
+  stringLocals?: readonly string[];
   numericFallback?: (charaNum: number) => string;
   /** Optional deterministic source RNG for common authored text helpers. */
   rng?: Rng;
@@ -52,7 +79,7 @@ const OPPAI_FORMATTER_RE = /%OPPAI_DESCRIPTION\(\s*(TARGET|MASTER|PLAYER|\d+)\s*
 const NIPPLE_FORMATTER_RE = /%NIPPLE_DESCRIPTION\(\s*(TARGET|MASTER|PLAYER|\d+)\s*(?:,\s*[^)]*)?\)%/gi;
 const CSTR_TOKEN_RE = /%CSTR:(\d+):(\d+)%/g;
 const NICKNAME_TOKEN_RE = /%NICKNAME:(\d+)%/g;
-const INNERMOST_FUNCTION_FORMATTER_RE = /%([A-Z0-9_]+)\(([^%\r\n]*)\)%/gi;
+const INNERMOST_FUNCTION_FORMATTER_RE = /%([A-Z0-9_]+|K15_XIAOYENEWVISION_時間別挨拶|K17_(?:娇喘声|侍奉声|啾啪音|快乐_娇喘声|娇喘_绝顶)|金額表示|三桁区切)\(([^%\r\n]*)\)%/gi;
 const HIP_FORMATTER_RE = /%HIP\(\s*(TARGET|MASTER|PLAYER|\d+)\s*(?:,\s*([01])\s*)?(?:,\s*\d+\s*)?\)%/gi;
 
 /**
@@ -274,7 +301,7 @@ const FSYN_CN_ALTERNATIVES: Readonly<Record<string, readonly string[]>> = {
   私处: ["唇缝", "蜜缝", "秘处", "私处", "穴口", "蜜肉", "肉蚌"],
   蜜汁: ["爱液", "嫩穴蜜汁", "阴道花蜜", "淫荡蜜液", "滚烫甘蜜"],
   唇部吞咽音: ["嗯呜", "咕啾", "啵啾", "呲溜", "啾噜", "滋啵", "呸咯", "咕啾啾"],
-  嘴唇闷音: ["嗯", "嗯嗯", "姆噗", "呣呋", "呣噗", "呼呜", "啊呜", "嗯噗"],
+  嘴唇闷音: ["嗯", "嗯嗯", "姆噗", "呣呋", "呣噗", "呼呜", "啊呜", "嗯噗", "呣呵", "呣嗯", "呣咯"],
   唇间溢出: ["噗哈", "呼哇", "哈啊啊", "噗啊"],
   嘿: ["嘿", "咦", "啊", "呀", "呀"],
 };
@@ -324,7 +351,7 @@ function formatterPick(values: readonly string[], options: KojoNameRenderOptions
 
 function formatFsyn(raw: string, options: KojoNameRenderOptions): string | null {
   const [base, ...flags] = formatterString(raw).split(":");
-  let choices = FSYN_CN_ALTERNATIVES[base!];
+  let choices = FSYN_CN_ALTERNATIVES[base === "lips_muffle" ? "嘴唇闷音" : base!];
   if (base === "淫荡" && flags.includes("ly")) {
     choices = ["淫荡地", "情色地", "猥亵地", "下流地", "低俗地", "好色地"];
   } else if (base === "插入" && flags.includes("f")) {
@@ -346,6 +373,61 @@ function formatMoan(args: readonly string[], options: KojoNameRenderOptions): st
   return Array.from({ length: count }, () => formatterPick(pool, options)).join(",");
 }
 
+/** M_KOJO_K30_関数・お説教ライブラリ.ERB @K30_C_NAME. */
+function eikiName(args: readonly string[], options: KojoNameRenderOptions): string | null {
+  const { state } = options;
+  const raw = formatterString(args[0]).toUpperCase();
+  const reg = /^(LOCAL|ARG)(?::(\d+))?$/.exec(raw);
+  const eiki = state.charas[30];
+  const count = options.namedLocals?.累计;
+  const subject = raw === "持主" ? options.namedLocals?.持主
+    : raw === "LOCAL:RAND(累计)" && options.rng && count && count > 0 && count <= 255
+      ? options.numericLocals?.[options.rng.int(count)]
+    : /^(MASTER|PLAYER)$/.test(raw) ? 0 : raw === "TARGET" ? options.charaNum
+    : raw === "CFLAG:1901" ? firstLandlord(state)
+    : reg ? (reg[1] === "ARG" ? options.numericArgs : options.numericLocals)?.[Number(reg[2] ?? 0)]
+    : /^\d+$/.test(raw) ? Number(raw) : undefined;
+  if (subject === undefined || !Number.isSafeInteger(subject) || args.length > 2) return null;
+  const mode = Number(args[1] ?? 0);
+  if (![0, 1, 2, 3].includes(mode)) return null;
+  if (mode === 3) {
+    if (subject === 14) return "氷精";
+    const race = (subject === 0 ? state.master : state.charas[subject])?.state.TALENT;
+    if (!race) return null;
+    if (race[TALENT_ID.追加種族] && (race[TALENT_ID.人类] === 1 || race[TALENT_ID.妖怪] === 1)) {
+      return talentDisplayName(TALENT_ID.追加種族, race[TALENT_ID.追加種族]!) || null;
+    }
+    for (let id = TALENT_ID.人类 as number; id < TALENT_ID.追加種族; id++) {
+      if (race[id]) return talentDisplayName(id, race[id]!) || null;
+    }
+    return null;
+  }
+  if (mode && subject === 0) return mode === 1 ? "某人" : "其他人";
+  if (subject === 0) {
+    const name = options.masterName || state.master.callName || "主角";
+    if (eiki?.state.CFLAG[CFLAG_ID.勃然大怒] || (eiki?.state.MARK[MARK_ID.反発刻印] ?? 0) > 0) {
+      return name + "桑";
+    }
+    const nickname = state.kojoStrings?.cstr?.[30]?.[CSTR_ID.K30_私下称呼];
+    if (nickname && eiki?.state.TALENT[TALENT_ID.恋慕] &&
+        (Object.values(state.charas).filter(s => s?.location === state.master.location).length <= 1 ||
+         chkDateNow(eiki.state.CFLAG[CFLAG_ID.约会中] ?? 0))) return nickname;
+    return (state.displayNames?.[30]?.[0] || name) + "桑";
+  }
+  if (subject === 18 || subject === 19) return subject === 18 ? "莉莉白桑" : "莉莉黑桑";
+  if (subject === 80 && eiki && state.charas[80] && eiki.location !== state.charas[80]?.location) return "御阿礼之子";
+  const name = (subject === options.charaNum ? options.targetName : undefined)
+    ?? resolvedReference(subject, options) ?? options.numericFallback?.(subject);
+  if (!name) return null;
+  return subject === 76 || subject === 129 ? name : name + (subject === 113 ? "大人" : "桑");
+}
+
+function firstLandlord(state: Readonly<GameState>): number | undefined {
+  // The saved number identifies the first encounter. Old saves and AI-only
+  // sessions may have no numeric write, in which case use the selected home.
+  return state.charas[30]?.state.CFLAG[CFLAG_ID.K30_初遇家主] || playerBaseOwner(state);
+}
+
 function evaluateCommonFormatter(
   name: string,
   rawArguments: string,
@@ -353,52 +435,464 @@ function evaluateCommonFormatter(
 ): string | null {
   const args = parseFormatterArguments(rawArguments);
   switch (name.toUpperCase()) {
+    case "DATE_HITOGOMI_SYUBETU": {
+      // MOVEMENTS/物件関連/MOB.ERB:77. The label is descriptive, never
+      // instantiate another NPC or change the actual witness list.
+      if (!options.rng || !/^(?:0|CFLAG:(?:PLAYER|MASTER):現在位置)?$/.test(rawArguments.trim())) return null;
+      const map = mapIdOfLocation(options.state.master.location);
+      const id = locationToRoomId(options.state.master.location);
+      if (map === null || id === null) return null;
+      const r = (n: number) => options.rng!.int(n);
+      const word = map === 10 ? id === 1050 ? "月人" : "玉兔"
+        : map === 9 ? id !== 960 && !r(3) ? "鬼" : "妖怪"
+        : map === 8 ? id === 840 && !r(5) ? "人类" : "妖怪"
+        : map === 6 ? !r(5) ? "人类" : !r(3) ? "妖怪" : "死神"
+        : map === 4 ? r(5) ? "妖怪兔" : "人类"
+        : map === 3 ? "妖精女仆"
+        : map === 2 ? r(5) ? "人类" : "妖怪"
+        : map === 1 ? !r(2) ? "人类" : "妖怪" : "";
+      return word + "少女";
+    }
+    case "PANTSNAME": {
+      if (options.charaNum !== 30) return null;
+      const raw = rawArguments.replace(/\s/g, "");
+      const picked = raw === "FINDELEMENT(PANTS_TEMP:持主:0,1,0),持主";
+      if (!picked && raw !== "LOCAL,30") return null;
+      const id = picked ? options.namedLocals?.持主 : 30;
+      if (!id || !options.state.charas[id]) return null;
+      const bag = options.state.pantsTemp?.[id];
+      const piece = picked ? Array.from({ length: MAXPANTS }, (_, i) => i).find(i => bag?.[i] === 1)
+        : options.numericLocals?.[0];
+      if (piece === undefined || piece < 0 || piece >= MAXPANTS) return null;
+      const label = pantyPieceName(options.state, id, piece);
+      return label.startsWith("胖次 #") ? null : label;
+    }
+    case "K73_FOODSNAME": {
+      if (args.length !== 1 || !options.rng || options.charaNum !== 73) return null;
+      const food = /^(甜品|料理|酒饮)$/.exec(formatterString(args[0]))?.[1];
+      if (!food) return null;
+      const summer = food === "甜品" && options.state.time.season === 2 && options.rng.int(3) !== 0;
+      const table = SEKIBANKI_MENU[summer ? "夏季甜品" : food];
+      return table?.length ? formatterPick(table, options) : null;
+    }
+    case "GET_JOBNAME":
+      if (args.length !== 1 || !options.state.charas[30] ||
+          !(args[0] === "30" || (args[0] === "TARGET" && options.charaNum === 30))) return null;
+      return eikiJobName(options.state.time.tickValue);
+    case "K30_DIARY_PLACE": {
+      if (options.charaNum !== 30 || !args[0] || args.length > 2 || !/^[01]$/.test(args[1] ?? "0")) return null;
+      const base = options.state.homeLocation ?? options.state.master.homeLocation;
+      const eiki = options.state.charas[30];
+      let room: number | null;
+      if (/^MAIN_MAP\s*\*\s*100$/.test(args[0])) {
+        const map = base ? mapIdOfLocation(base) : MAIN_MAP_ID;
+        if (map === null) return null;
+        room = map * 100;
+      } else if (/^CFLAG:(?:(?:30|TARGET):)?現在位置$/.test(args[0]) && eiki) {
+        room = locationToRoomId(eiki.location);
+      } else if (args[0] === "CFLAG:MASTER:現在位置") {
+        room = locationToRoomId(options.state.master.location);
+      } else if (args[0] === "CFLAG:MASTER:初期位置") {
+        room = options.state.master.state.CFLAG[CFLAG_ID.初期位置] ?? (base ? locationToRoomId(base) : null);
+      } else return null;
+      if (room === null || room < 0 || room >= 1200) return null;
+      if (eiki?.state.CFLAG[CFLAG_ID.初期位置] === room) return "自己的房间";
+      const places = EIKI_DIARY_PLACES;
+      const label = places.overrides[room] ?? places.defaults[Math.trunc(room / 100)] ?? "見知らぬ場所";
+      return args[1] === "1" ? places.translations[label] ?? label : label;
+    }
+    case "STR_TR": {
+      // Str.csv uses the outing-zone id, not a region prefix or a portrait room.
+      if (!/^6000\s*\+\s*\(\s*CFLAG:MASTER:現在位置\s*\/\s*10\s*\)$/.test(rawArguments.trim())) return null;
+      const room = locationToRoomId(options.state.master.location);
+      if (room === null || room < 0 || room >= 1200) return null;
+      return OUTING_ZONE_NAMES[6000 + Math.trunc(room / 10)] ?? "";
+    }
+    case "UNICODE": {
+      // Printable code points only. Avoid Emuera control characters and unpaired surrogates.
+      if (args.length !== 1 || !/^(?:0x[0-9a-f]{1,6}|\d{1,7})$/i.test(args[0]!)) return null;
+      const code = Number(args[0]);
+      if (code < 32 || code > 0x10ffff || (code >= 0x7f && code <= 0x9f) || (code >= 0xd800 && code <= 0xdfff)) return null;
+      return String.fromCodePoint(code);
+    }
+    case "金額表示":
+    case "三桁区切": {
+      const amount = Number(rawArguments);
+      if (!/^-?\d+$/.test(rawArguments.trim()) || !Number.isSafeInteger(amount)) return null;
+      return name === "金額表示" ? formatMoney(amount) : amount.toLocaleString("en-US");
+    }
+    case "ONEDARI_MASTER_TINKO":
+    case "M_KOJO_K70_MASTER_TINKO":
+    case "K78_ARMPIT_HAIR_MODIFIER":
+    case "K78_NIPPLE_MODIFIER":
+    case "K65_AEGI":
+    case "M_KOJO_K111_AUTO":
+    case "SEXWORDS_K113":
+    case "M_KOJO_K70_AUTO":
+    case "M_KOJO_K83_AUTO":
+      return personalVoice(name.toUpperCase(), rawArguments.trim() ? args : [], options.charaNum, options.state, options.rng);
+    case "K9_CALL_OF_SEX": {
+      if (options.charaNum !== 135 || rawArguments.trim()) return null;
+      return [1, 3].includes(options.state.master.state.TALENT[TALENT_ID.性別] ?? 0) ? "她" : "他";
+    }
+    case "KOSUZU_BI": {
+      const slot = options.state.charas[70]?.state;
+      if (!slot || options.charaNum !== 70 || args.length !== 1) return null;
+      switch (args[0]) {
+        case '"❤"': return slot.TALENT[TALENT_ID.恋慕] ? "❤" : "";
+        case '"！❤"': return slot.TALENT[TALENT_ID.恋人] ? "❤" : "！";
+        case '"！♪"': return slot.TALENT[TALENT_ID.恋慕] ? "♪" : "！";
+        case '"？♪"': return (slot.ABL[ABL_ID.親密] ?? 0) >= 5 ? "♪" : "？";
+        default: return null;
+      }
+    }
+    case "TINKO_SIMPLE": {
+      if (args.length !== 1 || !/^(?:TARGET|PLAYER|MASTER|\d+)$/.test(args[0]!)) return null;
+      const id = args[0] === "TARGET" ? options.charaNum : Number(args[0]) || 0;
+      const slot = id ? options.state.charas[id] : options.state.master;
+      if (!slot) return null;
+      const words: Record<number, string> = { 1: "幼小的", 2: "寒酸的", 3: "健壮的", 4: "发光的", 5: "凶猛的", 6: "粗壮的", 10: "驴一样的" };
+      return (words[slot.state.TALENT[TALENT_ID.形状] ?? 0] ?? "") + "肉棒";
+    }
+    case "K11_ZE": {
+      const slot = options.state.charas[11];
+      if (!slot || args.length > 3 || !/^(?:"[^"]*")?$/.test(args[0]!) ||
+          !/^[0-5]$/.test(args[1] ?? "0") || !/^[01]$/.test(args[2] ?? "0")) return null;
+      if (!slot.state.CFLAG[CFLAG_ID.K11_语尾]) return "";
+      let word = args[0] === '"daze"' ? "da★ze" : "ze";
+      if (args[2] === "1") word = word[0]!.toUpperCase() + word.slice(1);
+      return ["，" + word, word, word + "…", word, "…" + word, "…da…ze"][Number(args[1] ?? 0)]!;
+    }
+    case "MUSIC_INSTRUMENT":
+      // K11_2_自制.ERB:37. Empty when playing without an instrument.
+      if (rawArguments.trim()) return null;
+      return ["", "电子琴", "钢琴", "吉他", "小号", "小提琴"][getTflag(options.state, TFLAG_ID.使用楽器)] ?? null;
+    case "K59_HAIR": {
+      const slot = options.state.charas[59];
+      if (!slot || rawArguments.trim()) return null;
+      return ["齐腰长发", "短发", "披肩发"][slot.state.CFLAG[CFLAG_ID.K59_发型] ?? 0] ?? null;
+    }
+    case "K15_XIAOYENEWVISION_時間別挨拶": {
+      if (rawArguments.trim()) return null;
+      const zone = timeZoneOf(options.state.time.tickValue);
+      return zone <= 2 ? "早上好" : zone <= 4 ? "你好" : "晚上好";
+    }
+    case "K88_KYOKO_HEART": return rawArguments.trim() ? null : "♥";
+    case "M_KOJO_K70_KOSUZUBOOM": {
+      const reader = options.state.charas[70];
+      if (!reader || rawArguments.trim()) return null;
+      return ["", "推理小说", "恋爱小说", "SF小说", "幻想小说", "漫画", "轻小说"][
+        (reader.state.CFLAG[CFLAG_ID.K70_书籍偏好] ?? 0) % 10] ?? "";
+    }
+    case "M_KOJO_K70_AISATSU": {
+      if (rawArguments.trim()) return null;
+      const minute = options.state.time.tickValue % 1440;
+      return minute >= 240 && minute < 600 ? "早上好" : minute >= 600 && minute < 1080 ? "你好" : "晚上好";
+    }
+    case "M_KOJO_K70_OKAERI": {
+      const home = options.state.charas[70]?.state.CFLAG[CFLAG_ID.初期位置];
+      const base = options.state.master.state.CFLAG[CFLAG_ID.初期位置];
+      if (rawArguments.trim() || home === undefined || base === undefined) return null;
+      return home === base ? "欢迎回来！" : (options.masterName || options.state.master.callName || "主角") + "桑、欢迎！";
+    }
+    case "K88_KYOKO_CALLNAME": {
+      // K88:6030–6098. Address the *named* person, even when off stage.
+      const arg = rawArguments.trim();
+      if (!/^(?:MASTER|TARGET|-1|\d+)?$/.test(arg)) return null;
+      const id = arg === "TARGET" ? options.charaNum : /^\d+$/.test(arg) ? Number(arg) : 0;
+      const who = id === 0 ? options.state.master.callName || options.masterName
+        : options.state.charas[id]?.callName ?? resolvedReference(id, options);
+      if (!who) return null;
+      const called = id === 0 ? options.state.kojoStrings?.cstr?.[88]?.[CSTR_ID.自称] || who : who;
+      const honorific = ["星", "白莲"].includes(who) ? "大人"
+        : ["纳兹琳", "一轮", "村纱", "鵺", "猯藏"].includes(who) ? "桑"
+        : who !== "小伞" && (options.state.flagStore[FLAG_ID.扮演] ?? 0) === id ? "" : "酱";
+      return called + honorific;
+    }
+    case "DISHNAME_TR":
+      // Meal handlers pass the pre-consumption snapshot for this turn.
+      return /^(?:DISH_NAME|DISHNAME)?$/.test(rawArguments.trim()) ? options.state.dish?.name || null : null;
+    case "ITEMNAME_TR": {
+      const arg = /^\(([^()]+)\)$/.exec(rawArguments.trim())?.[1] ?? rawArguments.trim();
+      const local = /^LOCAL:(\d+)$/.exec(arg);
+      const id = arg === "TFLAG:193" ? getTflag(options.state, TFLAG_ID.SELECTCOM的分岐)
+        : arg === "TFLAG:194" ? getTflag(options.state, TFLAG_ID.SOURCEなどに影響しないSELECTCOMの分岐)
+        : local ? options.numericLocals?.[Number(local[1])]
+        : /^\d+$/.test(arg) ? Number(arg) : undefined;
+      return id === undefined ? null : ITEM_NAMES[id] ?? null;
+    }
+    case "GET_MAPNAME": {
+      if (args.length > 2 || !/^[01]$/.test(args[1] ?? "0")) return null;
+      const home = options.state.homeLocation ?? options.state.master.homeLocation;
+      const ref = /^CFLAG:(\d+|TARGET|MASTER):現在位置$/.exec(args[0] ?? "");
+      const slot = ref && (ref[1] === "MASTER" || ref[1] === "0" ? options.state.master :
+        options.state.charas[ref[1] === "TARGET" ? options.charaNum : Number(ref[1])]);
+      const id = slot ? locationToRoomId(slot.location)
+        : args[0] === "MAIN_MAP" ? (home ? mapIdOfLocation(home) : MAIN_MAP_ID)
+        : /^\d+$/.test(args[0] ?? "") ? Number(args[0]) : null;
+      if (id === null) return null;
+      // PLACE_拠点別分岐.ERB:20–84, short and long forms.
+      const names = args[1] === "1"
+        ? ["神社", "寺庙", "人里", "洋馆", "竹林", "森林", "冥界", "山麓", "山顶", "地底", "月界", "魔界"]
+        : ["博麗神社", "命蓮寺", "人間之里", "霧之湖～紅魔館", "迷途竹林", "魔法之森", "三途之川～冥界",
+           "妖怪之山 (山麓)", "妖怪之山 (山頂)", "地底", "夢之世界～月", "魔界"];
+      return names[id] ?? "谜";
+    }
+    case "K2_BREASTS_DESCRIPTION": {
+      if (!/^(?:0|TARGET|\d+)?$/.test(rawArguments.trim()) || !options.rng) return null;
+      const talent = options.state.charas[Number(args[0]) || options.charaNum]?.state.TALENT;
+      if (!talent) return null;
+      const size = (talent[TALENT_ID.胸围] ?? 0) - (talent[TALENT_ID.体型] === -2 ? 1 : 0);
+      // K2_独自関数.ERB:179–210 uses one TEXTR for each half.
+      const adj = size >= 2 ? "快要装不下的/令人瞠目结舌的大小的/沉甸甸很有重量感的/丰满的/非常巨大的/DuangDuang的/大得下流的"
+        : size === 1 ? "丰满的/比较大的/丰腴的/圆润的" : size === 0 ? "柔软的/有女性魅力的隆起的/水灵灵的"
+        : size === -1 ? "适中的/小不点/比较小的" : "单薄的/平缓的/没肉的";
+      const noun = size >= 2 ? "乳房/胸部/爆乳" : size >= 0 ? "乳房/胸部" : "胸部";
+      return formatterPick(adj.split("/"), options) + formatterPick(noun.split("/"), options);
+    }
+    case "PANTS_DESCRIPTION": {
+      if (!/^EQUIP:TARGET:下半身(?:内衣|下着)２\s*,\s*TARGET$/.test(rawArguments.trim())) return null;
+      const slot = options.state.charas[options.charaNum];
+      if (!slot || slot.state.CFLAG[CFLAG_ID.没穿内裤]) return null;
+      const piece = slot.state.EQUIP[EQUIP_SLOT.下半身内衣２];
+      if (piece === 18 || !piece) return charaOutfit(slot.charaNum)?.underwearAdj ?? "";
+      const item = clothingPieceByCategory("下半身内衣_ずらし可能", piece);
+      return item ? item.描写 ?? "" : null;
+    }
+    case "THIGHS": {
+      // EVENT_MESSAGE.ERB:665–702. One draw with an exclusive upper bound.
+      const slot = options.state.charas[options.charaNum];
+      if (!slot || !options.rng || rawArguments.trim() !== "TARGET") return null;
+      const size = slot.state.TALENT[TALENT_ID.ヒップサイズ] ?? 0;
+      const index = size < -1 ? options.rng.int(5) : size < 1 ? 2 + options.rng.int(6) : 4 + options.rng.int(7);
+      return ["滑溜溜的", "纤细的", "修长的", "匀称的", "摸起来感觉很好的", "优美紧致的",
+        "白玉无瑕般的", "柔软的", "丰盈的", "丰腴的", "丰满的"][index] + "大腿";
+    }
+    case "K17_GET_SKIRT":
+    case "K17_GET_CLOTHNAME_TOP":
+    case "K17_GET_CLOTHNAME_BOTTOM":
+    case "K17_GET_CLOTHNAME_TOP_UNDER":
+    case "K17_GET_CLOTHNAME_BOTTOM_UNDER": {
+      if (args.length > 2 || !/^(?:TARGET|17|K17C_ID)?$/.test(args[0] ?? "") || !/^[01]$/.test(args[1] ?? "0")) return null;
+      const who = options.state.charas[args[0] === "TARGET" ? options.charaNum : 17];
+      return who ? aliceClothingWord(who, name.toUpperCase(), args[1] === "1") : null;
+    }
+    case "K17_AUTO_PVOICE": case "K17_AP_DEC": case "K17_AP_NUM": case "K17_AP_FINISH":
+    case "K17_CALL_G": case "K17_CALL_P": case "K17_HEART": case "K17_HEART2": case "K17_BLUSH":
+    case "K17_快乐_娇喘声": case "K17_娇喘_绝顶":
+    case "K17_GT": case "K17_娇喘声": case "K17_侍奉声": case "K17_啾啪音":
+      return aliceVoice(name.toUpperCase(), rawArguments.trim() ? args : [], options);
+    case "CIRNO_TEABAG": {
+      const { state, rng } = options;
+      const cirno = state.charas[14]?.state;
+      if (!cirno || options.charaNum !== 14 || rawArguments.trim() || !rng) return null;
+      const trusted = (...ids: number[]) => ids.some(id => (state.charas[id]?.state.CFLAG[CFLAG_ID.信頼度] ?? 0) >= 1000);
+      const map = mapIdOfLocation(state.homeLocation ?? state.master.homeLocation ?? state.master.location);
+      const red = map === 3 || map === 5 || (trusted(15, 16, 17) && !rng.int(3));
+      const base = red ? "红茶" : "绿茶";
+      if (Object.values(state.charas).filter(slot => slot.location === state.master.location).length > 1) {
+        return formatterPick([base, base], options);
+      }
+      const choice = getTflag(state, TFLAG_ID.SELECTCOM的分岐) + (cirno.TALENT[TALENT_ID.恋人] ?? 0);
+      const season = state.time.season;
+      const tea = [base, base];
+      if (cirno.TALENT[TALENT_ID.恋慕] && cirno.CFLAG[CFLAG_ID.K14_花茶]) {
+        // The author appends the third word without a separator (lines 637–646).
+        tea[0] = "菊花茶";
+        tea[1] = "茉莉花茶" + (trusted(13) && !rng.int(5) ? "洋甘菊茶"
+          : season === 3 || season === 4 ? "菊花茶" : "茉莉花茶");
+      }
+      const cultured = (cirno.ABL[ABL_ID.教養] ?? 0) >= 2;
+      if (choice === 2) {
+        tea.push("大麦茶", "绿豆沙", "雪梨汁", "抹茶牛奶", "西瓜汁");
+        if (cultured) tea.push("淡盐冰茶", "冰巧克力");
+        if (cultured && trusted(58, 90, 112, 143)) tea.push("豆浆");
+      } else if (choice === 1) tea.push("玄米茶", "红糖水", "酸梅汤");
+      else if (!choice) tea.push("薄荷茶", "糖水");
+      else if (choice === -1) tea.push("青汁", "柠檬水");
+      if (choice >= 0 && choice <= 2 && (cultured || trusted(5, 6, 7))) tea.push("咖啡");
+      if (choice === 2 && season === 2) tea.push("西瓜汁");
+      return formatterPick(tea, options);
+    }
+    case "CIRNO_RS":
+    case "K17_SPLIT_SHUFFLE":
+    case "K17_RS": {
+      // K17 EVENT11/22 constructs its argument before selecting a word.
+      // Only these three source expressions can enter the concatenation.
+      if (name.toUpperCase() === "K17_RS" && options.charaNum === 17 && options.rng &&
+          rawArguments.replace(/\s/g, "") === 'HIP(TARGET)+"/"+OPPAI_DESCRIPTION(TARGET,1)+"/"+THIGHS(TARGET)') {
+        const words = ["%HIP(TARGET)%", "%OPPAI_DESCRIPTION(TARGET,1)%", "%THIGHS(TARGET)%"]
+          .map(token => substituteKojoStateFormatters(token, options)).join("/");
+        return words.includes("%") ? null : formatterPick(words.split("/"), options);
+      }
+      // K17_追加ライブラリ.ERB:691–710. The one-result form takes
+      // exactly one random pick. Other arities mutate extra RESULTS slots.
+      if (!options.rng || args.length > 2 || args.some(arg => !/^@?"(?:[^"\\]|\\.|"")*"$/.test(arg))) return null;
+      const delimiter = args.length === 2 ? formatterString(args[1]) : "/";
+      if (!delimiter) return null;
+      const parts = formatterString(args[0]).split(delimiter);
+      if (name.toUpperCase() === "CIRNO_RS" && options.charaNum !== 14) return null;
+      if (name.toUpperCase() === "K17_SPLIT_SHUFFLE") {
+        return options.charaNum === 17 && parts.length <= 128 ? aliceShuffle(parts, options.rng) : null;
+      }
+      return formatterPick(parts, options);
+    }
+    case "K23_CALLNAME": {
+      const youmu = options.state.charas[23];
+      if (!youmu || !/^(?:@?"(?:[^"]|"")*")?$/.test(rawArguments.trim())) return null;
+      const married = ((youmu.state.CFLAG[CFLAG_ID.K23_记忆] ?? 0) & (1 << 6)) !== 0;
+      const master = options.masterName || options.state.master.callName || "主角";
+      return (married ? "夫君" : master) + formatterString(args[0]);
+    }
+    case "K36_BOYO":
+      return rawArguments.trim() ? null : evaluateCommonFormatter("PRINT_MALE_CN", '"小哥哥:小姐姐", MASTER', options);
+    case "K73_BESTIE_AROUND": {
+      if (rawArguments.trim() || !options.rng) return null;
+      const banki = options.state.charas[73];
+      if (!banki) return null;
+      const others = Object.values(options.state.charas).filter(c => c.charaNum !== 73 && c.location === banki.location);
+      const friends = others.filter(c => relationOf(73, c.charaNum, options.state) > 0);
+      if (!friends.length) return others.length ? "别人" : "没有";
+      const selected = friends[options.rng.int(friends.length)]!;
+      return selected.callName || resolvedReference(selected.charaNum, options) || null;
+    }
+    case "K60_MASTER": {
+      if (!/^(?:[01])?$/.test(rawArguments.trim())) return null;
+      const master = options.masterName || options.state.master.callName || "主角";
+      if (args[0] === "1" || options.state.charas[60]?.state.TALENT[TALENT_ID.恋人]) return master;
+      const attitude = parseeAttitude(options.state, options.charaNum);
+      return attitude === null ? null : attitude === 1 || attitude === 2 ? master : master + "桑";
+    }
+    case "K60_NAME_WITH_HONORIFICS": {
+      const raw = rawArguments.trim();
+      const alias = /^\[\[([^\]]+)\]\]$/.exec(raw);
+      const id = alias ? resolveKojoSymbol(DEFAULT_KOJO_SYMBOLS, "CHARA", alias[1]!)
+        : /^\d+$/.test(raw) ? Number(raw) : null;
+      if (id === null) return null;
+      const called = resolvedReference(id, options) ?? MENTIONED_CHARACTERS[id]?.name;
+      if (!called) return null;
+      if ([38, 49, 55, 97, 17].includes(id)) return called;
+      if (id === 83 || id === 84) {
+        const gender = options.state.charas[id]?.state.TALENT[TALENT_ID.性別] ?? MENTIONED_CHARACTERS[id]?.gender;
+        return gender === undefined ? null : called + (gender === 2 ? "君" : "酱");
+      }
+      return called + "桑";
+    }
+    // COMMON:2578,2640 converts the one-based total DAY, independent of
+    // the editable current season/date shown by the calendar UI.
+    case "DIARY_KANJI":
+    case "DIARY_SYMBOL_DATE": {
+      const slot = options.namedLocals?.PAGECOUNT;
+      if (rawArguments.trim() !== "PAGECOUNT" || !slot || slot < 1 || slot > 100) return null;
+      if (name === "DIARY_KANJI") return toKanjiNumeral(slot, false);
+      const n = slot % 12;
+      const month = n >= 1 && n <= 3 ? "○" : n >= 4 && n <= 6 ? "□" : n >= 7 && n <= 9 ? "△" : "☆";
+      return month + "月" + "○×■●▲★◆☆□△"[slot % 10] + "日";
+    }
+    case "K30_DIARY_DATA":
+    case "NAME_TR": {
+      if (name === "NAME_TR" && rawArguments === "LOCALS") return options.stringLocals?.[0] ?? null;
+      const field = name === "NAME_TR"
+        ? /^K30_DIARY_DATA\(\s*PAGENUM\s*,\s*(4)\s*\)$/.exec(rawArguments)?.[1]
+        : /^PAGENUM\s*,\s*([0-5])$/.exec(rawArguments.trim())?.[1];
+      if (options.charaNum !== 30 || field === undefined) return null;
+      return eikiDiaryField(options.state, options.namedLocals?.PAGENUM, Number(field), options.masterName) ?? null;
+    }
+    case "PRINT_DATE_PART": {
+      const day = options.namedLocals?.日期;
+      if (!day || !/^[01]$/.test(rawArguments)) return null;
+      return evaluateCommonFormatter("PRINT_DATE_F", String(day), options)?.split(" ")[Number(rawArguments)] ?? null;
+    }
+    case "REPLACE": {
+      if (!/^LOCALS:1,\s*"月の",\s*"月 "$/.test(rawArguments)) return null;
+      return options.stringLocals?.[1]?.replaceAll("月の", "月 ") ?? null;
+    }
+    case "GET_DAY_CN": {
+      const day = rawArguments === "日期" ? options.namedLocals?.日期
+        : /^DAY(?::0)?$/.test(rawArguments) ? options.state.time.dayIndex + 1
+        : /^\d+$/.test(rawArguments) ? Number(rawArguments) : undefined;
+      if (day === undefined || !Number.isSafeInteger(day) || day < 0) return null;
+      return "日一二三四五六"[(day || (options.state.time.dayIndex + 1)) % 7] ?? null;
+    }
+    case "PRINT_DATE_F": {
+      if (args.length > 2 || !/^(?:DAY(?::0)?|\d+)$/.test(args[0] ?? "") ||
+          !/^[01]$/.test(args[1] ?? "0")) return null;
+      const day = args[0]!.startsWith("DAY") ? options.state.time.dayIndex + 1 : Number(args[0]);
+      if (!Number.isSafeInteger(day) || day < 1) return null;
+      const year = 1 + Math.floor((day - 1) / 124);
+      const season = 1 + Math.floor(((day - 1) % 124) / 31);
+      const prefix = args[1] === "1" ? "在第" + year + "年" : "第" + year + "年 ";
+      return prefix + monthName(season) + (1 + ((day - 1) % 31)) + "日";
+    }
+    case "NAME_FROM_PLACE":
+    case "GET_PLACENAME": {
+      if (args.length !== 1 && !(name === "NAME_FROM_PLACE" && args.length === 2 && /^[01]$/.test(args[1]!))) return null;
+      const owner = /^CFLAG:(MASTER|PLAYER|TARGET|\d+):(現在位置|当前位置|初期位置|\d+)$/.exec(args[0]!);
+      if (owner && /^\d+$/.test(owner[2]!) && Number(owner[2]) !== CFLAG_ID.現在位置) return null;
+      if (!owner) return null;
+      const id = owner[1] === "TARGET" ? options.charaNum :
+        owner[1] === "MASTER" || owner[1] === "PLAYER" ? 0 : Number(owner[1]);
+      const slot = id === 0 ? options.state.master : options.state.charas[id];
+      const initial = owner[2] === "初期位置";
+      const location = initial
+        ? roomIdToLocation(slot?.state.CFLAG[CFLAG_ID.初期位置] ?? 0) ?? slot?.homeLocation ??
+          (id === 0 ? options.state.homeLocation : undefined)
+        : slot?.location;
+      if (!location) return null;
+      const base = options.state.homeLocation ?? options.state.master.homeLocation;
+      const atBase = initial ? base && mapIdOfLocation(location) === mapIdOfLocation(base) : atPlayerBase(options.state, id);
+      if (name === "NAME_FROM_PLACE" && getTflag(options.state, TFLAG_ID.妄想中) === 1) return "很棒的地方";
+      if (name === "NAME_FROM_PLACE" && args[1] === "1" && !atBase) {
+        const room = locationToRoomId(location);
+        if (room === null) return null;
+        return OUTING_ZONE_NAMES[6000 + Math.trunc(room / 10)] ?? null;
+      }
+      const roomName = location.split(":").at(-1)!;
+      if (name !== "GET_PLACENAME") return roomName;
+      // COMMON.ERB routes a home tile to its room, and a tile on
+      // another map to MAP_SEARCH_REPLACEMENT before CSV translation.
+      const label = atBase ? roomName : zoneOf(location)?.zone ?? location.split(":")[0]!;
+      return EIKI_DIARY_PLACES.translations[label] ?? label;
+    }
+    case "DATENAME_PLACE":
+    case "DATENAME_SPOT": {
+      if (rawArguments.trim() && !(name === "DATENAME_PLACE" && rawArguments.trim() === "0")) return null;
+      if (name === "DATENAME_PLACE" && getTflag(options.state, TFLAG_ID.妄想中) === 1) return "妄想";
+      const date = options.state.dateSession;
+      if (!date) return "";
+      if (name === "DATENAME_SPOT") return getTflag(options.state, TFLAG_ID.约会道中)
+        ? "途中" : options.state.master.location.split(":").at(-1)!;
+      return odekakeDestinationForMap(date.mapId)?.label ?? date.destination ?? null;
+    }
     case "BREAKENG":
       // The browser renderer owns line layout; preserve the authored text
       // while still evaluating nested common formatters on the next pass.
       return formatterString(args[0]);
     case "TOUPPER":
       return formatterString(args[0]).toUpperCase();
-    case "K30_C_NAME": {
-      const rawSubject = formatterString(args[0]).toUpperCase();
-      const reference = rawSubject === "MASTER" || rawSubject === "PLAYER" || rawSubject === "0"
-        ? 0
-        : rawSubject === "TARGET"
-          ? options.charaNum
-          : Number(rawSubject);
-      if (!Number.isSafeInteger(reference)) return null;
-      if (reference === 0) {
-        return options.masterName || options.state.master.callName || "主角";
-      }
-      if (reference === options.charaNum) {
-        return options.targetName
-          ?? resolvedReference(reference, options)
-          ?? options.targetFallback
-          ?? "对方";
-      }
-      return resolvedReference(reference, options)
-        ?? options.numericFallback?.(reference)
-        ?? null;
-    }
+    case "K30_C_NAME":
+      return eikiName(args, options);
     case "K17_CNAME": {
       const rawSubject = formatterString(args[0]).trim().toUpperCase();
       const reference = rawSubject === "" || rawSubject === "MASTER" || rawSubject === "PLAYER" || rawSubject === "0"
         ? 0
         : rawSubject === "TARGET"
           ? options.charaNum
-          : Number(rawSubject);
+          : aliceArgument(formatterString(args[0]), options) ?? Number(rawSubject);
       if (!Number.isSafeInteger(reference)) return null;
-      return reference === 0
-        ? options.masterName || options.state.master.callName || "主角"
-        : resolvedReference(reference, options)
-          ?? options.numericFallback?.(reference)
-          ?? (reference === options.charaNum ? options.targetName ?? options.targetFallback ?? "对方" : null);
+      if (args.length > 2 || !/^[01]$/.test(args[1] ?? "0")) return null;
+      const id = reference || options.state.flagStore[FLAG_ID.扮演] || 0;
+      const base = id === 0 ? options.masterName || options.state.master.callName || "主角"
+        : resolvedReference(id, options) ?? options.numericFallback?.(id)
+          ?? (id === options.charaNum ? options.targetName ?? options.targetFallback ?? "对方" : MENTIONED_CHARACTERS[id]?.name);
+      return base ? aliceName(id, base, args[1] === "1", options) : null;
     }
     case "SPLIT_G": {
       const source = formatterString(args[0]);
       const delimiter = formatterString(args[1]) || ":";
       return formatterPick(source.split(delimiter), options);
     }
+    case "FSYN":
     case "FSYN_CN": return formatFsyn(args[0] ?? "", options);
     case "MOAN_CN": return formatMoan(args, options);
     case "K2_EXPRESSION_VARIATION": {
@@ -413,18 +907,24 @@ function evaluateCommonFormatter(
       return words[key] ? formatterPick(words[key]!, options) : null;
     }
     case "SAMEN_DESCRIPTION": return formatterPick(SEMEN_WORDS, options);
+    case "HE_SHE":
     case "HE_SHE_CN": {
-      const rawSubject = formatterString(args[0]).toUpperCase();
+      const token = formatterString(args[0]);
+      const named = /^\[\[([^\]]+)\]\]$/.exec(token);
+      const rawSubject = named ? String(resolveKojoSymbol(DEFAULT_KOJO_SYMBOLS, "CHARA", named[1]!)) : token.toUpperCase();
       const subject = rawSubject === "MASTER" || rawSubject === "PLAYER" || rawSubject === "0"
         ? options.state.master
         : rawSubject === "TARGET"
           ? options.state.charas[options.charaNum]
           : options.state.charas[Number(rawSubject)];
-      if (!subject) return null;
-      return (subject.state.TALENT[2] ?? 0) === 2 ? "他" : "她";
+      const gender = subject ? subject.state.TALENT[TALENT_ID.性別] ?? 0 : MENTIONED_CHARACTERS[Number(rawSubject)]?.gender;
+      return gender === undefined ? null : gender === 2 ? "他" : "她";
     }
     case "PRINT_MALE_CN": {
-      const subjectToken = formatterString(args[1]).toUpperCase();
+      const rawSubject = formatterString(args[1]);
+      const alias = /^\[\[([^\]]+)\]\]$/.exec(rawSubject);
+      const subjectToken = alias ? String(resolveKojoSymbol(DEFAULT_KOJO_SYMBOLS, "CHARA", alias[1]!))
+        : !rawSubject || rawSubject === "-1" ? "TARGET" : rawSubject.toUpperCase();
       const subject = subjectToken === "MASTER" || subjectToken === "PLAYER" || subjectToken === "0"
         ? options.state.master
         : subjectToken === "TARGET"
@@ -434,7 +934,7 @@ function evaluateCommonFormatter(
       const choices = formatterString(args[0]) || "家伙";
       const [male, female = male] = choices.split(":");
       if (male !== female) {
-        return (subject.state.TALENT[2] ?? 0) === 2 ? male! : female!;
+        return (subject.state.TALENT[TALENT_ID.性別] ?? 0) === 2 ? male! : female!;
       }
       const femaleWord: Readonly<Record<string, string>> = {
         "家伙": "女孩",
@@ -445,7 +945,7 @@ function evaluateCommonFormatter(
         "先生": "小姐",
         "老哥": "老妹",
       };
-      return (subject.state.TALENT[2] ?? 0) === 2
+      return (subject.state.TALENT[TALENT_ID.性別] ?? 0) === 2
         ? male!
         : (femaleWord[male!] ?? male!);
     }
@@ -505,6 +1005,13 @@ function evaluateCommonFormatter(
     case "PLNOUN": return formatterString(args[0]);
     case "GET_TALENTNAME": {
       const id = Number(args[0]);
+      const slot = /^TALENT:(?:(TARGET|\d+):)?(\d+)$/.exec(args[1] ?? "");
+      if (slot) {
+        const subject = !slot[1] || slot[1] === "TARGET" ? options.charaNum : Number(slot[1]);
+        const actor = subject === 0 ? options.state.master : options.state.charas[subject];
+        if (args.length !== 2 || !actor || Number(slot[2]) !== id) return null;
+        return talentDisplayName(id, actor.state.TALENT[id] ?? 0) || null;
+      }
       const value = Number(args[1]);
       return Number.isSafeInteger(id) && Number.isSafeInteger(value)
         ? talentDisplayName(id, value)
@@ -518,7 +1025,12 @@ function substituteKojoCommonFormatters(
   text: string,
   options: KojoNameRenderOptions,
 ): string {
-  let out = text;
+  let out = text.replace(/%"( +)"%/g, "$1").replace(/%"([♥❤])"\s*\*\s*(\d{1,2})%/g,
+    (token, symbol: string, count: string) => Number(count) <= 32 ? symbol.repeat(Number(count)) : token);
+  if (options.charaNum === 17 && options.namedLocals?.iDoll !== undefined) {
+    const doll = ["人形", "上海", "蓬莱"][options.namedLocals.iDoll];
+    if (doll) out = out.replaceAll("%K17C_人形名:iDoll%", doll);
+  }
   for (let pass = 0; pass < 100; pass++) {
     let changed = false;
     out = out.replace(INNERMOST_FUNCTION_FORMATTER_RE, (token, name: string, rawArguments: string) => {
@@ -644,6 +1156,12 @@ export function substituteKojoCallNames(
   text: string,
   options: KojoNameRenderOptions,
 ): string {
+  if (options.charaNum === 36 && text.includes("%CHILDNAME:36:")) {
+    const id = options.state.charas[36]?.state.TALENT[TALENT_ID.育児中];
+    const child = id && familyKojoRecord(options.state, 36, id);
+    if (child && !/[%{}\r\n]/.test(child.name))
+      text = text.replaceAll("%CHILDNAME:36:(TALENT:36:育児中)%", () => child.name);
+  }
   if (
     !text.includes("%CALLNAME:") &&
     !text.includes("MASTERNAME") &&
@@ -664,6 +1182,24 @@ export function substituteKojoCallNames(
 
   let out = text.replace(CALLNAME_RE, (token, rawReference: string) => {
     const reference = rawReference.trim();
+    const local = /^LOCAL(?::(\d+))?(?:,\s*(\d{1,2}),\s*(LEFT|RIGHT))?$/.exec(reference);
+    if (local) {
+      const id = options.numericLocals?.[Number(local[1] ?? 0)];
+      const label = id === undefined ? undefined : resolvedReference(id, options);
+      if (!label) return token;
+      const width = Number(local[2] ?? 0);
+      const columns = [...label].reduce((n, ch) => n + (ch.charCodeAt(0) < 128 ? 1 : 2), 0);
+      const pad = " ".repeat(Math.max(0, width - columns));
+      return local[3] === "LEFT" ? label + pad : pad + label;
+    }
+    if (options.charaNum === 30 && reference === "持主") {
+      const owner = options.namedLocals?.持主;
+      return owner ? resolvedReference(owner, options) ?? MENTIONED_CHARACTERS[owner]?.name ?? token : token;
+    }
+    if (reference === "拠点_家主" || (options.charaNum === 30 && reference === "(CFLAG:1901)")) {
+      const id = reference === "拠点_家主" ? playerBaseOwner(options.state) : firstLandlord(options.state);
+      return id === undefined ? token : resolvedReference(id, options) ?? MENTIONED_CHARACTERS[id]?.name ?? token;
+    }
     if (reference === "MASTER" || reference === "PLAYER" || reference === "0") {
       return masterName;
     }
@@ -677,8 +1213,7 @@ export function substituteKojoCallNames(
     if (/^\d+$/.test(reference)) {
       const charaNum = Number(reference);
       return resolvedReference(charaNum, options) ??
-        options.numericFallback?.(charaNum) ??
-        `角色${charaNum}`;
+        options.numericFallback?.(charaNum) ?? MENTIONED_CHARACTERS[charaNum]?.name ?? token;
     }
 
     const named = /^\[\[([^\]\r\n]+)\]\]$/.exec(reference);
@@ -693,8 +1228,8 @@ export function substituteKojoCallNames(
   });
 
   out = out
-    .replace(/%MASTERNAME:\d+%/g, masterName)
-    .replace(/\[MASTERNAME:\d+\]/g, masterName);
+    .replace(/%MASTERNAME:(\d+)%/g, (_, id: string) => options.state.displayNames?.[Number(id)]?.[0] || masterName)
+    .replace(/\[MASTERNAME:(\d+)\]/g, (_, id: string) => options.state.displayNames?.[Number(id)]?.[0] || masterName);
   return substituteKojoCommonFormatters(out, options);
 }
 
@@ -732,7 +1267,18 @@ export function substituteKojoStateFormatters(
   const pants = clothing.replace(PANTSNAME_FORMATTER_RE, (token, rawSubject: string, descriptor: string | undefined) => {
     const subject = subjectFor(rawSubject);
     const slot = subject === 0 ? options.state.master : options.state.charas[subject];
-    return slot ? (showLowerUnderwear(slot, descriptor === "1") || token) : token;
+    if (!slot) return token;
+    const current = showLowerUnderwear(slot, descriptor === "1");
+    if (current) return current;
+    // PANTSNAME can address a piece explicitly even if the rendered outfit
+    // has no visible layer (e.g. a MASTER without a portrait).
+    const raw = /^%PANTSNAME\(\s*([^,]+),/i.exec(token)?.[1]?.trim();
+    const piece = /^\d+$/.test(raw ?? "") ? Number(raw)
+      : raw === "EQUIP:" + rawSubject + ":下半身下着２" || raw === "EQUIP:" + rawSubject + ":下半身内衣２"
+        ? slot.state.EQUIP[EQUIP_SLOT.下半身内衣２] ?? 0 : -1;
+    if (piece < 0 || piece >= MAXPANTS || descriptor === "1") return token;
+    const name = pantyPieceName(options.state, subject, piece);
+    return name.startsWith("胖次 #") ? token : name;
   });
   const anatomy = pants.replace(TINKO_FORMATTER_RE, (token, rawSubject: string) => {
     const subject = subjectFor(rawSubject);
@@ -749,7 +1295,7 @@ export function substituteKojoStateFormatters(
     if (!slot) return token;
     // EVENT_MESSAGE.ERB's non-look terminal arms normalize ordinary breasts
     // to 乳房; randomized descriptive arms remain owned by source RNG routes.
-    return (slot.state.TALENT[2] ?? 0) & 1 ? "乳房" : "胸膛";
+    return (slot.state.TALENT[TALENT_ID.性別] ?? 0) & 1 ? "乳房" : "胸膛";
   });
   const nipples = breasts.replace(NIPPLE_FORMATTER_RE, (token, rawSubject: string) => {
     const subject = subjectFor(rawSubject);
@@ -761,9 +1307,11 @@ export function substituteKojoStateFormatters(
   });
   const strings = nipples
     .replace(CSTR_TOKEN_RE, (token, rawSubject: string, rawKey: string) =>
-      options.state.kojoStrings?.cstr?.[Number(rawSubject)]?.[Number(rawKey)] ?? token)
+      options.state.kojoStrings?.cstr?.[Number(rawSubject)]?.[Number(rawKey)] ??
+        (options.state.charas[Number(rawSubject)] ? initialKojoString(Number(rawSubject), Number(rawKey)) : undefined) ?? token)
     .replace(NICKNAME_TOKEN_RE, (token, rawChara: string) =>
-      options.state.kojoStrings?.nickname?.[Number(rawChara)] ?? token);
+      options.state.kojoStrings?.nickname?.[Number(rawChara)] ??
+        (rawChara === "59" && options.state.charas[59] ? "小恶魔" : token));
   return substituteKojoCommonFormatters(strings, options);
 }
 
@@ -783,11 +1331,12 @@ export function renderKojoText(
  * `substituteKojoStringLocals`. The full `KojoVmState` lives in
  * `static-router.ts`; defining a structural subset here keeps the
  * text-renderer importable without pulling the rest of the runtime
- * graph. A missing VM yields empty strings — which mirrors the VM-side
- * `executeKojoVm` behaviour where unresolved locals collapse to `""`.
+ * graph. A missing value leaves the token unresolved. An explicitly
+ * assigned empty string, common in list initializers, renders as empty.
  */
 export interface KojoStringLocalsView {
   resolvedStringLocals?: readonly string[];
+  resolvedStringResults?: Readonly<Record<number, string>>;
   resolvedNamedStringLocals?: Readonly<Record<string, string>>;
   namedLocals?: Readonly<Record<string, number>>;
 }
@@ -803,8 +1352,10 @@ export interface KojoStringLocalsView {
 export function substituteKojoStringLocals(
   text: string,
   vm: KojoStringLocalsView | undefined,
+  state?: Readonly<GameState>,
 ): string {
   if (
+    !(vm?.resolvedNamedStringLocals && text.includes("%")) &&
     !text.includes("%LOCALS") &&
     !text.includes("%LOCAL") &&
     !text.includes("%RESULTS") &&
@@ -814,29 +1365,25 @@ export function substituteKojoStringLocals(
   ) {
     return text;
   }
-  const read = (index: number) =>
-    vm?.resolvedStringLocals?.[index] ?? "";
-  const readNamed = (name: string) =>
-    vm?.resolvedNamedStringLocals?.[name] ?? "";
+  const read = (index: number) => vm?.resolvedStringLocals?.[index];
+  const named = vm?.resolvedNamedStringLocals;
   // Local-pattern regex matches both bare `%LOCAL%` and `%LOCAL:N%`.
   // We intentionally allow case-insensitive matching because the
   // upstream ERB is inconsistent (`%locals:1%` appears too).
   const localToken = /%LOCALS?(?::(\d+))?%/gi;
   const resultsToken = /%RESULTS?(?::(\d+))?%/gi;
-  // Named locals (`#DIMS name`) use a different storage key; they are
-  // emitted only by code-generated text and only via `vm.namedStringLocals`,
-  // not via `%...%` tokens. Skip them here.
-  void readNamed;
-  let out = text.replace(localToken, (token, rawIndex: string | undefined) => {
-    const index = rawIndex ? Number(rawIndex) : 0;
-    const value = read(index);
-    return value === "" ? token : value;
+  const expanded = !named ? text : text.replace(/%([\p{L}_][\p{L}\p{N}_]*(?::\d+)?)%/gu, (token, key: string) => {
+    const name = key.replace(/:0$/, "");
+    return Object.prototype.hasOwnProperty.call(named, name) ? named[name]! : token;
   });
-  out = out.replace(resultsToken, (token, rawIndex: string | undefined) => {
+  let out = expanded.replace(localToken, (token, rawIndex: string | undefined) => {
     const index = rawIndex ? Number(rawIndex) : 0;
-    const value = read(index);
-    return value === "" ? token : value;
+    return read(index) ?? token;
   });
+  if (state) out = out.replace(/%LOCALS:\(TFLAG:193\)%/gi, token =>
+    read(getTflag(state, TFLAG_ID.SELECTCOM的分岐)) ?? token);
+  out = out.replace(resultsToken, (token, rawIndex: string | undefined) =>
+    vm?.resolvedStringResults?.[Number(rawIndex ?? 0)] ?? token);
   out = out.replace(/%(PAGENUM|PAGECOUNT)%|[\[{](PAGENUM|PAGECOUNT)[\]}]/gi,
     (token, percentName: string | undefined, wrappedName: string | undefined) => {
       const value = vm?.namedLocals?.[(percentName ?? wrappedName ?? "").toUpperCase()];

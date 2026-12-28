@@ -1,0 +1,33 @@
+{
+  "id": "forest-534-room",
+  "location": "轻飘飘艾伦的店:轻飘飘的艾伦魔法商店",
+  "displayName": "轻飘飘艾伦的店 轻飘飘的艾伦魔法商店",
+  "intro": "轻飘飘艾伦的店:轻飘飘的艾伦魔法商店。",
+  "exits": [
+    {
+      "commandNo": 50061,
+      "toLocation": "魔法之森",
+      "label": "前往 魔法之森入口"
+    },
+    {
+      "commandNo": 50062,
+      "toLocation": "魔法之森:岔道",
+      "label": "前往 岔道"
+    },
+    {
+      "commandNo": 50063,
+      "toLocation": "轻飘飘艾伦的店:艾伦宅・寝室",
+      "label": "前往 艾伦宅・寝室"
+    },
+    {
+      "commandNo": 50064,
+      "toLocation": "轻飘飘艾伦的店:艾伦宅・倉庫",
+      "label": "前往 艾伦宅・倉庫"
+    },
+    {
+      "commandNo": 50065,
+      "toLocation": "轻飘飘艾伦的店:艾伦宅・風呂",
+      "label": "前往 艾伦宅・風呂"
+    }
+  ]
+}

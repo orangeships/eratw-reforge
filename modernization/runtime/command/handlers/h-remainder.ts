@@ -67,6 +67,7 @@
 import type { CommandContext, HandlerEntry } from "../types.js";
 import { cloneGameState } from "../../state/game-state.js";
 import { applySourceCheck, settleSourcePalam } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import {
   applyHSourceCheck,
   applyHInsertionPain,
@@ -148,8 +149,7 @@ export const comf144HandlerEntry: HandlerEntry = {
       setMasterBase(next, BASE_ID.TSP, (getMasterBase(next, BASE_ID.TSP) ?? 0) - 200);
     } else {
       // Awake branch: DOWNBASE:体力 += 10 / 気力 += 200 (bare = TARGET).
-      target.state.BASE[BASE_ID.体力] = (target.state.BASE[BASE_ID.体力] ?? 0) - 10;
-      target.state.BASE[BASE_ID.気力] = (target.state.BASE[BASE_ID.気力] ?? 0) - 200;
+      const targetCosts = payBaseCosts(target, { [BASE_ID.体力]: 10, [BASE_ID.気力]: 200 });
 
       const sources: Record<number, number> = {
         [SOURCE_ID.恐怖]: 200,
@@ -173,7 +173,7 @@ export const comf144HandlerEntry: HandlerEntry = {
       } else if (readTequip(target, TEQUIP_ID.浴室PLAY) !== 0) {
         sources[SOURCE_ID.逸脱] = times(sources[SOURCE_ID.逸脱] ?? 0, 0.5);
       }
-      const settled = applySourceCheck(next, ctx.target, sources, 0);
+      const settled = applySourceCheck(next, ctx.target, sources, 0, 0, { target: targetCosts });
       // EXP:放尿経験 += 2 (always, both branches).
       target.state.EXP[EXP_ID.放尿経験] = (target.state.EXP[EXP_ID.放尿経験] ?? 0) + 2;
       // TCVAR:利尿剤 = 0.
@@ -306,6 +306,8 @@ export const comf71HandlerEntry: HandlerEntry = {
       [SOURCE_ID.快Ａ]: 400,
     };
 
+    let masterCosts: Readonly<Record<number, number>> | undefined;
+    let targetCosts: Readonly<Record<number, number>> | undefined;
     if (timeStop) {
       setMasterBase(next, BASE_ID.TSP, (getMasterBase(next, BASE_ID.TSP) ?? 0) - 220);
       targetSources[SOURCE_ID.苦痛] = 650;
@@ -314,10 +316,8 @@ export const comf71HandlerEntry: HandlerEntry = {
       else if (virgin === 2) targetSources[SOURCE_ID.苦痛] += 1750;
       addExp(master, EXP_ID.時姦経験);
     } else {
-      setMasterBase(next, BASE_ID.体力, (getMasterBase(next, BASE_ID.体力) ?? 0) - 40);
-      setMasterBase(next, BASE_ID.気力, (getMasterBase(next, BASE_ID.気力) ?? 0) - 220);
-      target.state.BASE[BASE_ID.体力] = (target.state.BASE[BASE_ID.体力] ?? 0) - 160;
-      target.state.BASE[BASE_ID.気力] = (target.state.BASE[BASE_ID.気力] ?? 0) - 350;
+      masterCosts = payBaseCosts(master, { [BASE_ID.体力]: 40, [BASE_ID.気力]: 220 });
+      targetCosts = payBaseCosts(target, { [BASE_ID.体力]: 160, [BASE_ID.気力]: 350 });
       Object.assign(targetSources, {
         [SOURCE_ID.性行動]: 500,
         [SOURCE_ID.屈従]: 1000,
@@ -349,8 +349,8 @@ export const comf71HandlerEntry: HandlerEntry = {
     // Apply both ladders to one source map so ORGASM_ADD/CUP flush runs once.
     const withVainPain = applyHInsertionPain(targetSources, target, "v");
     const settledSources = applyHInsertionPain(withVainPain, target, "a");
-    settleSourcePalam(next, master, master, masterSources);
-    const settled = applySourceCheck(next, ctx.target, settledSources, 0);
+    settleSourcePalam(next, master, master, masterSources, { prepaid: { master: masterCosts } });
+    const settled = applySourceCheck(next, ctx.target, settledSources, 0, 0, { target: targetCosts });
 
     addExp(master, EXP_ID.挿入経験);
     addExp(target, EXP_ID.挿入経験);

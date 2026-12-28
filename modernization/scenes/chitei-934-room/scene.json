@@ -1,0 +1,13 @@
+{
+  "id": "chitei-934-room",
+  "location": "旧都:温泉",
+  "displayName": "旧都 温泉",
+  "intro": "旧都:温泉。",
+  "exits": [
+    {
+      "commandNo": 90075,
+      "toLocation": "旧都:後街",
+      "label": "前往 後街"
+    }
+  ]
+}

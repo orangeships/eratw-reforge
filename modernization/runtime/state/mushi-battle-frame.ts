@@ -185,6 +185,7 @@ function statusPanel(snapshot: BattleSnapshot, side: string): string[] {
 }
 
 export interface BattleFrameInput {
+  team?: boolean;
   /** Immutable per-battler state for this frame. */
   snapshots: readonly BattleSnapshot[];
   field: number;
@@ -246,14 +247,21 @@ export function renderBattleFrame(input: BattleFrameInput): string[] {
   out.push(padCells("◆回合 " + input.round + "　＜场地：" + nameFieldType(input.field) + "＞", FRAME_WIDTH));
   out.push(rule());
 
-  // Enemy block: status lines, then its sprite indented toward the right.
-  for (const line of statusPanel(opponent ?? emptySnapshot(2), "敌")) out.push(line);
-  out.push(...indentBlock(spriteColumn(opponent, false), SPRITE_INDENT));
-  out.push("");
+  if (input.snapshots.length > 2) {
+    for (const side of input.snapshots) {
+      const team = input.team ? (side.player % 2 ? "友" : "敌") : "P";
+      out.push(...statusPanel(side, team + side.player));
+    }
+  } else {
+    // Enemy block: status lines, then its sprite indented toward the right.
+    for (const line of statusPanel(opponent ?? emptySnapshot(2), "敌")) out.push(line);
+    out.push(...indentBlock(spriteColumn(opponent, false), SPRITE_INDENT));
+    out.push("");
 
-  // Player block: sprite first (left), then status lines.
-  out.push(...indentBlock(spriteColumn(player, true), 2));
-  for (const line of statusPanel(player ?? emptySnapshot(1), "我")) out.push(line);
+    // Player block: sprite first (left), then status lines.
+    out.push(...indentBlock(spriteColumn(player, true), 2));
+    for (const line of statusPanel(player ?? emptySnapshot(1), "我")) out.push(line);
+  }
 
   out.push(rule());
   for (const line of wrap(input.message ?? "", FRAME_WIDTH - 3)) {
@@ -344,6 +352,7 @@ export function battleFrameSequence(options: {
   rounds: readonly (readonly BattleLine[])[];
   finish: readonly number[];
   winner: number;
+  team?: boolean;
 }): BattleFrameInput[] {
   const frames: BattleFrameInput[] = [];
 
@@ -351,7 +360,7 @@ export function battleFrameSequence(options: {
     snapshots: options.snapshots[0] ?? [],
     field: options.field,
     round: 0,
-    banner: vsCard(options.snapshots[0] ?? [], options.field),
+    banner: vsCard(options.snapshots[0] ?? [], options.field, options.team),
   });
 
   for (let i = 0; i < options.rounds.length; i++) {
@@ -363,6 +372,7 @@ export function battleFrameSequence(options: {
     const last = lines[lines.length - 1]!;
     frames.push({
       snapshots: after,
+      team: options.team,
       field: options.field,
       round: i + 1,
       message: last.text,
@@ -390,16 +400,18 @@ function resultCard(options: {
   battlers: readonly BattleBattler[];
   finish: readonly number[];
   winner: number;
+  team?: boolean;
 }): string {
-  const winner = options.battlers.find((b) => b.player === options.winner);
+  const winners = options.battlers.filter((b) => options.team
+    ? b.player % 2 === options.winner % 2 : b.player === options.winner);
   const out: string[] = ["◆ 比 试 结 果", rule()];
   for (const battler of options.battlers) {
     const bug = standingBug(battler);
-    const verdict = battler.player === options.winner ? "胜利" : battler.forfeited ? "败退" : "—";
+    const verdict = winners.includes(battler) ? "胜利" : battler.forfeited ? "败退" : "—";
     out.push(padCells(padCells(battler.name, 10) + padCells(bug?.name ?? "—", 14) + verdict, FRAME_WIDTH - 1));
   }
   out.push(rule());
-  out.push("胜者　" + (winner?.name ?? "—"));
+  out.push("胜者　" + (winners.map(b => b.name).join("、") || "—"));
   out.push("└" + "─".repeat(Math.max(0, FRAME_WIDTH - 1)));
   return out.join("\n");
 }
@@ -411,7 +423,7 @@ function resultCard(options: {
  * runs to completion before this is rendered, so by now every slot the player
  * fielded may already be spent.
  */
-function vsCard(snapshots: readonly BattleSnapshot[], field: number): string {
+function vsCard(snapshots: readonly BattleSnapshot[], field: number, team?: boolean): string {
   const block = (side: string, snapshot: BattleSnapshot | undefined): string[] => {
     const rest = snapshot ? "●".repeat(snapshot.remaining) + "○".repeat(Math.max(0, 3 - snapshot.remaining)) : "";
     return [
@@ -423,8 +435,7 @@ function vsCard(snapshots: readonly BattleSnapshot[], field: number): string {
   return [
     "斗 虫 对 战",
     rule(),
-    ...block("我", snapshots[0]),
-    ...block("敌", snapshots[1]),
+    ...snapshots.flatMap(s => block(s.player === 1 ? "我" : team && s.player % 2 ? "友" : "敌", s)),
     rule(),
     "场地　" + nameFieldType(field),
     "└" + "─".repeat(Math.max(0, FRAME_WIDTH - 1)),

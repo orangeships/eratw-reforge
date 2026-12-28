@@ -1,0 +1,28 @@
+{
+  "id": "sanchou-804-room",
+  "location": "妖怪之山・山顶:守矢神社鳥居",
+  "displayName": "妖怪之山・山顶 守矢神社鳥居",
+  "intro": "妖怪之山・山顶:守矢神社鳥居。",
+  "exits": [
+    {
+      "commandNo": 80014,
+      "toLocation": "守矢神社:境内",
+      "label": "前往 境内"
+    },
+    {
+      "commandNo": 80015,
+      "toLocation": "妖怪之山・山顶:索道站",
+      "label": "前往 索道站"
+    },
+    {
+      "commandNo": 80016,
+      "toLocation": "妖怪之山・山顶:頂上",
+      "label": "前往 頂上"
+    },
+    {
+      "commandNo": 80017,
+      "toLocation": "妖怪之山・山顶:山小屋",
+      "label": "前往 山小屋"
+    }
+  ]
+}

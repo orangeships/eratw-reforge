@@ -1,0 +1,13 @@
+{
+  "id": "lake",
+  "location": "霧の湖",
+  "displayName": "霧の湖",
+  "intro": "雾气笼罩湖面，什么也看不清。湖畔一带尚无人居住。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "返回 神社"
+    }
+  ]
+}

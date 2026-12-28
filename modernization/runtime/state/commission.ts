@@ -21,7 +21,7 @@ import type {
   CommissionTaskKind,
   GameState,
 } from "./game-state.js";
-import { GATHERING_SPOT_1_ITEMS } from "./gathering.js";
+import { GATHERING_ITEMS, GATHERING_SPOT_1_ITEMS } from "./gathering.js";
 import { LETTER_MATERIAL_POOL, type LetterMaterialReward } from "./commission-materials.js";
 import {
   dishOrderAffinity,
@@ -31,6 +31,10 @@ import {
   scoreDishCommission,
   type DishRequest,
 } from "./commission-dish.js";
+import { pendingShrineBanquet, supplyShrineBanquet } from "../world/banquet.js";
+import { alcoholName, drinkableAlcoholIds } from "./alcohol.js";
+import type { DialogueRouter } from "../kojo/types.js";
+import { adviceProduce, fightCommission, huntBlock, huntReward, resolveAdvice } from "./commission-challenges.js";
 import { clearDish, getDish, reviewDish } from "./dish.js";
 import { addItem, ITEM_ID, itemCount, removeItem } from "./items.js";
 import { grant } from "./money.js";
@@ -65,7 +69,7 @@ import { getYogore, setYogore, sweepAmount, sweepPower } from "./yogore.js";
 import type { ObservationEvent } from "../../schemas/types.js";
 
 export const COMMISSION_MAX_SLOTS = 9;
-export const ITEM_WOOD = 629;
+export const ITEM_WOOD = 610;
 export const ITEM_FISHING_ROD = 37;
 export const ITEM_GOOD_FISH = 708;
 export const ITEM_CHEAP_INGREDIENT = 81;
@@ -101,6 +105,8 @@ export type CommissionScene =
 export type CommissionExecutionResult = "cancel" | "success" | "failed" | "unresolved";
 
 export interface CommissionDef {
+  /** Retained only to resolve existing offers and accepted slots. */
+  legacyOnly?: boolean;
   kind: CommissionKind;
   localId: number;
   /** Source character whose unique request owns this local id. */
@@ -148,6 +154,7 @@ const FALLBACK_COMMISSION_RNG: CommissionRng = {
 
 /** Optional authored-kojo hooks used while building the morning catalog. */
 export interface CommissionGenerationHooks {
+  onNoReport?: (state: GameState, slot: CommissionSlot) => ObservationEvent[];
   /** Return true when the target's personal IRAI_BLOCKED hook suppresses it. */
   isIraiBlocked?: (
     clientId: number,
@@ -334,10 +341,11 @@ function sameMap(a: string | undefined, b: string | undefined): boolean {
   return a.split(":")[0] === b.split(":")[0];
 }
 
-function isResponsive(state: Readonly<GameState>, charaNum: number): boolean {
+export function responsiveCommissionTarget(state: Readonly<GameState>, charaNum: number): boolean {
   const slot = state.charas[charaNum];
   if (!slot) return false;
-  if ((state.flagStore[70] ?? 0) !== 0) return false;
+  if (state.master.location && state.master.location !== slot.location) return false;
+  if ((state.flagStore[FLAG_ID.時間停止] ?? 0) !== 0) return false;
   if ((slot.state.CFLAG[CFLAG_ID.睡眠] ?? 0) !== 0) return false;
   if ((slot.state.CFLAG[CFLAG_ID.陪睡中] ?? 0) !== 0) return false;
   if ((slot.state.CFLAG[CFLAG_ID.诶嘿嘿] ?? 0) !== 0) return false;
@@ -446,7 +454,7 @@ function cleaningDefAccept(state: Readonly<GameState>, clientId: number): boolea
 }
 
 function cleaningDefExecute(state: Readonly<GameState>, slot: CommissionSlot, target: number): boolean {
-  return target === slot.clientId && isResponsive(state, target);
+  return target === slot.clientId && responsiveCommissionTarget(state, target);
 }
 
 const COMMISSION_BASE_DEFS: readonly CommissionDef[] = [
@@ -488,7 +496,7 @@ const COMMISSION_BASE_DEFS: readonly CommissionDef[] = [
     },
     canAccept: (state, clientId) => sameMap(state.master.location, clientHome(state, clientId)),
     canExecute: (state, slot) => state.master.location === slot.targetLocation,
-    noReport: false,
+    noReport: true,
   },
   {
     kind: "common",
@@ -609,6 +617,7 @@ const COMMISSION_BASE_DEFS: readonly CommissionDef[] = [
     kind: "common",
     localId: 9,
     name: "不知是谁的失物",
+    noReport: true,
     description: "寻找失物的主人。",
     rewardText: "上级素材",
     actName: "询问失物",
@@ -666,12 +675,13 @@ const COMMISSION_BASE_DEFS: readonly CommissionDef[] = [
     task: "deliver_person",
     weight: 2,
     deadlineDays: 10,
-    targetChara: firstOtherChara,
-    canGenerate: (state, clientId) =>
-      canMeet(state, clientId) &&
-      ability(state, clientId, ABL_ID.战斗能力) >= 1 &&
-      ability(state, 0, ABL_ID.战斗能力) >= 1 &&
-      firstOtherChara(state, clientId) !== undefined,
+    resolveOffer: (state, clientId, rng) => {
+      const candidates = huntCandidates(state, clientId);
+      return candidates.length ? { targetCharaNum: rng.pick(candidates) } : undefined;
+    },
+    canGenerate: (state, clientId) => canMeet(state, clientId)
+      && ability(state, clientId, ABL_ID.战斗能力) >= 1 && huntCandidates(state, clientId).length > 0,
+    canAccept: (state) => ability(state, 0, ABL_ID.战斗能力) >= 1,
   },
   {
     kind: "common",
@@ -724,7 +734,8 @@ const COMMISSION_BASE_DEFS: readonly CommissionDef[] = [
     localId: 16,
     name: "烦恼咨询",
     description: "听取%CALLNAME:TARGET%的烦恼并给出建议。",
-    rewardText: "蔬果或素材",
+    rewardText: "解决烦恼后获得蔬果",
+    resolveOffer: (_state, _clientId, rng) => ({ sub: rng.int(1000000) }),
     actName: "听取烦恼",
     task: "work",
     weight: 5,
@@ -849,6 +860,10 @@ function isWinterYearEnd(state: Readonly<GameState>): boolean {
   return (state.time.season ?? 1) === 4 && date >= 15 && date <= 31;
 }
 
+function referenceLibraries(): string[] {
+  return [213, 310].map(roomIdToLocation).filter((name): name is string => !!name);
+}
+
 function fixedRoom(roomId: number): CommissionDef["targetLocation"] {
   return () => roomIdToLocation(roomId) ?? undefined;
 }
@@ -857,20 +872,13 @@ function fixedTarget(charaNum: number): CommissionDef["targetChara"] {
   return (state) => (canMeet(state, charaNum) ? charaNum : undefined);
 }
 
-function hasAnyItem(state: Readonly<GameState>, ids: readonly number[], min: number): boolean {
-  return ids.reduce((sum, id) => sum + itemCount(state as GameState, id), 0) >= min;
-}
-
-function removeAnyItems(state: GameState, ids: readonly number[], count: number): boolean {
-  if (!hasAnyItem(state, ids, count)) return false;
-  let remaining = count;
-  for (const id of ids) {
-    const used = Math.min(remaining, itemCount(state, id));
-    if (used > 0) removeItem(state, id, used);
-    remaining -= used;
-    if (remaining <= 0) break;
-  }
-  return remaining === 0;
+function huntCandidates(state: Readonly<GameState>, client: number): number[] {
+  const resident = state.charas[client]?.state.CFLAG[CFLAG_ID.神社在住];
+  return otherMeetableCharas(state, client).filter((id) => {
+    const level = ability(state, id, ABL_ID.战斗能力);
+    return level > 0 && level < ability(state, 0, ABL_ID.战斗能力) + 3
+      && !(resident && state.charas[id]?.state.CFLAG[CFLAG_ID.神社在住]);
+  });
 }
 
 function hasPenis(state: Readonly<GameState>, charaNum = 0): boolean {
@@ -892,22 +900,47 @@ function sourceWorkWindow(state: Readonly<GameState>, weekdays: string, startHou
   return youbiMatch(state.time.dayIndex, weekdays) && hour >= startHour && hour <= endHour;
 }
 
-const ALCOHOL_ITEMS = [ITEM_ID.DOBUROKU, ITEM_ID.SAKE, ITEM_ID.ONIKOROSHI] as const;
+export function isBanquetDelivery(slot: CommissionSlot): boolean {
+  return slot.kind === "unique" && slot.clientId === 1 && slot.localId === 103;
+}
+
+export function banquetAlcoholChoices(state: Readonly<GameState>): number[] {
+  return drinkableAlcoholIds(state).filter((id) => itemCount(state, id) >= 10);
+}
+
+function matchesBanquet(state: Readonly<GameState>, start: number | undefined): boolean {
+  const banquet = pendingShrineBanquet(state);
+  return !!banquet && banquet.scheduledStartTick === start;
+}
+
+export function commissionItemName(id: number): string {
+  return adviceProduce.find((it) => it.cropId === id)?.cropName
+    ?? LETTER_MATERIAL_POOL.find((it) => it.id === id)?.name
+    ?? GATHERING_ITEMS.find((it) => it.id === id)?.name
+    ?? ({ 0: "跳蛋", 81: "平价食材", 83: "高级食材", 213: "冰淇淋", 500: "青汁", 503: "大回复药",
+      706: "青蛙", 708: "好吃的鱼" } as Record<number, string>)[id]
+    ?? (alcoholName(id) || `道具${id}`);
+}
 
 /** Source-backed unique requests whose handlers are deterministic even when
  * their original prose/choice scenes are not represented in the web runtime. */
 const COMMISSION_UNIQUE_DEFS_SOURCE: readonly CommissionDef[] = [
   {
-    kind: "unique", localId: 102, name: "代送信件", description: "把信件送给指定的人。", rewardText: "¥500", actName: "代送信件",
+    kind: "unique", localId: 102, name: "魔理沙的遗失物", description: "把遗失物交还给魔理沙。", rewardText: "¥500", actName: "送还遗失物",
     task: "deliver_person", weight: 10, deadlineDays: 7, targetChara: fixedTarget(11), noReport: true,
     canGenerate: (state, clientId) => canMeet(state, clientId) && canMeet(state, 11) &&
       (mapIdOfLocation(state.charas[11]?.location ?? "") ?? 0) !== 0,
   },
   {
-    kind: "unique", localId: 103, name: "宴会帮忙", description: "在宴会中帮忙。", rewardText: "宴会报酬", actName: "参加宴会",
-    task: "work", weight: 10, deadlineDays: 0,
-    canGenerate: (state, clientId) => canMeet(state, clientId) && (state.flagStore[FLAG_ID.宴会開催FLAG] ?? 0) !== 0,
-    canExecute: (state) => hasAnyItem(state, ALCOHOL_ITEMS, 10),
+    kind: "unique", localId: 103, name: "宴会用的酒", description: "在灵梦的酒宴开始前交给她同一种酒十瓶。", rewardText: "提升宴会规模", actName: "送出酒水",
+    task: "work", weight: 100, deadlineDays: 0,
+    canGenerate: (state, clientId) => canMeet(state, clientId) && !!pendingShrineBanquet(state),
+    resolveOffer: (state) => {
+      const banquet = pendingShrineBanquet(state);
+      return banquet ? { sub: banquet.scheduledStartTick } : undefined;
+    },
+    canAccept: (state, id) => matchesBanquet(state, state.commissions?.offers[id]?.sub),
+    canExecute: (state, slot) => matchesBanquet(state, slot.sub) && banquetAlcoholChoices(state).length > 0,
   },
   {
     kind: "unique", localId: 101, name: "准备清酒", description: "准备一瓶清酒。", rewardText: "¥5000", actName: "准备清酒",
@@ -925,22 +958,22 @@ const COMMISSION_UNIQUE_DEFS_SOURCE: readonly CommissionDef[] = [
     canGenerate: (state, clientId) => canMeet(state, clientId),
   },
   {
-    kind: "unique", localId: 101, name: "送信给美铃", description: "把信交给美铃。", rewardText: "¥1000", actName: "送信",
+    kind: "unique", localId: 101, name: "美铃的慰劳品", description: "把慰劳品送给美铃。", rewardText: "¥1000", actName: "送出慰劳品",
     task: "deliver_person", weight: 10, deadlineDays: 0, targetChara: fixedTarget(58), noReport: true,
     canGenerate: (state, clientId) => canMeet(state, clientId) && canMeet(state, 58),
     canAccept: (state) => sourceWorkWindow(state, "月火水木金", 7, 11),
   },
   {
-    kind: "unique", localId: 101, name: "赌场筹码", description: "带一百枚赌场筹码前往赌场。", rewardText: "¥20000", actName: "交付筹码",
+    kind: "unique", localId: 101, name: "赌场筹码", description: "交给委托人一百枚赌场筹码。", rewardText: "¥20000", actName: "交付筹码",
     task: "work", weight: 10, deadlineDays: 0,
-    canGenerate: (state, clientId) => canMeet(state, clientId) && (state.casinoChips ?? 0) < 100,
+    canGenerate: (state, clientId) => canMeet(state, clientId),
     canExecute: (state) => (state.casinoChips ?? 0) >= 100,
   },
   {
     kind: "unique", localId: 101, name: "准备酒", description: "准备三份酒。", rewardText: "¥5000", actName: "准备酒",
     task: "work", weight: 10, deadlineDays: 8,
     canGenerate: (state, clientId) => canMeet(state, clientId),
-    canExecute: (state) => hasAnyItem(state, ALCOHOL_ITEMS, 3),
+    canExecute: (state) => drinkableAlcoholIds(state).some((id) => itemCount(state, id) >= 3),
   },
   {
     kind: "unique", localId: 102, name: "调查地点", description: "前往人间之里中央调查。", rewardText: "¥3000", actName: "地点调查",
@@ -959,12 +992,18 @@ const COMMISSION_UNIQUE_DEFS_SOURCE: readonly CommissionDef[] = [
   {
     kind: "unique", localId: 102, name: "归还书籍", description: "把书归还到指定地点。", rewardText: "¥500", actName: "归还书籍",
     task: "deliver_place", weight: 10, deadlineDays: 3, targetLocation: fixedRoom(213),
-    canGenerate: (state, clientId) => canMeet(state, clientId) && roomIdToLocation(213) !== null,
+    // Eiki has only 101 upstream. These two older copies of Satori's
+    // return errands remain resolvable, but must not enter the draw.
+    legacyOnly: true,
+    canGenerate: () => false,
   },
   {
     kind: "unique", localId: 103, name: "归还另一本书", description: "把书归还到指定地点。", rewardText: "¥500", actName: "归还书籍",
     task: "deliver_place", weight: 10, deadlineDays: 3, targetLocation: fixedRoom(310),
-    canGenerate: (state, clientId) => canMeet(state, clientId) && roomIdToLocation(310) !== null,
+    // Eiki has only 101 upstream. These two older copies of Satori's
+    // return errands remain resolvable, but must not enter the draw.
+    legacyOnly: true,
+    canGenerate: () => false,
   },
   {
     kind: "unique", localId: 101, name: "小料理屋调查", description: "前往小料理屋完成调查。", rewardText: "¥3000", actName: "调查",
@@ -974,10 +1013,10 @@ const COMMISSION_UNIQUE_DEFS_SOURCE: readonly CommissionDef[] = [
       ability(state, 0, ABL_ID.教養) >= 1 && roomIdToLocation(218) !== null,
   },
   {
-    kind: "unique", localId: 101, name: "借阅书籍", description: "借到指定的书。", rewardText: "¥500", actName: "借书",
+    kind: "unique", localId: 101, name: "参考文献", description: "前往人里的铃奈庵或红魔馆的大图书馆借一本书。", rewardText: "¥500", actName: "借书",
     task: "work", weight: 10, deadlineDays: 7,
     canGenerate: (state, clientId) => canMeet(state, clientId),
-    canExecute: (state) => state.master.location === roomIdToLocation(213) || state.master.location === roomIdToLocation(310),
+    canExecute: (state) => referenceLibraries().includes(state.master.location),
   },
   {
     kind: "unique", localId: 102, name: "归还人里的书", description: "把书归还到人间之里。", rewardText: "¥500", actName: "归还书籍",
@@ -985,7 +1024,7 @@ const COMMISSION_UNIQUE_DEFS_SOURCE: readonly CommissionDef[] = [
     canGenerate: (state, clientId) => canMeet(state, clientId) && roomIdToLocation(213) !== null,
   },
   {
-    kind: "unique", localId: 103, name: "归还魔界的书", description: "把书归还到魔界。", rewardText: "¥500", actName: "归还书籍",
+    kind: "unique", localId: 103, name: "返还借书（红魔馆）", description: "把书还到红魔馆的大图书馆。", rewardText: "¥500", actName: "归还书籍",
     task: "deliver_place", weight: 10, deadlineDays: 3, targetLocation: fixedRoom(310),
     canGenerate: (state, clientId) => canMeet(state, clientId) && roomIdToLocation(310) !== null,
   },
@@ -995,9 +1034,9 @@ const COMMISSION_UNIQUE_DEFS_SOURCE: readonly CommissionDef[] = [
     canGenerate: (state, clientId) => canMeet(state, clientId),
   },
   {
-    kind: "unique", localId: 102, name: "赌场筹码交换", description: "带一百枚赌场筹码。", rewardText: "跳蛋", actName: "交付筹码",
+    kind: "unique", localId: 102, name: "河童的启动资金", description: "捐出一百枚赌场筹码用于研发。", rewardText: "跳蛋", actName: "交付筹码",
     task: "work", weight: 10, deadlineDays: 0,
-    canGenerate: (state, clientId) => canMeet(state, clientId) && (state.casinoChips ?? 0) < 100,
+    canGenerate: (state, clientId) => canMeet(state, clientId),
     canExecute: (state) => (state.casinoChips ?? 0) >= 100,
   },
   {
@@ -1089,7 +1128,7 @@ export function setNewCommission(
   progress: CommissionProgress = COMMISSION_PROGRESS.Generated,
   rng: CommissionRng = FALLBACK_COMMISSION_RNG,
 ): boolean {
-  if (!state.charas[clientId]) return false;
+  if (def.legacyOnly || !state.charas[clientId]) return false;
   if (commissionStatus(state, clientId) !== 0) return false;
   const offer = resolveCommissionOffer(state, clientId, def, rng);
   if (!offer) return false;
@@ -1129,6 +1168,7 @@ export function acceptCommission(
   const commissions = ensureCommissionState(state);
   if (commissions.slots.length >= COMMISSION_MAX_SLOTS) return null;
   if (commissions.slots.some((s) => s.iraiId === iraiId)) return null;
+  if (!canAcceptCommission(state, clientId)) return null;
   const pending = commissions.offers[clientId];
   const fallback = resolveCommissionOffer(state, clientId, def, FALLBACK_COMMISSION_RNG);
   const offer = pending ?? fallback;
@@ -1223,7 +1263,9 @@ export function canAcceptCommission(state: Readonly<GameState>, clientId: number
   const status = commissionStatus(state, clientId);
   if (status !== COMMISSION_PROGRESS.Offered) return false;
   if ((state.commissions?.slots.length ?? 0) >= COMMISSION_MAX_SLOTS) return false;
-  const def = defFromIraiId(commissionContent(state, clientId));
+  const id = commissionContent(state, clientId);
+  if (iraiIdToClient(id) !== clientId || findSlotByClient(state, clientId)) return false;
+  const def = defFromIraiId(id);
   if (!def) return false;
   return def.canAccept ? def.canAccept(state, clientId) : true;
 }
@@ -1240,6 +1282,8 @@ export function acceptBlockDescription(
   const iraiId = commissionContent(state, clientId);
   const def = defFromIraiId(iraiId);
   if (!def) return "委托数据异常，无法受理。";
+  if (def.localId === 12 && ability(state, 0, ABL_ID.战斗能力) < 1) return "战斗能力需要达到 1 级。";
+  if (clientId === 1 && def.localId === 103 && !canAcceptCommission(state, clientId)) return "这场宴会已不再收酒。";
   if (!def.canAccept) return null; // No extra gate → accepted
   // Walk the common conditions and report the first missing one.
   if (!canMeet(state, clientId)) return "该角色当前无法会面。";
@@ -1276,28 +1320,42 @@ export function acceptBlockDescription(
   return null; // canAccept was true after all — shouldn't happen
 }
 
+/** CFLAG pair and the single serialized slot must identify the same job. */
+export function validCommissionSlot(state: Readonly<GameState>, slot: CommissionSlot): boolean {
+  const def = defFromIraiId(slot.iraiId);
+  return !!def && def.kind === slot.kind && def.task === slot.task &&
+    slot.iraiId === makeIraiId(slot.clientId, slot.localId) &&
+    commissionContent(state, slot.clientId) === slot.iraiId &&
+    state.commissions?.slots.filter((entry) => entry.clientId === slot.clientId).length === 1 &&
+    (slot.task !== "procure" || (def.itemId === slot.itemId && def.itemQty === slot.itemQty && (slot.itemQty ?? 0) > 0));
+}
+
 export function canExecuteCommissionSlot(
   state: Readonly<GameState>,
   slot: CommissionSlot,
   target: number,
 ): boolean {
-  if (commissionStatus(state, slot.clientId) !== COMMISSION_PROGRESS.Active) return false;
+  if (!validCommissionSlot(state, slot) || commissionStatus(state, slot.clientId) !== COMMISSION_PROGRESS.Active) return false;
+  if (!isBanquetDelivery(slot) && state.time.dayIndex > (slot.deadlineDay || slot.acceptedDay)) return false;
   const def = findCommissionDef(slot.kind, slot.localId, slot.clientId);
   if (!def) return false;
   switch (slot.task) {
     case "work":
-      if (target !== slot.clientId || !isResponsive(state, target)) return false;
+      // 固有依頼049/101 is classified as 其他. The saved task uses the
+      // existing work shape, but only the two libraries gate execution.
+      if (slot.kind === "unique" && slot.clientId === 49 && slot.localId === 101) break;
+      if (target !== slot.clientId || !responsiveCommissionTarget(state, target)) return false;
       break;
     case "deliver_person":
       if ((slot.localId === 9 || slot.localId === 11) && slot.searchReveal === "hidden") return false;
-      if (!slot.targetCharaNum || target !== slot.targetCharaNum || !isResponsive(state, target)) return false;
+      if (!slot.targetCharaNum || target !== slot.targetCharaNum || !responsiveCommissionTarget(state, target)) return false;
       break;
     case "deliver_place":
       if (slot.localId === 10 && (slot.searchReveal === "hidden" || slot.searchReveal === "map")) return false;
       if (!slot.targetLocation || state.master.location !== slot.targetLocation) return false;
       break;
     case "procure":
-      if (target !== slot.clientId || !isResponsive(state, target)) return false;
+      if (target !== slot.clientId || !responsiveCommissionTarget(state, target)) return false;
       if (itemCount(state as GameState, slot.itemId ?? 0) < (slot.itemQty ?? 0)) return false;
       break;
   }
@@ -1320,9 +1378,9 @@ export function searchActiveCommissionSlot(
   state: Readonly<GameState>,
   target: number,
 ): CommissionSlot | undefined {
-  return state.commissions?.slots.find((slot) =>
-    canExecuteCommissionSlot(state, slot, target),
-  );
+  const own = findSlotByClient(state, target);
+  if (own && canExecuteCommissionSlot(state, own, target)) return own;
+  return state.commissions?.slots.find((slot) => canExecuteCommissionSlot(state, slot, target));
 }
 
 export function commissionActName(state: Readonly<GameState>, target: number): string {
@@ -1361,6 +1419,30 @@ function searchRevealFor(
   offer: CommissionOffer | undefined,
 ): CommissionSearchReveal {
   return slot?.searchReveal ?? offer?.searchReveal ?? "hidden";
+}
+
+/** Read-only guidance for accepted requests. A paid search reveals a snapshot,
+ * never a live tracking permission. A region clue alone is not a waypoint. */
+export function commissionObjective(state: Readonly<GameState>, slot: CommissionSlot) {
+  const def = defFromIraiId(slot.iraiId);
+  if (!def || !validCommissionSlot(state, slot)) return null;
+  if (isLostSearchCommission(slot, def)) {
+    const reveal = searchRevealFor(slot, undefined);
+    const person = slot.localId !== 10 && (reveal === "person" || reveal === "place")
+      ? slot.targetCharaNum : undefined;
+    return {
+      search: true as const,
+      person,
+      location: reveal !== "place" ? undefined : slot.localId === 10 ? slot.targetLocation
+        : person && person !== 39 ? slot.revealedLocation : undefined,
+      region: slot.localId === 10 && reveal === "map" ? slot.targetLocation?.split(":")[0] : undefined,
+    };
+  }
+  const libraries = slot.kind === "unique" && slot.clientId === 49 && slot.localId === 101
+    ? referenceLibraries() : undefined;
+  const destination = slot.kind === "common" && slot.localId === 4 ? "厨房"
+    : slot.kind === "common" && slot.localId === 5 ? "训练场" : undefined;
+  return { search: false as const, person: slot.targetCharaNum, location: slot.targetLocation, libraries, destination };
 }
 
 function lostSearchHint(def: CommissionDef, sub: number | undefined): string {
@@ -1430,7 +1512,29 @@ export function describeCommission(
   ];
   const slot = findSlotByClient(state, clientId);
   const offer = state.commissions?.offers?.[clientId];
-  if (slot?.deadlineDay) lines.push(`期限：第 ${slot.deadlineDay + 1} 天`);
+  if (clientId === 1 && def.localId === 103) {
+    const banquet = pendingShrineBanquet(state);
+    if (banquet && matchesBanquet(state, slot?.sub ?? offer?.sub)) {
+      const minute = banquet.scheduledStartTick % 1440;
+      lines.push(`开宴时间：第 ${Math.floor(banquet.scheduledStartTick / 1440) + 1} 天 ${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}，${banquet.venue}`);
+      lines.push(`可交付：${banquetAlcoholChoices(state).map(alcoholName).join("、") || "没有单种满十瓶的酒"}`);
+    } else lines.push("这场宴会已不再收酒。");
+  }
+  if (slot && !isBanquetDelivery(slot)) {
+    const deadline = slot.deadlineDay || slot.acceptedDay;
+    lines.push(`期限：第 ${deadline + 1} 天${deadline === state.time.dayIndex ? "（今日截止）" : ""}`);
+  }
+  if ((clientId === 23 && def.localId === 101) || (clientId === 51 && def.localId === 102)) {
+    lines.push(`所需筹码：100（持有 ${state.casinoChips ?? 0}）`);
+  }
+  if (slot?.kind === "common" && slot.localId === 12 && slot.targetCharaNum && commissionStatus(state, clientId) === COMMISSION_PROGRESS.Active) {
+    const reason = huntBlock(state, slot.targetCharaNum);
+    if (reason && state.charas[slot.targetCharaNum]?.location === state.master.location) lines.push(reason);
+  }
+  if (clientId === 29 && def.localId === 101) {
+    const choices = drinkableAlcoholIds(state).filter(id => itemCount(state as GameState, id) >= 3);
+    lines.push(`交付同一种酒三瓶：${choices.map(alcoholName).join("、") || "库存不足"}`);
+  }
   if (isLostSearchCommission(slot, def) || (!slot && offer && [9, 10, 11].includes(def.localId))) {
     const reveal = searchRevealFor(slot, offer);
     if (reveal === "hidden") {
@@ -1452,14 +1556,11 @@ export function describeCommission(
     }
     if (slot?.targetLocation) lines.push(`目的地：${slot.targetLocation}`);
   }
-  if (slot?.itemId && slot.itemQty) {
-    const itemName = slot.itemId === ITEM_WOOD
-      ? "木材"
-      : slot.itemId === ITEM_GOOD_FISH
-        ? "好吃的鱼"
-        : `道具${slot.itemId}`;
-    lines.push(`要求品：${itemName}×${slot.itemQty}`);
+  if (def.task === "procure" && def.itemId !== undefined && def.itemQty) {
+    lines.push(`要求品：${commissionItemName(def.itemId)}×${def.itemQty}（持有 ${itemCount(state, def.itemId)}）`);
   }
+  if (def.noReport) lines.push(clientId === 15 && def.localId === 101
+    ? "可不报告，到期自动收取报酬。" : "可不报告，但需在期限内报告才能领取报酬。");
   // 依頼条件表示 — the 17/18 request the client is holding the player to.
   lines.push(...commissionRequestDetailLines(state, slot));
   return lines;
@@ -1552,6 +1653,10 @@ export function runCommissionMorning(
         break;
       case COMMISSION_PROGRESS.Offered: {
         const def = defFromIraiId(commissionContent(state, clientId));
+        if (clientId === 1 && def?.localId === 103) {
+          if (!matchesBanquet(state, commissions.offers[clientId]?.sub)) setCommissionProgress(state, clientId, 0);
+          break;
+        }
         if (def && rng.int(100) < 30) setCommissionProgress(state, clientId, 0);
         break;
       }
@@ -1567,19 +1672,27 @@ export function runCommissionMorning(
   }
 
   for (const slot of [...ensureCommissionState(state).slots].reverse()) {
-    if (slot.deadlineDay !== 0 && state.time.dayIndex > slot.deadlineDay) {
+    if (!validCommissionSlot(state, slot)) continue;
+    if ((slot.deadlineDay !== 0 && state.time.dayIndex > slot.deadlineDay) ||
+        (slot.deadlineDay === 0 && state.time.dayIndex > slot.acceptedDay && !isBanquetDelivery(slot)) ||
+        (isBanquetDelivery(slot) && !matchesBanquet(state, slot.sub))) {
       const status = commissionStatus(state, slot.clientId);
       if (status === COMMISSION_PROGRESS.Active) {
         setCommissionProgress(state, slot.clientId, COMMISSION_PROGRESS.Expired, slot.iraiId);
       } else if (status === COMMISSION_PROGRESS.Completed) {
         const def = findCommissionDef(slot.kind, slot.localId, slot.clientId);
         if (def?.noReport) {
-          applyCommissionReport(state, slot, true, rng);
+          const autoPay = slot.clientId === 15 && slot.localId === 101;
+          if (autoPay) {
+            grant(state, 1000);
+            changeRelation(state, slot.clientId, 15, 7);
+          }
+          events.push(...(hooks.onNoReport?.(state, slot) ?? []));
           clearCommissionSlot(state, slot, 0);
           events.push({
             kind: "NARRATION",
             timestamp: now(),
-            text: "一件无需报告的委托已经自动处理。",
+            text: autoPay ? "美铃的慰劳品已结算，获得了 ¥1,000。" : `「${def.name}」已到期，未报告，不领取报酬。`,
           });
         } else {
           setCommissionProgress(state, slot.clientId, COMMISSION_PROGRESS.MissedReport, slot.iraiId);
@@ -1594,10 +1707,17 @@ export function executeCommissionCore(
   state: GameState,
   slot: CommissionSlot,
   rng: CommissionRng,
+  selection?: number | string,
+  router?: Pick<DialogueRouter, "resolveIraiKojoDetailed">,
 ): { result: CommissionExecutionResult; events: ObservationEvent[] } {
   const def = findCommissionDef(slot.kind, slot.localId, slot.clientId);
   const events: ObservationEvent[] = [];
-  if (!def) return { result: "cancel", events };
+  if (!def || def.task !== slot.task || slot.iraiId !== makeIraiId(slot.clientId, slot.localId)) return { result: "cancel", events };
+  if (slot.task === "procure" && (def.itemId === undefined || !def.itemQty ||
+      slot.itemId !== def.itemId || slot.itemQty !== def.itemQty || itemCount(state, def.itemId) < def.itemQty)) {
+    return { result: "cancel", events };
+  }
+  const selectedAlcohol = typeof selection === "number" ? selection : undefined;
 
   if (slot.kind === "common" && slot.localId === 1) {
     const loc = slot.targetLocation ?? clientHome(state, slot.clientId) ?? state.master.location;
@@ -1607,7 +1727,7 @@ export function executeCommissionCore(
       return { result: "success", events };
     }
     const helper = state.charas[slot.clientId];
-    const removed = sweepAmount(dirt, sweepPower(state.master, helper));
+    const removed = sweepAmount(dirt, sweepPower(state.master, helper, state));
     setYogore(state, loc, dirt - removed);
     state.master.state.EXP[EXP_ID.清掃経験] = (state.master.state.EXP[EXP_ID.清掃経験] ?? 0) + 1;
     if (helper) helper.state.EXP[EXP_ID.清掃経験] = (helper.state.EXP[EXP_ID.清掃経験] ?? 0) + 1;
@@ -1650,13 +1770,23 @@ export function executeCommissionCore(
 
   if (slot.kind === "common" && slot.localId === 5) {
     const client = state.charas[slot.clientId];
+    const bookBonus = itemCount(state, ITEM_ID.戦術指南書) > 0 ? 1 : 0;
+    const hasDrinks = itemCount(state, ITEM_ID.運動飲料) >= 2;
     state.master.state.BASE[BASE_ID.体力] = (state.master.state.BASE[BASE_ID.体力] ?? 0) - 150;
     state.master.state.BASE[BASE_ID.気力] = (state.master.state.BASE[BASE_ID.気力] ?? 0) - 150;
-    state.master.state.EXP[EXP_ID.戦闘経験] = (state.master.state.EXP[EXP_ID.戦闘経験] ?? 0) + 1;
+    state.master.state.EXP[EXP_ID.戦闘経験] = (state.master.state.EXP[EXP_ID.戦闘経験] ?? 0) + 1 + bookBonus;
     if (client) {
       client.state.BASE[BASE_ID.体力] = (client.state.BASE[BASE_ID.体力] ?? 0) - 150;
       client.state.BASE[BASE_ID.気力] = (client.state.BASE[BASE_ID.気力] ?? 0) - 150;
-      client.state.EXP[EXP_ID.戦闘経験] = (client.state.EXP[EXP_ID.戦闘経験] ?? 0) + 2;
+      client.state.EXP[EXP_ID.戦闘経験] = (client.state.EXP[EXP_ID.戦闘経験] ?? 0) + 2 + bookBonus;
+      if (hasDrinks) {
+        state.master.state.BASE[BASE_ID.体力] += 50;
+        state.master.state.BASE[BASE_ID.気力] += 50;
+        client.state.BASE[BASE_ID.体力] += 20;
+        client.state.BASE[BASE_ID.気力] += 20;
+        removeItem(state, ITEM_ID.運動飲料, 2);
+        events.push({ kind: "NARRATION", timestamp: 0, text: "训练后两人一起喝了运动饮料。" });
+      }
     }
     advanceTimeTicks(state, 60);
     return { result: "success", events };
@@ -1664,11 +1794,12 @@ export function executeCommissionCore(
 
   if (slot.kind === "common" && slot.localId === 6) {
     const client = state.charas[slot.clientId];
+    const bookBonus = itemCount(state, ITEM_ID.字典) > 0 ? 1 : 0;
     state.master.state.BASE[BASE_ID.気力] = (state.master.state.BASE[BASE_ID.気力] ?? 0) - 70;
-    state.master.state.EXP[EXP_ID.学習経験] = (state.master.state.EXP[EXP_ID.学習経験] ?? 0) + 1;
+    state.master.state.EXP[EXP_ID.学習経験] = (state.master.state.EXP[EXP_ID.学習経験] ?? 0) + 1 + bookBonus;
     if (client) {
       client.state.BASE[BASE_ID.気力] = (client.state.BASE[BASE_ID.気力] ?? 0) - 70;
-      client.state.EXP[EXP_ID.学習経験] = (client.state.EXP[EXP_ID.学習経験] ?? 0) + 2;
+      client.state.EXP[EXP_ID.学習経験] = (client.state.EXP[EXP_ID.学習経験] ?? 0) + 2 + bookBonus;
     }
     advanceTimeTicks(state, 30);
     return { result: "success", events };
@@ -1679,7 +1810,7 @@ export function executeCommissionCore(
     const dirt = getYogore(state, loc);
     if (dirt < 1000) return { result: "success", events };
     const helper = state.charas[slot.clientId];
-    const removed = sweepAmount(dirt, sweepPower(state.master, helper));
+    const removed = sweepAmount(dirt, sweepPower(state.master, helper, state));
     const remaining = Math.max(0, dirt - removed);
     setYogore(state, loc, remaining);
     state.master.state.EXP[EXP_ID.清掃経験] = (state.master.state.EXP[EXP_ID.清掃経験] ?? 0) + 1;
@@ -1717,13 +1848,14 @@ export function executeCommissionCore(
   }
 
   if (slot.kind === "common" && slot.localId === 12) {
-    const target = state.charas[slot.targetCharaNum ?? 0];
-    state.master.state.BASE[BASE_ID.体力] = (state.master.state.BASE[BASE_ID.体力] ?? 0) - 200;
-    state.master.state.BASE[BASE_ID.気力] = (state.master.state.BASE[BASE_ID.気力] ?? 0) - 200;
-    state.master.state.EXP[EXP_ID.戦闘経験] = (state.master.state.EXP[EXP_ID.戦闘経験] ?? 0) + 2;
-    if (target) target.state.BASE[BASE_ID.体力] = (target.state.BASE[BASE_ID.体力] ?? 0) - 200;
-    advanceTimeTicks(state, 60);
-    return { result: "success", events };
+    const id = slot.targetCharaNum ?? 0;
+    const block = huntBlock(state, id);
+    if (block) return { result: "unresolved", events: [{ kind: "NARRATION", timestamp: 0, text: block }] };
+    const battle = fightCommission(state, id, rng);
+    events.push({ kind: "NARRATION", timestamp: 0, text: `讨伐战 · ${battle.turns} 回合，残机 ${battle.masterRemaining} 对 ${battle.opponentRemaining}。` },
+      { kind: "NARRATION", timestamp: 0, text: battle.won ? "成功惩罚%CALLNAME:TARGET%了！" : "讨伐失败了……只能改天再来挑战了。" });
+    events.push(...advanceTimeTicks(state, 60));
+    return { result: battle.won ? "success" : "unresolved", events };
   }
 
   if (slot.kind === "common" && slot.localId === 13) {
@@ -1746,10 +1878,10 @@ export function executeCommissionCore(
   }
 
   if (slot.kind === "common" && slot.localId === 16) {
-    state.master.state.BASE[BASE_ID.気力] = (state.master.state.BASE[BASE_ID.気力] ?? 0) - 50;
-    state.master.state.EXP[EXP_ID.会話経験] = (state.master.state.EXP[EXP_ID.会話経験] ?? 0) + 1;
-    advanceTimeTicks(state, 30);
-    return { result: "success", events };
+    const reply = typeof selection === "string" ? resolveAdvice(state, slot, selection, rng, router) : undefined;
+    if (!reply) return { result: "cancel", events };
+    events.push({ kind: "NARRATION", timestamp: 0, text: reply.text }, ...advanceTimeTicks(state, 10));
+    return { result: reply.success ? "success" : "failed", events };
   }
 
   if (slot.kind === "common" && (slot.localId === 17 || slot.localId === 18)) {
@@ -1880,20 +2012,25 @@ export function executeCommissionCore(
       return { result: "success", events };
     }
 
-    if (slot.clientId === 1 && slot.localId === 103) {
-      const alcohol = ALCOHOL_ITEMS.find((id) => itemCount(state, id) >= 10);
-      if (alcohol === undefined) return { result: "cancel", events };
-      removeItem(state, alcohol, 10);
-      state.flagStore[FLAG_ID.宴会差し入れ] = alcohol;
-      settleUniqueSource(state, 1, { [SOURCE_ID.歓楽]: 500 });
-      advanceTimeTicks(state, 10);
+    if (isBanquetDelivery(slot)) {
+      if (selectedAlcohol === undefined || !banquetAlcoholChoices(state).includes(selectedAlcohol) ||
+          !matchesBanquet(state, slot.sub) || commissionStatus(state, 1) !== COMMISSION_PROGRESS.Active) {
+        return { result: "cancel", events };
+      }
+      const bonus = supplyShrineBanquet(state, selectedAlcohol, rng);
+      if (bonus === undefined) return { result: "cancel", events };
+      removeItem(state, selectedAlcohol, 10);
+      events.push({ kind: "NARRATION", timestamp: state.time.tickValue,
+        text: `%CALLNAME:MASTER%把十瓶${alcoholName(selectedAlcohol)}交给了%CALLNAME:TARGET%。宴会规模 +${bonus}，现为 ${state.flagStore[FLAG_ID.宴会规模]}。` });
       return { result: "success", events };
     }
 
     if (slot.clientId === 29 && slot.localId === 101) {
-      if (!removeAnyItems(state, ALCOHOL_ITEMS, 3)) return { result: "cancel", events };
+      if (selectedAlcohol === undefined || !drinkableAlcoholIds(state).includes(selectedAlcohol) ||
+          itemCount(state, selectedAlcohol) < 3) return { result: "cancel", events };
+      removeItem(state, selectedAlcohol, 3);
+      events.push({ kind: "NARRATION", timestamp: 0, text: `把三瓶${alcoholName(selectedAlcohol)}交给了%CALLNAME:TARGET%。` });
       settleUniqueSource(state, 29, { [SOURCE_ID.歓楽]: 2000 });
-      advanceTimeTicks(state, 10);
       return { result: "success", events };
     }
 
@@ -1934,7 +2071,9 @@ export function executeCommissionCore(
         advanceTimeTicks(state, 120);
         return { result: "success", events };
       case "49:101":
-        break;
+      case "49:102":
+      case "49:103":
+        return { result: "success", events };
       case "76:101":
         addBase(state, 0, BASE_ID.体力, -100);
         addBase(state, 0, BASE_ID.気力, -50);
@@ -2047,6 +2186,8 @@ export function applyCommissionReport(
     // 一般依頼17/18 失敗時: 好感 -5 / 信頼 -5 (`一般17.ERB:203-207`,
     // `一般18.ERB:289-293`).
     else if (slot.localId === 101) changeRelation(state, slot.clientId, -5, -3);
+    else if (slot.localId === 12) changeRelation(state, slot.clientId, -3, -2);
+    else if (slot.localId === 16) changeRelation(state, slot.clientId, 0, -1);
     else if (slot.localId === 14) changeRelation(state, slot.clientId, -5, -5);
     else if (slot.kind === "common" && (slot.localId === 17 || slot.localId === 18)) {
       changeRelation(state, slot.clientId, -5, -5);
@@ -2102,8 +2243,10 @@ export function applyCommissionReport(
     changeRelation(state, target, 25, 15);
     grant(state, 3200);
   } else if (slot.kind === "common" && slot.localId === 12) {
-    changeRelation(state, slot.clientId, 30, 15);
-    grant(state, 1000 + ability(state, slot.targetCharaNum ?? 0, ABL_ID.战斗能力) * 500);
+    const reward = huntReward(ability(state, slot.targetCharaNum ?? 0, ABL_ID.战斗能力), rng);
+    settleUniqueSource(state, slot.clientId, { [SOURCE_ID.歓楽]: reward.joy });
+    changeRelation(state, slot.clientId, reward.favor, reward.trust);
+    grant(state, reward.money);
   } else if (slot.kind === "common" && slot.localId === 13) {
     changeRelation(state, slot.clientId, 30, 20);
     addItem(state, ITEM_HIGH_INGREDIENT, 3);
@@ -2121,8 +2264,10 @@ export function applyCommissionReport(
     changeRelation(state, slot.clientId, 50, 20);
     grant(state, 20000);
   } else if (slot.kind === "common" && slot.localId === 16) {
-    changeRelation(state, slot.clientId, 30, 15);
-    grantRandomMaterial(state, rng, 1);
+    changeRelation(state, slot.clientId, 0, 5 + ability(state, slot.clientId, ABL_ID.親密));
+    const client = state.charas[slot.clientId]!;
+    if ((client.state.TALENT[TALENT_ID.心情] ?? 0) < 0) adjustMood(state, slot.clientId, 1);
+    addItem(state, rng.pick(adviceProduce).cropId, 1);
   } else if (slot.kind === "common" && slot.localId === 17) {
     // 一般依頼17_あれがたべたい.ERB:190-202 — 好感 +25 / 信頼 +25 / ¥2500,
     // and 大成功 (おまけ) adds another +15 / +15 / ¥1000.
@@ -2173,17 +2318,14 @@ export function applyCommissionReport(
         break;
       case "15:101":
         grant(state, 1000);
-        if (findCommissionDef(slot.kind, slot.localId, slot.clientId)?.noReport) {
-          changeRelation(state, slot.clientId, 15, 7);
-        } else {
-          changeRelation(state, target, 20, 10);
-        }
+        changeRelation(state, slot.clientId, 20, 10);
         break;
       case "23:101":
         grant(state, 20000);
         changeRelation(state, slot.clientId, 20, 10);
         break;
       case "29:101":
+        adjustMood(state, target, 1);
         grant(state, 5000);
         changeRelation(state, target, 30, 10);
         break;
@@ -2288,6 +2430,7 @@ export function setCommissionExecutionResult(
 }
 
 export function reportCommission(state: GameState, slot: CommissionSlot, rng: CommissionRng): LetterMaterialReward[] {
+  if (!validCommissionSlot(state, slot) || findSlotByClient(state, slot.clientId) !== slot) return [];
   const status = commissionStatus(state, slot.clientId);
   if (status === COMMISSION_PROGRESS.Completed) {
     const granted = applyCommissionReport(state, slot, true, rng);

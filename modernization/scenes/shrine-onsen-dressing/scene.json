@@ -1,0 +1,12 @@
+{
+  "id": "shrine-onsen-dressing",
+  "location": "神社:温泉・脱衣所",
+  "displayName": "博麗神社 温泉・脱衣所",
+  "intro": "温泉前的脱衣所，木质衣笼排列在墙边。",
+  "exits": [
+    { "commandNo": 10800, "toLocation": "神社:参道", "label": "返回 参道" },
+    { "commandNo": 10802, "toLocation": "神社:温泉", "label": "前往 温泉" },
+    { "commandNo": 10804, "toLocation": "神社:鎮守之森", "label": "前往 鎮守之森" }
+  ],
+  "backgroundImage": "scenes/shrine-onsen-dressing.webp"
+}

@@ -117,6 +117,12 @@ function storedOrDerived(stored: number | undefined, derived: number): number {
 /** Refresh all 10 `GENSOKYO_*_SYSTEM` arrays from the current common weather. */
 export function qolRegionChangeWeatherSystem(state: GameState): void {
   const w = ensureWeatherState(state);
+  const cleared = w.banquetClearDay === state.time.dayIndex && w.forbiddenChangeWeather &&
+    !state.scheduledWeatherIncidents?.some(x => x.status === "active") ? w.forcedRegionId : undefined;
+  if (cleared === undefined) {
+    delete w.forcedRegionId;
+    delete w.banquetClearDay;
+  }
   const commonWeather = commonWeatherFrom(state, w);
   const commonRainbow = commonRainbowFrom(w);
   const commonWind = commonWindFrom(w);
@@ -126,6 +132,25 @@ export function qolRegionChangeWeatherSystem(state: GameState): void {
     w.gensokyoRainbowSystem[region] = rainbowForRegion(region, commonRainbow);
     w.gensokyoWindVeSystem[region] = windForRegion(region, commonWind);
   }
+  if (cleared !== undefined) {
+    w.gensokyoWeatherSystem[cleared] = WEATHER_ID.少云;
+    w.gensokyoWindVeSystem[cleared] = WIND_ID.无风;
+    w.gensokyoRainbowSystem[cleared] = RAINBOW_ID.无虹;
+  }
+}
+
+/** EVENTCOMEND.ERB:493. Only the party region may change; a spell already
+ * in force or a scheduled narrative incident has priority at its start tick. */
+export function clearBanquetWeather(state: GameState, venue: string): boolean {
+  if (state.weather?.forbiddenChangeWeather || state.scheduledWeatherIncidents?.some(i =>
+    (i.status === "active" || i.status === "scheduled") && i.startTick <= state.time.tickValue && state.time.tickValue < i.endTick)) return false;
+  const w = ensureWeatherState(state);
+  qolForceSetRegionWeatherSystem(state, WEATHER_ID.少云, venue);
+  qolForceSetRegionRainbowSystem(state, RAINBOW_ID.无虹, venue);
+  qolForceSetRegionWindVeSystem(state, WIND_ID.无风, venue);
+  w.forbiddenChangeWeather = 1;
+  w.banquetClearDay = state.time.dayIndex;
+  return true;
 }
 
 /** Pure selector for the weather at `location` without mutating GameState. */
@@ -141,9 +166,11 @@ export function currentRegionWeather(
   const derivedWeather = weatherForRegion(regionId, commonWeather);
   const derivedRainbow = rainbowForRegion(regionId, commonRainbow);
   const derivedWind = windForRegion(regionId, commonWind);
-  const weatherIndex = storedOrDerived(w?.gensokyoWeatherSystem[regionId], derivedWeather);
-  const rainbowIndex = storedOrDerived(w?.gensokyoRainbowSystem[regionId], derivedRainbow);
-  const windIndex = storedOrDerived(w?.gensokyoWindVeSystem[regionId], derivedWind);
+  const forced = w?.forcedRegionId === regionId;
+  // Zero is a valid explicit setting (clear weather/no wind/no rainbow).
+  const weatherIndex = forced ? w?.gensokyoWeatherSystem[regionId] ?? derivedWeather : storedOrDerived(w?.gensokyoWeatherSystem[regionId], derivedWeather);
+  const rainbowIndex = forced ? w?.gensokyoRainbowSystem[regionId] ?? derivedRainbow : storedOrDerived(w?.gensokyoRainbowSystem[regionId], derivedRainbow);
+  const windIndex = forced ? w?.gensokyoWindVeSystem[regionId] ?? derivedWind : storedOrDerived(w?.gensokyoWindVeSystem[regionId], derivedWind);
 
   return {
     regionId,
@@ -179,7 +206,10 @@ export function qolForceSetRegionWeatherSystem(
   weatherIndex: number,
   location = state.master.location,
 ): void {
-  ensureWeatherState(state).gensokyoWeatherSystem[regionIdOfLocation(location)] = weatherIndex;
+  const weather = ensureWeatherState(state);
+  const regionId = regionIdOfLocation(location);
+  weather.gensokyoWeatherSystem[regionId] = weatherIndex;
+  weather.forcedRegionId = regionId;
 }
 
 export function qolForceSetRegionRainbowSystem(

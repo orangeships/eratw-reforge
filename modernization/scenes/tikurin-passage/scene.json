@@ -1,0 +1,43 @@
+{
+  "id": "tikurin-passage",
+  "location": "永遠亭:走廊",
+  "displayName": "永遠亭 走廊",
+  "intro": "通往庭院的走廊，可以望见永远亭的内院。",
+  "exits": [
+    {
+      "commandNo": 14031,
+      "toLocation": "永遠亭:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 14032,
+      "toLocation": "永遠亭:空的部屋",
+      "label": "前往 空的部屋"
+    },
+    {
+      "commandNo": 14033,
+      "toLocation": "永遠亭:永琳私室",
+      "label": "前往 永琳私室"
+    },
+    {
+      "commandNo": 14034,
+      "toLocation": "永遠亭:輝夜私室",
+      "label": "前往 輝夜私室"
+    },
+    {
+      "commandNo": 14035,
+      "toLocation": "永遠亭:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 14036,
+      "toLocation": "永遠亭:庫房",
+      "label": "前往 庫房"
+    },
+    {
+      "commandNo": 14037,
+      "toLocation": "永遠亭:庭",
+      "label": "前往 庭"
+    }
+  ]
+}

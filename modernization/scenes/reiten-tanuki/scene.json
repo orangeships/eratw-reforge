@@ -1,0 +1,13 @@
+{
+  "id": "reiten-tanuki",
+  "location": "命蓮寺:猯藏の棲家",
+  "displayName": "命蓮寺 猯藏の棲家",
+  "intro": "猯藏的居所，充滿了狸貓的趣味裝飾。",
+  "exits": [
+    {
+      "commandNo": 11018,
+      "toLocation": "命蓮寺:境内",
+      "label": "前往 境内"
+    }
+  ]
+}

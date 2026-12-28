@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>eraTW ASCII 主界面原型</title>
+<style>
+  /* ASCII glyphs come from MS Gothic (the original Emuera face, exactly 0.5em);
+     everything else from a GB-monospace CJK face (exactly 1em). That 1:2 ratio
+     is what lets every panel align on a character grid. */
+  @font-face {
+    font-family: "EraHalf";
+    src: local("MS Gothic"), local("MS-Gothic"), local("ＭＳ ゴシック");
+    unicode-range: U+0020-005B, U+005D-007E; /* MS Gothic draws 0x5C as a yen sign */
+  }
+  :root {
+    --fs: 16px;
+    --lh: 20px;
+    --fg: #c8c8c8;
+    --hi: #ffffff;
+    --dim: #6c6c6c;
+    --faint: #3a3a3a;
+    --cyan: #5fd7ff;
+    --yellow: #ffd75f;
+    --green: #87d787;
+    --blue: #8787ff;
+    --red: #ff5f5f;
+    --pink: #ff87af;
+    --purple: #af87ff;
+    --orange: #ffaf5f;
+    --s1: #1e1e1e;
+    --s2: #2c2c2c;
+    --s3: #3e3e3e;
+    --s4: #555555;
+    --s5: #707070;
+    --edge: #485868;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%;
+    background: #000; color: var(--fg);
+    font-family: "EraHalf", "SimHei", "MS Gothic", monospace;
+    font-size: var(--fs); line-height: var(--lh);
+    overflow: hidden;
+    -webkit-font-smoothing: none;
+  }
+  pre { margin: 0; font: inherit; }
+  .c-dim { color: var(--dim); } .c-faint { color: var(--faint); } .c-hi { color: var(--hi); }
+  .c-cyan { color: var(--cyan); } .c-yellow { color: var(--yellow); } .c-green { color: var(--green); }
+  .c-blue { color: var(--blue); } .c-red { color: var(--red); } .c-pink { color: var(--pink); }
+  .c-purple { color: var(--purple); } .c-orange { color: var(--orange); }
+
+  .app {
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 2px 1ch 8px;
+  }
+  .app > * { min-width: 0; }
+  .row { white-space: pre; overflow: hidden; height: var(--lh); }
+  .rule { white-space: nowrap; overflow: hidden; height: var(--lh); color: var(--faint); }
+  .split { display: flex; justify-content: space-between; white-space: pre; height: var(--lh); }
+
+  .mid {
+    display: grid;
+    grid-template-columns: 50ch minmax(0, 1fr) 56ch;
+    column-gap: 2ch;
+    min-height: 0;
+  }
+  .col { min-height: 0; overflow: hidden; white-space: pre; }
+  .col--right { display: flex; flex-direction: column; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; white-space: pre-wrap; word-break: break-all; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+
+  .head { display: flex; white-space: pre; height: var(--lh); cursor: default; }
+  .head .fill { flex: 1; overflow: hidden; white-space: nowrap; color: var(--faint); }
+  .head .tog { cursor: pointer; color: var(--dim); }
+  .head .tog:hover { background: var(--fg); color: #000; }
+  .head .title { color: var(--cyan); }
+  .head .act { color: var(--dim); cursor: pointer; }
+  .head .act:hover { background: var(--fg); color: #000; }
+  .sec { margin-bottom: var(--lh); }
+  .sec.closed .body { display: none; }
+
+  .btn { cursor: pointer; }
+  .btn:hover, .btn.kbd { background: var(--fg); color: #000; }
+  .btn.off { color: var(--faint); }
+  .btn.off:hover { color: #000; }
+
+  /* center stage */
+  .stage { position: relative; min-height: 0; overflow: hidden; }
+  .stage pre { position: absolute; inset: 0; white-space: pre; overflow: hidden; pointer-events: none; }
+  .s1 { color: var(--s1); } .s2 { color: var(--s2); } .s3 { color: var(--s3); }
+  .s4 { color: var(--s4); } .s5 { color: var(--s5); } .se { color: var(--edge); }
+  .stage__title { position: absolute; left: 0; right: 0; top: 0; text-align: center; white-space: pre; color: var(--dim); }
+  .stage__title b { font-weight: normal; color: var(--hi); }
+  .cast {
+    position: absolute; left: 0; right: 0; bottom: var(--lh);
+    display: flex; justify-content: center; align-items: flex-end; gap: 6ch;
+  }
+  .actor { position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+  .actor__img {
+    width: 360px; height: 360px;
+    background-repeat: no-repeat;
+    clip-path: inset(var(--reveal, 0%) 0 0 0);
+  }
+  .actor:not(.sel) .actor__img { filter: brightness(.62); }
+  .actor__mask { position: absolute; left: 0; top: 0; width: 360px; height: 360px; white-space: pre; pointer-events: none; }
+  .actor__name { white-space: pre; margin-top: 2px; }
+  .actor.sel .actor__name { background: var(--name); color: #000; }
+  .actor:not(.sel):hover .actor__name { color: var(--hi); }
+
+  .banner { position: absolute; left: 0; right: 0; top: 38%; text-align: center; white-space: pre; color: var(--hi); pointer-events: none; }
+
+  .float {
+    position: absolute; white-space: pre; pointer-events: none; color: var(--yellow);
+    animation: float-up 1.2s steps(6) forwards;
+  }
+  @keyframes float-up {
+    0% { transform: translateY(0); opacity: 1; }
+    70% { opacity: 1; }
+    100% { transform: translateY(calc(var(--lh) * -2)); opacity: 0; }
+  }
+
+  /* text effects: stepped timing on purpose — motion moves in discrete hops like a terminal */
+  .fx-wave { display: inline-block; animation: wave 1.1s steps(4) infinite; animation-delay: calc(var(--i) * -0.12s); }
+  @keyframes wave { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-3px); } 75% { transform: translateY(2px); } }
+  .fx-shake { display: inline-block; animation: shake .18s steps(2) 6; animation-delay: calc(var(--i) * .02s); }
+  @keyframes shake { 0% { transform: translate(1px, 0); } 50% { transform: translate(-1px, 1px); } 100% { transform: translate(0, -1px); } }
+  .fx-blink { animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .jolt { animation: jolt .32s steps(4); }
+  @keyframes jolt { 0% { transform: translateX(1ch); } 25% { transform: translateX(-1ch); } 50% { transform: translateX(.5ch); } 75% { transform: translateX(-.5ch); } 100% { transform: none; } }
+
+  .cursor { animation: blink 1s steps(1) infinite; color: var(--fg); }
+  .line-sys { color: var(--dim); }
+  .line-gain { color: var(--yellow); }
+
+  /* time stop: the whole frame drops to monochrome, scene chars go negative-blue */
+  .app.timestop { filter: grayscale(1) contrast(1.08); }
+  .app.timestop .stage pre.bg span { color: #4a6a8a !important; }
+  .app.timestop .stage pre.bg .se { color: #9fc8ff !important; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header id="top"></header>
+  <main class="mid">
+    <aside class="col" id="left"></aside>
+    <section class="stage" id="stage">
+      <pre class="bg" id="scene-bg"></pre>
+      <pre id="scene-fx"></pre>
+      <div class="stage__title" id="stage-title"></div>
+      <div class="cast" id="cast"></div>
+      <div class="banner" id="banner"></div>
+    </section>
+    <aside class="col col--right" id="right">
+      <div class="sec" id="sec-scene"></div>
+      <div class="sec" id="sec-hist" style="flex:1;min-height:0;display:flex;flex-direction:column;margin:0">
+        <div id="hist-head"></div>
+        <div class="scroll body" id="history"></div>
+      </div>
+    </aside>
+  </main>
+  <footer id="bottom"></footer>
+</div>
+
+<script>
+/* ============================================================
+ * 1. cell layout primitives
+ * ASCII = 1 cell, halfwidth katakana = 1 cell, everything else = 2 cells.
+ * Matches the font stack above (MS Gothic for ASCII, GB-monospace for the rest).
+ * ============================================================ */
+const cellsOf = (ch) => {
+  const cp = ch.codePointAt(0);
+  if (cp <= 0x7e) return 1;
+  if (cp >= 0xff61 && cp <= 0xff9f) return 1;
+  return 2;
+};
+const width = (s) => { let w = 0; for (const ch of s) w += cellsOf(ch); return w; };
+const padR = (s, n) => s + " ".repeat(Math.max(0, n - width(s)));
+const padL = (s, n) => " ".repeat(Math.max(0, n - width(s))) + s;
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const span = (cls, s) => `<span class="${cls}">${esc(s)}</span>`;
+const RULE = (ch) => ch.repeat(400);
+
+function bar(value, max, cells, color) {
+  const n = Math.max(0, Math.min(cells, Math.round((value / max) * cells)));
+  return span("c-dim", "[") + span(color, "=".repeat(n)) + span("c-faint", ".".repeat(cells - n)) + span("c-dim", "]");
+}
+
+function rank(v) {
+  if (v >= 5000) return ["A", "c-red"];
+  if (v >= 1500) return ["B", "c-orange"];
+  if (v >= 500) return ["C", "c-yellow"];
+  return ["D", "c-dim"];
+}
+
+/* section header in the original `▼[一][Status]-----[能力显示]` shape */
+function header(id, title, action) {
+  const sec = document.getElementById(id);
+  const closed = sec && sec.classList.contains("closed");
+  return `<div class="head"><span class="tog" data-toggle="${id}">[${closed ? "+" : "-"}]</span>` +
+    `<span class="title">[${esc(title)}]</span><span class="fill">${RULE("-")}</span>` +
+    (action ? `<span class="act" data-act="${esc(action)}">[${esc(action)}]</span>` : "") + `</div>`;
+}
+
+/* ============================================================
+ * 2. demo state (shape mirrors GameState slices the real panels read)
+ * ============================================================ */
+const CHARAS = {
+  1:  { name: "灵梦", color: "#FF4500", sheet: "/portraits/1.webp",  rect: [0, 0, 180, 180], hp: 2600, hpMax: 3000, qi: 1400, qiMax: 1500,
+        love: 2088, trust: 385, work: "家事", hours: "平日 18时~21时", place: "厨房", battle: ["C", 2],
+        palam: { 快C: 0, 快V: 0, 快A: 0, 快B: 0, 恭顺: 320, 情欲: 0, 屈服: 90, 习得: 0, 羞耻: 0, 好意: 1250, 优越: 0, 反感: 0 } },
+  11: { name: "魔理沙", color: "#FFD700", sheet: "/portraits/11.webp", rect: [0, 0, 180, 180], hp: 2100, hpMax: 2400, qi: 1800, qiMax: 1900,
+        love: 640, trust: 120, work: "收集蘑菇", hours: "平日 9时~15时", place: "魔法之森", battle: ["B", 5],
+        palam: { 快C: 0, 快V: 0, 快A: 0, 快B: 0, 恭顺: 40, 情欲: 0, 屈服: 0, 习得: 0, 羞耻: 0, 好意: 480, 优越: 210, 反感: 0 } },
+};
+const SCENES = {
+  keidai: { title: "博麗神社", sub: "境内", img: "/scenes/shrine-keidai.webp", cast: [1, 11],
+            intro: "铺着砂砾的广场。扫帚靠在墙边。",
+            ambient: ["大树的影子盖住了半个境内。", "灵梦坐在走廊边，脚尖一下一下点着地。", "魔理沙的扫帚斜靠在石灯笼上。"] },
+  torii:  { title: "博麗神社", sub: "鳥居", img: "/scenes/shrine-torii.webp", cast: [11],
+            intro: "朱红的鸟居下，石阶一路通向山脚。",
+            ambient: ["风从山下吹上来，带着一点湿气。", "魔理沙在鸟居柱子上靠着，把帽檐压得很低。"] },
+};
+const S = {
+  minute: 7 * 60 + 10, money: 2300, sceneId: "keidai", target: 1,
+  master: { hp: 3100, hpMax: 3500, qi: 3200, qiMax: 3500, sei: 1465, seiMax: 3000 },
+  fortune: 711, timestop: false, lastCmd: "会话",
+  filters: { 性骚扰: true, 家务: true, 剧本: true },
+};
+
+const ACT = [
+  [300, "会话"], [301, "泡茶"], [302, "身体接触"], [303, "道歉"], [304, "帮忙干活"],
+  [309, "摸头"], [311, "拥抱"], [332, "劝酒"], [333, "听牢骚"], [351, "带出去"],
+  [410, "扫除"], [413, "制作料理"], [414, "吃饭"], [434, "神签"], [440, "等待"],
+  [490, "道具"], [495, "眺望天空"], [496, "使用收音机"],
+];
+const EX = [
+  [400, "移动"], [405, "外出"], [402, "就寝"], [403, "休憩"], [406, "日记本"],
+  [355, "时间停止"], [802, "变更对象"], [803, "能力显示"], [900, "AI对话"],
+];
+
+/* ============================================================
+ * 3. panels
+ * ============================================================ */
+function clockText() {
+  const h = Math.floor(S.minute / 60) % 24, m = S.minute % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+function renderTop() {
+  const sc = SCENES[S.sceneId];
+  const castNames = sc.cast.map((n) => `<span class="btn" data-pick="${n}" style="color:${CHARAS[n].color}">[${esc(CHARAS[n].name)}]</span>`).join("");
+  const remain = 6666 - (S.minute - 7 * 60) * 3;
+  document.getElementById("top").innerHTML =
+    `<div class="split"><span>` +
+      `春之月 2日(${span("c-red", "日")}) <span id="clock">${clockText()}</span> (辰时-朝-)  晴  气温 18.5C  ` +
+      `&lt;${span("c-cyan", "可吃饭")} ${span("c-cyan", "可吃点心")}&gt;` +
+    `</span><span>所持金 ${span("c-yellow", S.money.toLocaleString())}</span></div>` +
+    `<div class="row">${bar(remain, 6666, 40, "c-blue")}(${padL(String(remain), 5)}/ 6666) ` +
+      `${S.timestop ? span("c-cyan", "[时间停止中]") : "[时间停止可]"} [催眠发动可]</div>` +
+    `<div class="row">${esc(sc.title)} - ${esc(sc.sub)} -   ${castNames}</div>` +
+    `<div class="rule">${RULE("=")}</div>`;
+}
+
+function renderLeft() {
+  const t = CHARAS[S.target];
+  const m = S.master;
+  const [lr, lc] = rank(t.love), [tr, tc] = rank(t.trust * 5);
+  const palamKeys = Object.keys(t.palam);
+  const palamRows = [];
+  for (let i = 0; i < palamKeys.length; i += 2) {
+    const cell = (k) => {
+      if (!k) return "";
+      const v = t.palam[k];
+      const lv = v >= 1000 ? 2 : v >= 300 ? 1 : 0;
+      return padR(k, 5) + span("c-dim", `Lv${lv} `) + bar(v, 2000, 6, v ? "c-purple" : "c-faint") + padL(String(v), 6);
+    };
+    palamRows.push(cell(palamKeys[i]) + "   " + cell(palamKeys[i + 1]));
+  }
+  const nameCol = (s) => `<span style="color:${t.color}">${esc(padR(s, 8))}</span>`;
+  document.getElementById("left").innerHTML =
+    `<div class="sec" id="sec-obj">${header("sec-obj", "对象情报", "立绘更新")}<div class="body" id="obj-body">` +
+      `<div class="row">${nameCol(t.name)}好感度 ${span(lc, lr)} <span id="v-love">${padL(String(t.love), 5)}</span>  信赖度 ${span(tc, tr)} <span id="v-trust">${padL(String(t.trust), 4)}</span></div>` +
+      `<div class="row">工作情报 ${esc(t.work)}  ${esc(t.hours)}</div>` +
+      `<div class="row">工作地点 ${esc(t.place)}   战斗能力 ${span("c-yellow", t.battle[0])} ${t.battle[1]}</div>` +
+    `</div></div>` +
+    `<div class="sec" id="sec-status">${header("sec-status", "Status", "能力显示")}<div class="body">` +
+      `<div class="row">${padR("你", 8)}体 ${bar(m.hp, m.hpMax, 20, "c-green")} ${padL(String(m.hp), 5)}</div>` +
+      `<div class="row">${padR("", 8)}气 ${bar(m.qi, m.qiMax, 20, "c-blue")} ${padL(String(m.qi), 5)}</div>` +
+      `<div class="row">${padR("", 8)}精 ${bar(m.sei, m.seiMax, 20, "c-cyan")} ${padL(String(m.sei), 5)}</div>` +
+      `<div class="row">${nameCol(t.name)}体 ${bar(t.hp, t.hpMax, 20, "c-green")} ${padL(String(t.hp), 5)}</div>` +
+      `<div class="row">${padR("", 8)}气 <span id="t-qi-bar">${bar(t.qi, t.qiMax, 20, "c-blue")}</span> <span id="v-qi">${padL(String(t.qi), 5)}</span></div>` +
+      `<div class="row">情绪  ${span("c-pink", "? ? ?")}       理性 ${span("c-yellow", "*****")}</div>` +
+      `<div class="row">${span("c-yellow", `<今日运势: ${S.fortune}>`)}</div>` +
+    `</div></div>` +
+    `<div class="sec" id="sec-palam">${header("sec-palam", "Palam")}<div class="body">` +
+      palamRows.map((r) => `<div class="row">${r}</div>`).join("") +
+    `</div></div>` +
+    `<div class="sec" id="sec-look">${header("sec-look", "Look", "显示设定")}<div class="body">` +
+      `<div class="row">【上半身】巫女服</div><div class="row">【下半身】红裙  白袜</div>` +
+    `</div></div>`;
+}
+
+function renderScenePanel() {
+  const sc = SCENES[S.sceneId];
+  const el = document.getElementById("sec-scene");
+  el.innerHTML = header("sec-scene", "场景") + `<div class="body" id="scene-body"></div>`;
+  const body = document.getElementById("scene-body");
+  body.style.whiteSpace = "pre-wrap";
+  typeInto(body, [{ text: sc.intro, cls: "" }, { text: pick(sc.ambient), cls: "c-dim" }], 22);
+  document.getElementById("hist-head").innerHTML = header("sec-hist", "历史");
+}
+
+function renderBottom() {
+  const item = ([no, label]) => {
+    const text = no === 355 && S.timestop ? "解除时停" : label;
+    return `<span class="btn" data-cmd="${no}" style="display:inline-block;width:20ch;height:var(--lh);vertical-align:top;white-space:pre">${esc(padR(`[${no}] ${text}`, 20))}</span>`;
+  };
+  const filters = Object.entries(S.filters)
+    .map(([k, on]) => `<span class="btn ${on ? "" : "off"}" data-filter="${esc(k)}">[${esc(k)}]</span>`).join(" ");
+  document.getElementById("bottom").innerHTML =
+    `<div class="rule">${RULE("-")}</div>` +
+    `<div class="row"><span class="c-dim">过滤 </span>${filters}</div>` +
+    `<div style="white-space:normal">${ACT.map(item).join("")}</div>` +
+    `<div class="head"><span class="fill">${RULE("-")}</span></div>` +
+    `<div style="white-space:normal">${EX.map(item).join("")}</div>` +
+    `<div class="split"><span class="c-dim">＜上回指令:${esc(S.lastCmd)}＞</span>` +
+      `<span>&gt; <span id="input"></span><span class="cursor">_</span></span></div>`;
+}
+
+/* ============================================================
+ * 4. ASCII field: image -> character grid (luminance ramp + Sobel edges)
+ * ============================================================ */
+const RAMP = " .,:;-~=+*#";
+let CELL_W = 8, CELL_H = 20;
+function measureCell() {
+  const probe = document.createElement("span");
+  probe.textContent = "0".repeat(100);
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+  document.body.appendChild(probe);
+  CELL_W = probe.getBoundingClientRect().width / 100;
+  CELL_H = parseFloat(getComputedStyle(document.body).lineHeight);
+  probe.remove();
+}
+
+const imageCache = new Map();
+function loadImage(src) {
+  if (!imageCache.has(src)) {
+    imageCache.set(src, new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }));
+  }
+  return imageCache.get(src);
+}
+
+/* returns rows of {ch, cls} — cls drives the gray level so the scene stays a dim backdrop */
+function asciify(img, cols, rows, crop, opts = {}) {
+  const SUB = 4;
+  const cv = document.createElement("canvas");
+  cv.width = cols * SUB; cv.height = rows * SUB;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  const [sx, sy, sw, sh] = crop;
+  // cover-fit the crop into the cell grid's true pixel aspect
+  const targetAspect = (cols * CELL_W) / (rows * CELL_H);
+  let cw = sw, ch = sw / targetAspect;
+  if (ch > sh) { ch = sh; cw = sh * targetAspect; }
+  g.drawImage(img, sx + (sw - cw) / 2, sy + (sh - ch) / (opts.anchorTop ? 1e9 : 2), cw, ch, 0, 0, cv.width, cv.height);
+  const d = g.getImageData(0, 0, cv.width, cv.height).data;
+  const L = new Float32Array(cols * rows), A = new Float32Array(cols * rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let sum = 0, alpha = 0;
+    for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) {
+      const p = ((y * SUB + j) * cv.width + (x * SUB + i)) * 4;
+      const a = d[p + 3] / 255;
+      sum += (0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]) / 255 * a;
+      alpha += a;
+    }
+    L[y * cols + x] = sum / (SUB * SUB);
+    A[y * cols + x] = alpha / (SUB * SUB);
+  }
+  const at = (x, y) => L[Math.min(rows - 1, Math.max(0, y)) * cols + Math.min(cols - 1, Math.max(0, x))];
+  const out = [];
+  for (let y = 0; y < rows; y++) {
+    const line = [];
+    for (let x = 0; x < cols; x++) {
+      const l = L[y * cols + x];
+      if (opts.useAlpha && A[y * cols + x] < 0.35) { line.push({ ch: " ", cls: "" }); continue; }
+      const gx = -at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1) + at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1);
+      const gy = -at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1) + at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1);
+      const mag = Math.hypot(gx, gy);
+      if (mag > 1.5) {
+        const ang = ((Math.atan2(gy, gx) * 180 / Math.PI) + 180) % 180;
+        const ch = ang < 22.5 || ang >= 157.5 ? "|" : ang < 67.5 ? "\\" : ang < 112.5 ? "-" : "/";
+        line.push({ ch, cls: "se" });
+        continue;
+      }
+      const idx = Math.min(RAMP.length - 1, Math.floor(l * RAMP.length));
+      const cls = l < 0.3 ? "s1" : l < 0.5 ? "s2" : l < 0.68 ? "s3" : l < 0.85 ? "s4" : "s5";
+      line.push({ ch: RAMP[idx], cls });
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+function gridHtml(grid) {
+  const parts = [];
+  for (const line of grid) {
+    let run = "", cls = null;
+    const flush = () => { if (run) parts.push(cls ? `<span class="${cls}">${esc(run)}</span>` : esc(run)); run = ""; };
+    for (const c of line) { if (c.cls !== cls) { flush(); cls = c.cls; } run += c.ch; }
+    flush();
+    parts.push("\n");
+  }
+  return parts.join("");
+}
+
+/* ============================================================
+ * 5. scene layer: backdrop, particles, wind, transitions
+ * ============================================================ */
+let field = null, fieldCols = 0, fieldRows = 0;
+const particles = [];
+const gusts = [];
+const NOISE = "!#$%&*+-/:;<=>?@[]^_{|}~";
+const rnd = (n) => Math.floor(Math.random() * n);
+const pick = (a) => a[rnd(a.length)];
+
+async function buildField(sceneId) {
+  const st = document.getElementById("stage");
+  fieldCols = Math.floor(st.clientWidth / CELL_W);
+  fieldRows = Math.floor(st.clientHeight / CELL_H);
+  const img = await loadImage(SCENES[sceneId].img);
+  return asciify(img, fieldCols, fieldRows, [0, 0, img.width, img.height]);
+}
+
+function decodeIn(target, dur = 900) {
+  // every cell resolves from noise at its own moment, sweeping left->right with jitter
+  const start = performance.now();
+  const bg = document.getElementById("scene-bg");
+  const delay = target.map((line, y) => line.map((_, x) => (x / fieldCols) * 0.6 + Math.random() * 0.4));
+  return new Promise((done) => {
+    const tick = (now) => {
+      const p = Math.min(1, (now - start) / dur);
+      const g = target.map((line, y) => line.map((c, x) => {
+        const d = delay[y][x];
+        if (p >= d) return c;
+        if (p >= d - 0.12) return { ch: pick(NOISE), cls: "se" };
+        return { ch: " ", cls: "" };
+      }));
+      bg.innerHTML = gridHtml(g);
+      if (p < 1) requestAnimationFrame(tick); else done();
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+function wipeTo(from, to, dur = 1100) {
+  // column rain: a noise front falls through each column, new scene behind it
+  const start = performance.now();
+  const bg = document.getElementById("scene-bg");
+  const offs = Array.from({ length: fieldCols }, () => Math.random() * 0.45);
+  return new Promise((done) => {
+    const tick = (now) => {
+      const p = Math.min(1, (now - start) / dur);
+      const g = to.map((line, y) => line.map((c, x) => {
+        const front = ((p - offs[x]) / 0.55) * (fieldRows + 6);
+        if (y < front - 4) return c;
+        if (y < front) return { ch: pick(NOISE), cls: y > front - 1.5 ? "c-hi" : "se" };
+        return from[y]?.[x] ?? { ch: " ", cls: "" };
+      }));
+      bg.innerHTML = gridHtml(g);
+      if (p < 1) requestAnimationFrame(tick); else done();
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+function spawnParticle(anywhere) {
+  particles.push({
+    x: anywhere ? rnd(fieldCols) : -2 - rnd(10),
+    y: anywhere ? rnd(fieldRows) : rnd(fieldRows * 0.7),
+    vx: 0.25 + Math.random() * 0.5,
+    vy: 0.05 + Math.random() * 0.18,
+    ph: Math.random() * 6.28,
+    ch: pick(["'", "'", ",", ".", "*", "`"]),
+    cls: Math.random() < 0.35 ? "c-pink" : "c-dim",
+  });
+}
+
+let lastFx = 0;
+function fxLoop(now) {
+  requestAnimationFrame(fxLoop);
+  if (now - lastFx < 66 || !fieldCols) return; // ~15 fps: ASCII motion reads better choppy
+  lastFx = now;
+  if (!S.timestop) {
+    if (particles.length < 26 && Math.random() < 0.4) spawnParticle(false);
+    for (const p of particles) { p.ph += 0.3; p.x += p.vx; p.y += p.vy + Math.sin(p.ph) * 0.15; }
+    for (let i = particles.length - 1; i >= 0; i--) if (particles[i].x > fieldCols + 2 || particles[i].y > fieldRows) particles.splice(i, 1);
+    if (Math.random() < 0.012) gusts.push({ y: 2 + rnd(fieldRows * 0.6), x: -20, len: 8 + rnd(16) });
+    for (const g of gusts) g.x += 3;
+    for (let i = gusts.length - 1; i >= 0; i--) if (gusts[i].x > fieldCols + 30) gusts.splice(i, 1);
+  }
+  const grid = Array.from({ length: fieldRows }, () => Array(fieldCols).fill(null));
+  for (const g of gusts) for (let k = 0; k < g.len; k++) {
+    const x = Math.floor(g.x) + k, y = g.y + (k % 7 === 0 ? 1 : 0);
+    if (x >= 0 && x < fieldCols && y < fieldRows) grid[y][x] = { ch: k % 3 === 0 ? "~" : "-", cls: "c-faint" };
+  }
+  for (const p of particles) {
+    const x = Math.floor(p.x), y = Math.floor(p.y);
+    if (x >= 0 && x < fieldCols && y >= 0 && y < fieldRows) grid[y][x] = { ch: p.ch, cls: p.cls };
+  }
+  document.getElementById("scene-fx").innerHTML = gridHtml(grid.map((l) => l.map((c) => c ?? { ch: " ", cls: "" })));
+}
+
+/* ============================================================
+ * 6. portraits: ASCII silhouette builds, then the image scans in over it
+ * ============================================================ */
+async function renderCast(animate) {
+  const cast = document.getElementById("cast");
+  const ids = SCENES[S.sceneId].cast;
+  if (!ids.includes(S.target)) S.target = ids[0];
+  cast.innerHTML = ids.map((n) => {
+    const c = CHARAS[n];
+    const [x, y] = c.rect;
+    return `<div class="actor ${n === S.target ? "sel" : ""}" data-pick="${n}" style="--name:${c.color}">` +
+      `<div class="actor__img" style="background-image:url(${c.sheet});background-size:auto 200%;background-position:-${x * 2}px -${y * 2}px;width:360px;height:360px;${animate ? "--reveal:100%" : ""}"></div>` +
+      `<pre class="actor__mask"></pre>` +
+      `<span class="actor__name" style="color:${n === S.target ? "#000" : c.color}">${esc(n === S.target ? `> ${c.name} <` : `  ${c.name}  `)}</span></div>`;
+  }).join("");
+  // sprite sheets are 3 frames wide; scale so one 180px frame = 360px
+  for (const el of cast.querySelectorAll(".actor__img")) {
+    const n = Number(el.parentElement.dataset.pick);
+    const img = await loadImage(CHARAS[n].sheet);
+    el.style.backgroundSize = `${img.width * 2}px ${img.height * 2}px`;
+  }
+  if (animate) for (const el of cast.querySelectorAll(".actor")) materialize(el);
+}
+
+async function materialize(actor, out = false) {
+  const n = Number(actor.dataset.pick);
+  const c = CHARAS[n];
+  const img = await loadImage(c.sheet);
+  const cols = Math.floor(360 / CELL_W), rows = Math.floor(360 / CELL_H);
+  const grid = asciify(img, cols, rows, c.rect, { useAlpha: true });
+  const mask = actor.querySelector(".actor__mask");
+  const pic = actor.querySelector(".actor__img");
+  const order = grid.map((l) => l.map(() => Math.random()));
+  const start = performance.now();
+  const dur = 1300;
+  return new Promise((done) => {
+    const tick = (now) => {
+      let p = Math.min(1, (now - start) / dur);
+      if (out) p = 1 - p;
+      // 0..0.45 silhouette assembles; 0.45..1 image scans down from the top, chars above the scanline drop away
+      const build = Math.min(1, p / 0.45);
+      const scan = Math.max(0, (p - 0.45) / 0.55);
+      const scanRow = scan * rows;
+      const g = grid.map((line, y) => line.map((cell, x) => {
+        if (cell.ch === " ") return cell;
+        if (y < scanRow - 1) return { ch: " ", cls: "" };
+        if (y < scanRow) return { ch: pick(NOISE), cls: "c-hi" };
+        if (order[y][x] > build) return { ch: " ", cls: "" };
+        return { ch: cell.ch, cls: "c-name" };
+      }));
+      mask.style.color = c.color;
+      mask.innerHTML = gridHtml(g);
+      pic.style.setProperty("--reveal", `${(1 - scan) * 100}%`);
+      if ((out ? p > 0 : p < 1)) requestAnimationFrame(tick); else { if (!out) mask.innerHTML = ""; done(); }
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/* ============================================================
+ * 7. text: typewriter + inline markup {wave:..} {shake:..}
+ * ============================================================ */
+function markup(text, cls) {
+  const out = [];
+  const re = /\{(wave|shake):([^}]*)\}/g;
+  let last = 0, m;
+  const plain = (s) => [...s].forEach((ch) => out.push({ ch, cls }));
+  while ((m = re.exec(text))) {
+    plain(text.slice(last, m.index));
+    [...m[2]].forEach((ch, i) => out.push({ ch, cls: `${cls} fx-${m[1]}`, i }));
+    last = re.lastIndex;
+  }
+  plain(text.slice(last));
+  return out;
+}
+
+let typing = Promise.resolve();
+let skipTyping = false;
+function typeInto(container, lines, speed = 28) {
+  typing = typing.then(() => new Promise((done) => {
+    skipTyping = false;
+    let li = 0;
+    const next = () => {
+      if (li >= lines.length) return done();
+      const { text, cls, style } = lines[li++];
+      const div = document.createElement("div");
+      if (style) div.style.cssText = style;
+      container.appendChild(div);
+      const chars = markup(text, cls || "");
+      let i = 0;
+      const cursor = document.createElement("span");
+      cursor.className = "cursor"; cursor.textContent = "_";
+      div.appendChild(cursor);
+      const step = () => {
+        const burst = skipTyping ? chars.length : 1;
+        for (let k = 0; k < burst && i < chars.length; k++, i++) {
+          const c = chars[i];
+          const s = document.createElement("span");
+          if (c.cls.trim()) s.className = c.cls.trim();
+          if (c.i !== undefined) s.style.setProperty("--i", c.i);
+          s.textContent = c.ch;
+          div.insertBefore(s, cursor);
+        }
+        container.scrollTop = container.scrollHeight;
+        if (i < chars.length) setTimeout(step, /[、。！？…]/.test(chars[i - 1]?.ch) ? speed * 6 : speed);
+        else { cursor.remove(); setTimeout(next, skipTyping ? 0 : speed * 4); }
+      };
+      step();
+    };
+    next();
+  }));
+  return typing;
+}
+
+function decodeText(el, finalText, dur = 420) {
+  const start = performance.now();
+  const chars = [...finalText];
+  const tick = (now) => {
+    const p = Math.min(1, (now - start) / dur);
+    el.textContent = chars.map((ch, i) => (i / chars.length < p || ch === " " ? ch : cellsOf(ch) === 2 ? pick(NOISE) + pick(NOISE) : pick(NOISE))).join("");
+    if (p < 1) requestAnimationFrame(tick); else el.textContent = finalText;
+  };
+  requestAnimationFrame(tick);
+}
+
+function rollNumber(el, from, to, pad, dur = 700) {
+  const start = performance.now();
+  const tick = (now) => {
+    const p = Math.min(1, (now - start) / dur);
+    const v = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
+    el.textContent = padL(String(v), pad);
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function floatAt(el, text) {
+  const r = el.getBoundingClientRect();
+  const f = document.createElement("span");
+  f.className = "float";
+  f.textContent = text;
+  f.style.left = `${r.right + CELL_W}px`;
+  f.style.top = `${r.top}px`;
+  document.body.appendChild(f);
+  setTimeout(() => f.remove(), 1300);
+}
+
+function bannerFx(text, keep) {
+  const el = document.getElementById("banner");
+  const line = `  ${text}  `;
+  const deco = "=".repeat(width(line) + 8);
+  el.innerHTML = "";
+  const pre = document.createElement("pre");
+  pre.style.position = "static";
+  el.appendChild(pre);
+  const inner = document.createElement("span");
+  pre.textContent = "";
+  pre.append(`${deco}\n    `, inner, `    \n${deco}`);
+  decodeText(inner, line, 600);
+  if (!keep) setTimeout(() => { el.innerHTML = ""; }, 2200);
+}
+
+/* ============================================================
+ * 8. commands
+ * ============================================================ */
+function hist(lines) { return typeInto(document.getElementById("history"), lines); }
+function speaker(n) { return { cls: "", style: `color:${CHARAS[n].color}` }; }
+
+async function runCommand(no) {
+  const cmd = [...ACT, ...EX].find(([n]) => n === no);
+  if (!cmd) return;
+  const t = CHARAS[S.target];
+  if (S.timestop && no !== 355) {
+    hist([{ text: `<上回指令:${cmd[1]}>`, cls: "line-sys" }, { text: "四周一片死寂。只有你还在动。", cls: "c-dim" }]);
+    return;
+  }
+  S.lastCmd = cmd[1];
+  renderBottom();
+  switch (no) {
+    case 300: {
+      await hist([
+        { text: `<上回指令:会话>`, cls: "line-sys" },
+        { text: `你向${t.name}搭话。`, cls: "" },
+        { text: S.target === 1 ? "「嗯？{wave:今天神社很安静呢～}」" : "「哟，{wave:找我有事吗～}」", ...speaker(S.target) },
+      ]);
+      gain("v-love", "love", 12, 5);
+      gain("v-trust", "trust", 2, 4);
+      hist([{ text: "好感度+12  信赖度+2", cls: "line-gain" }]);
+      break;
+    }
+    case 301: {
+      await hist([
+        { text: "<上回指令:泡茶>", cls: "line-sys" },
+        { text: `你泡了一壶茶，递给${t.name}。`, cls: "" },
+        { text: "「谢啦。……{shake:好烫！}」", ...speaker(S.target) },
+      ]);
+      const old = t.qi;
+      t.qi = Math.min(t.qiMax, t.qi + 120);
+      rollNumber(document.getElementById("v-qi"), old, t.qi, 5);
+      document.getElementById("t-qi-bar").innerHTML = bar(t.qi, t.qiMax, 20, "c-blue");
+      floatAt(document.getElementById("v-qi"), "+120");
+      break;
+    }
+    case 309: {
+      document.getElementById("stage").classList.remove("jolt");
+      void document.getElementById("stage").offsetWidth;
+      document.getElementById("stage").classList.add("jolt");
+      await hist([
+        { text: "<上回指令:摸头>", cls: "line-sys" },
+        { text: `你伸手摸了摸${t.name}的头。`, cls: "" },
+        { text: "「{shake:干、干什么啦！}」", ...speaker(S.target) },
+      ]);
+      gain("v-love", "love", 6, 5);
+      break;
+    }
+    case 355: {
+      S.timestop = !S.timestop;
+      document.getElementById("app").classList.toggle("timestop", S.timestop);
+      renderTop(); renderBottom();
+      if (S.timestop) {
+        bannerFx("时 间 停 止", false);
+        hist([{ text: "<上回指令:时间停止>", cls: "line-sys" }, { text: "怀表的指针停了下来。", cls: "" }]);
+      } else {
+        bannerFx("时 间 再 动", false);
+        hist([{ text: "<上回指令:解除时停>", cls: "line-sys" }, { text: "世界重新开始呼吸。", cls: "" }]);
+      }
+      break;
+    }
+    case 400: {
+      const to = S.sceneId === "keidai" ? "torii" : "keidai";
+      hist([{ text: "<上回指令:移动>", cls: "line-sys" }, { text: `你走向${SCENES[to].sub}。`, cls: "" }]);
+      const leaving = [...document.querySelectorAll(".actor")].filter((a) => !SCENES[to].cast.includes(Number(a.dataset.pick)));
+      await Promise.all(leaving.map((a) => materialize(a, true)));
+      const next = await buildField(to);
+      S.sceneId = to;
+      S.minute += 5;
+      if (!SCENES[to].cast.includes(S.target)) S.target = SCENES[to].cast[0];
+      document.getElementById("stage-title").innerHTML = "";
+      await wipeTo(field, next);
+      field = next;
+      titleIn();
+      renderTop(); renderLeft();
+      await renderCast(true);
+      renderScenePanel();
+      break;
+    }
+    case 440: {
+      const from = S.minute;
+      S.minute += 30;
+      const el = document.getElementById("clock");
+      const start = performance.now();
+      const tick = (now) => {
+        const p = Math.min(1, (now - start) / 900);
+        const m = Math.round(from + (S.minute - from) * p);
+        el.textContent = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+        if (p < 1) requestAnimationFrame(tick); else renderTop();
+      };
+      requestAnimationFrame(tick);
+      for (let i = 0; i < 18; i++) spawnParticle(true);
+      hist([{ text: "<上回指令:等待>", cls: "line-sys" }, { text: "你什么也没做，看着叶子一片片落下。", cls: "c-dim" }]);
+      break;
+    }
+    case 495: {
+      for (let i = 0; i < 40; i++) spawnParticle(true);
+      hist([
+        { text: "<上回指令:眺望天空>", cls: "line-sys" },
+        { text: "云很高，风把樱花瓣{wave:一路吹向山的那边}。", cls: "" },
+      ]);
+      break;
+    }
+    default:
+      hist([{ text: `<上回指令:${cmd[1]}>`, cls: "line-sys" }, { text: `你选择了「${cmd[1]}」。`, cls: "" }]);
+  }
+}
+
+function gain(id, key, amount, pad) {
+  const t = CHARAS[S.target];
+  const el = document.getElementById(id);
+  const old = t[key];
+  t[key] += amount;
+  rollNumber(el, old, t[key], pad);
+  floatAt(el, `+${amount}`);
+}
+
+function titleIn() {
+  const sc = SCENES[S.sceneId];
+  const el = document.getElementById("stage-title");
+  el.innerHTML = `-- <b></b> --`;
+  decodeText(el.querySelector("b"), `${sc.title} ${sc.sub}`, 700);
+}
+
+/* ============================================================
+ * 9. input: mouse + Emuera-style numeric entry
+ * ============================================================ */
+let typed = "";
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-cmd],[data-pick],[data-filter],[data-toggle]");
+  if (!t) { if (e.target.closest("#right")) skipTyping = true; return; }
+  if (t.dataset.cmd) runCommand(Number(t.dataset.cmd));
+  if (t.dataset.pick) {
+    const n = Number(t.dataset.pick);
+    if (n !== S.target && SCENES[S.sceneId].cast.includes(n)) {
+      S.target = n;
+      renderLeft();
+      for (const row of document.querySelectorAll("#obj-body .row")) decodeText(row, row.textContent, 500);
+      renderCast(false);
+    }
+  }
+  if (t.dataset.filter) { S.filters[t.dataset.filter] = !S.filters[t.dataset.filter]; renderBottom(); }
+  if (t.dataset.toggle) {
+    const sec = document.getElementById(t.dataset.toggle);
+    sec.classList.toggle("closed");
+    t.textContent = sec.classList.contains("closed") ? "[+]" : "[-]";
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (/^[0-9]$/.test(e.key)) typed = (typed + e.key).slice(-4);
+  else if (e.key === "Backspace") typed = typed.slice(0, -1);
+  else if (e.key === "Enter") { if (typed) runCommand(Number(typed)); typed = ""; }
+  else if (e.key === " ") { skipTyping = true; e.preventDefault(); }
+  else return;
+  document.getElementById("input").textContent = typed;
+  for (const b of document.querySelectorAll("[data-cmd]")) b.classList.toggle("kbd", !!typed && b.dataset.cmd.startsWith(typed));
+});
+
+/* ============================================================
+ * 10. boot
+ * ============================================================ */
+async function boot() {
+  await document.fonts.ready;
+  measureCell();
+  renderTop(); renderLeft(); renderBottom();
+  field = await buildField(S.sceneId);
+  requestAnimationFrame(fxLoop);
+  await decodeIn(field);
+  titleIn();
+  await renderCast(true);
+  renderScenePanel();
+  hist([
+    { text: "<上回指令:会话>", cls: "line-sys" },
+    { text: "你向灵梦搭话。", cls: "" },
+    { text: "「……嗯。今天神社很安静。」", ...speaker(1) },
+    { text: "灵梦看着境内，没有立刻走开。", cls: "c-dim" },
+  ]);
+}
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(async () => {
+    measureCell();
+    field = await buildField(S.sceneId);
+    document.getElementById("scene-bg").innerHTML = gridHtml(field);
+  }, 150);
+});
+boot();
+</script>
+</body>
+</html>

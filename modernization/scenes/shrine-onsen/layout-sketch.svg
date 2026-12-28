@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">博丽神社 P24 温泉：外景空间与批注草图</title>
+  <desc id="desc">站在池岸入口附近，稍向下斜看露天温泉。前景为岸边步道与木桶，中景为不规则岩石围合的温泉池，水汽升起；两侧树木围住场地，后方留出望向山林与远山的开口。六处批注解释视角、空间层次与标志元素。</desc>
+  <defs>
+    <style>
+      text { font-family: 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; fill: #353b3d; }
+      .outline { stroke: #666b61; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+      .fine { fill: none; stroke: #929c8b; stroke-width: 1.5; stroke-linecap: round; }
+      .annotation-line { fill: none; stroke: #397d91; stroke-width: 1.6; stroke-dasharray: 5 5; }
+      .note-title { font-size: 20px; font-weight: 600; }
+      .note-body { font-size: 16px; fill: #626b6d; }
+      .badge { fill: #f8fbfc; stroke: #397d91; stroke-width: 2; }
+      .badge-text { font-size: 17px; font-weight: 700; fill: #397d91; text-anchor: middle; dominant-baseline: central; }
+    </style>
+    <clipPath id="scene-clip"><rect x="50" y="150" width="1100" height="700" rx="5"/></clipPath>
+    <clipPath id="water-clip"><path d="M286 618 C284 568 414 548 536 548 C728 528 922 564 969 598 C1002 643 970 685 917 717 C835 758 710 768 539 756 C373 739 282 691 286 618 Z"/></clipPath>
+  </defs>
+
+  <g id="sheet">
+    <rect width="1600" height="1000" fill="#f7f5ee"/>
+    <text x="50" y="58" font-size="29" font-weight="700">博丽神社 · 温泉</text>
+    <text x="50" y="94" font-size="18" fill="#626b6d">24 / P24　空间草图 01　｜　站在池岸入口附近，斜看露天温泉与远处山林</text>
+    <text x="1545" y="57" text-anchor="end" font-size="15" fill="#7c8585">外景 / 空间层次 / 标志元素</text>
+    <rect x="50" y="150" width="1100" height="700" rx="5" fill="#edf0e7" stroke="#c3c7bd"/>
+    <rect x="1180" y="150" width="370" height="700" rx="5" fill="#fff" fill-opacity=".65" stroke="#d6d9cf"/>
+  </g>
+
+  <g id="scene" clip-path="url(#scene-clip)">
+    <g id="distant-landscape">
+      <rect x="50" y="150" width="1100" height="700" fill="#edf0e7"/>
+      <!-- 远山低对比，中央开口保留可望向山林的视野。 -->
+      <path d="M50 420 L153 375 L258 390 L415 292 L554 368 L686 318 L845 376 L956 301 L1150 399 V542 H50 Z" fill="#d6ded3" stroke="#b5c2b2" stroke-width="1.5"/>
+      <path d="M50 475 L174 421 L296 445 L420 391 L524 420 L643 378 L767 432 L866 398 L995 439 L1150 395 V560 H50 Z" fill="#c7d1c0" stroke="#a5b59d" stroke-width="1.5"/>
+      <path d="M402 447 Q495 424 560 444 Q640 423 714 446 Q806 431 880 457" class="fine" opacity=".55"/>
+    </g>
+
+    <g id="ground-and-path">
+      <path d="M50 532 Q240 460 480 494 Q766 461 1150 529 V850 H50 Z" fill="#d5dbc9"/>
+      <path d="M50 850 L50 718 Q96 650 168 595 L235 550 L298 571 Q213 641 176 719 L214 850 Z" fill="#e1dacb" stroke="#aaa996" stroke-width="1.8"/>
+      <path d="M99 770 L124 746 L156 750 L158 770 L132 784 Z M151 677 L173 661 L199 662 L197 678 L174 692 Z M207 603 L225 590 L247 592 L244 604 L223 614 Z" fill="#c3c4b6" stroke="#92988a" stroke-width="1.5"/>
+      <path d="M1038 815 l26 -9 31 7 M111 573 l22 -5 18 3 M864 511 l24 -4 21 3" class="fine"/>
+    </g>
+
+    <g id="surrounding-trees">
+      <!-- 两侧围合，中间留出远景，不用植被封死温泉背景。 -->
+      <g id="left-trees">
+        <path d="M123 591 L129 323 L151 326 L153 595 Z" fill="#afa993" class="outline"/>
+        <path d="M143 473 L99 430 M142 430 L179 384" fill="none" stroke="#959680" stroke-width="5"/>
+        <path d="M55 418 Q25 359 68 321 Q51 269 102 253 Q116 203 165 230 Q218 218 234 268 Q275 285 251 330 Q280 381 233 413 Q185 447 147 423 Q96 451 55 418 Z" fill="#bbcbb3" stroke="#8fa087" stroke-width="2"/>
+        <path d="M264 539 L268 386 L282 386 L287 541 Z" fill="#b2ae98" stroke="#929883" stroke-width="1.8"/>
+        <path d="M222 443 Q195 404 227 375 Q218 343 254 325 Q290 306 317 344 Q357 350 343 390 Q364 425 326 454 Q281 470 252 450 Z" fill="#c3d0b8" stroke="#9bab90" stroke-width="1.8"/>
+        <path d="M50 569 Q84 527 129 548 Q162 511 196 548 Q240 536 270 573" fill="#bdcbaa" stroke="#95a486" stroke-width="1.8"/>
+      </g>
+      <g id="right-trees">
+        <path d="M1034 614 L1042 316 L1062 316 L1064 618 Z" fill="#ada78f" class="outline"/>
+        <path d="M1052 456 L1010 410 M1054 405 L1101 360" fill="none" stroke="#959680" stroke-width="5"/>
+        <path d="M963 421 Q927 381 950 342 Q927 302 971 275 Q987 225 1032 235 Q1081 207 1110 252 Q1165 263 1140 316 Q1171 356 1135 394 Q1133 439 1087 439 Q1017 466 963 421 Z" fill="#b6c7ac" stroke="#8fa087" stroke-width="2"/>
+        <path d="M905 548 L909 411 L922 411 L926 549 Z" fill="#b2ae98" stroke="#929883" stroke-width="1.8"/>
+        <path d="M864 450 Q843 419 873 394 Q859 365 887 347 Q926 333 946 364 Q979 371 966 405 Q988 437 956 458 Q910 477 881 457 Z" fill="#c3d0b8" stroke="#9bab90" stroke-width="1.8"/>
+        <path d="M984 589 Q1002 544 1045 557 Q1086 526 1113 559 Q1143 548 1165 586" fill="#bdcbaa" stroke="#95a486" stroke-width="1.8"/>
+      </g>
+    </g>
+
+    <g id="pool">
+      <g id="stone-rim">
+        <path d="M250 620 C240 570 380 520 520 518 C730 505 965 540 1010 580 C1050 620 1062 675 1008 710 C960 760 790 796 570 787 C385 780 265 730 246 681 Z" fill="#bfc1b0" class="outline"/>
+        <path d="M286 618 C284 568 414 548 536 548 C728 528 922 564 969 598 C1002 643 970 685 917 717 C835 758 710 768 539 756 C373 739 282 691 286 618 Z" fill="#adc6c1" class="outline"/>
+      </g>
+      <g id="water-surface" clip-path="url(#water-clip)">
+        <path d="M300 601 Q531 569 976 605 L991 632 Q661 596 296 629 Z" fill="#c9d9ce" opacity=".65"/>
+        <path d="M371 643 Q482 630 578 641 M637 612 Q747 601 850 615 M518 692 Q671 675 813 690 M384 712 Q457 707 512 715 M806 657 Q862 650 912 659" fill="none" stroke="#dfe9dc" stroke-width="3" stroke-linecap="round"/>
+        <path d="M349 666 Q431 676 478 665 M655 734 Q726 742 792 729" fill="none" stroke="#8facaa" stroke-width="1.6"/>
+      </g>
+      <g id="rim-boulders" fill="#b9bcad" class="outline">
+        <path d="M255 602 L267 566 L303 551 L328 572 L315 604 L285 620 Z"/>
+        <path d="M360 549 L388 522 L433 517 L455 539 L426 559 L383 565 Z"/>
+        <path d="M505 529 L525 508 L571 511 L596 529 L565 548 L523 550 Z"/>
+        <path d="M701 530 L725 514 L768 522 L787 547 L747 553 L716 547 Z"/>
+        <path d="M867 561 L884 535 L921 547 L945 576 L926 594 L890 585 Z"/>
+        <path d="M986 585 L1017 580 L1040 610 L1036 643 L1003 649 L985 624 Z"/>
+        <path d="M1003 686 L1037 669 L1041 705 L1015 733 L977 735 L970 714 Z"/>
+        <path d="M887 748 L914 727 L955 736 L967 761 L929 780 L885 778 Z"/>
+        <path d="M738 783 L764 755 L809 759 L833 783 L807 801 L763 805 Z"/>
+        <path d="M553 777 L580 755 L628 762 L648 789 L619 807 L572 800 Z"/>
+        <path d="M375 744 L398 723 L437 736 L456 768 L420 788 L380 775 Z"/>
+        <path d="M258 681 L280 670 L311 693 L325 727 L294 739 L262 719 Z"/>
+      </g>
+      <g id="rock-creases" class="fine">
+        <path d="M275 571 L289 590 L312 583 M390 528 L408 543 M910 549 L912 576 M1015 590 L1023 615 M926 742 L932 762 M778 766 L789 787 M592 768 L610 789 M397 737 L411 764 M277 688 L289 716"/>
+      </g>
+    </g>
+
+    <g id="shore-props">
+      <!-- 木桶和小凳仅用于表明岸边使用尺度。 -->
+      <path d="M168 694 L213 694 L209 743 Q190 751 173 743 Z" fill="#cbb996" class="outline"/>
+      <ellipse cx="190" cy="694" rx="23" ry="8" fill="#dfd1b4" class="outline"/>
+      <path d="M171 711 Q190 718 212 711 M173 734 Q190 740 210 734 M182 701 V744 M197 701 V745" class="fine"/>
+      <path d="M193 690 L217 672" stroke="#958b72" stroke-width="4"/>
+      <ellipse cx="220" cy="670" rx="9" ry="4" fill="#d8c6a1" stroke="#958b72" stroke-width="1.8"/>
+      <polygon points="93,625 138,612 166,624 120,639" fill="#d6c6a7" class="outline"/>
+      <path d="M101 636 V661 M149 632 V655" stroke="#a39479" stroke-width="7"/>
+    </g>
+
+    <g id="steam">
+      <!-- 克制的薄雾，不遮住池沿与远景层次。 -->
+      <path d="M445 605 C422 580 475 559 457 536 C438 512 485 487 472 464" fill="none" stroke="#f8f8ed" stroke-width="18" stroke-linecap="round" opacity=".55"/>
+      <path d="M604 595 C578 563 633 544 613 515 C593 488 646 461 630 433" fill="none" stroke="#f8f8ed" stroke-width="23" stroke-linecap="round" opacity=".6"/>
+      <path d="M787 622 C761 592 806 575 790 548 C774 525 811 505 801 482" fill="none" stroke="#f8f8ed" stroke-width="17" stroke-linecap="round" opacity=".55"/>
+    </g>
+  </g>
+
+  <g id="depth-guide" opacity=".55">
+    <path d="M348 419 H853" fill="none" stroke="#b48750" stroke-width="1.3" stroke-dasharray="7 8"/>
+    <text x="360" y="408" font-size="13" fill="#a2825a">远景视野开口</text>
+  </g>
+
+  <g id="annotations">
+    <path d="M526 318 L560 379" class="annotation-line"/>
+    <circle cx="518" cy="303" r="17" class="badge"/><text x="518" y="303" class="badge-text">A</text>
+    <path d="M547 657 L589 674" class="annotation-line"/>
+    <circle cx="531" cy="650" r="17" class="badge"/><text x="531" y="650" class="badge-text">B</text>
+    <path d="M1024 766 L992 721" class="annotation-line"/>
+    <circle cx="1034" cy="780" r="17" class="badge"/><text x="1034" y="780" class="badge-text">C</text>
+    <path d="M665 471 L624 500" class="annotation-line"/>
+    <circle cx="679" cy="461" r="17" class="badge"/><text x="679" y="461" class="badge-text">D</text>
+    <path d="M1019 455 L1046 417" class="annotation-line"/>
+    <circle cx="1009" cy="469" r="17" class="badge"/><text x="1009" y="469" class="badge-text">E</text>
+    <path d="M143 775 L183 736" class="annotation-line"/>
+    <circle cx="131" cy="787" r="17" class="badge"/><text x="131" y="787" class="badge-text">F</text>
+
+    <text x="1205" y="190" font-size="20" font-weight="700">画面批注</text>
+
+    <text x="1205" y="236" class="note-title">A　池岸视角与景深</text>
+    <text x="1205" y="264" class="note-body"><tspan x="1205">从岸边稍向下斜看，不使用鸟瞰。</tspan><tspan x="1205" dy="25">前景岸边、中景池水、远景山林，</tspan><tspan x="1205" dy="25">以遮挡与尺度建立三层空间。</tspan></text>
+
+    <text x="1205" y="360" class="note-title">B　露天温泉池</text>
+    <text x="1205" y="388" class="note-body"><tspan x="1205">池面横向展开，轮廓不规则。</tspan><tspan x="1205" dy="25">水面留大块空白，只画少量波纹，</tspan><tspan x="1205" dy="25">使池子成为第一眼可读的主体。</tspan></text>
+
+    <text x="1205" y="484" class="note-title">C　岩石池沿</text>
+    <text x="1205" y="512" class="note-body"><tspan x="1205">大小不一的岩石围出池水边界。</tspan><tspan x="1205" dy="25">近岸石块较大，远岸较小；</tspan><tspan x="1205" dy="25">用少量折线表现自然山间浴场。</tspan></text>
+
+    <text x="1205" y="608" class="note-title">D　薄水汽</text>
+    <text x="1205" y="636" class="note-body"><tspan x="1205">三道淡色水汽从池面上升。</tspan><tspan x="1205" dy="25">提示热水，呼应现有场景文案；</tspan><tspan x="1205" dy="25">保持稀薄，保留池沿与山林视野。</tspan></text>
+
+    <text x="1205" y="732" class="note-title">E　两侧山林与远山</text>
+    <text x="1205" y="760" class="note-body"><tspan x="1205">近树围住两侧，中央留出景观口。</tspan><tspan x="1205" dy="25">远山用浅色轮廓交叠，减少细节；</tspan><tspan x="1205" dy="25">形成隐蔽但仍能望远的露天空间。</tspan></text>
+
+    <text x="50" y="897" class="note-title">F　岸边步道与浴具</text>
+    <text x="50" y="925" class="note-body">左侧步道延伸出画，示意来往脱衣所的方向。木桶、舀水勺和小凳提供使用尺度，不展开附属建筑。</text>
+    <text x="50" y="963" font-size="15" fill="#7c8585">设计依据：P24 场景介绍与地点环境表。池形、岩石分布和出口方位为创作选择。蓝色为批注，赭色虚线为景深辅助。</text>
+  </g>
+</svg>

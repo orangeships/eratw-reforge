@@ -124,11 +124,20 @@ function isMemorySaveLocator(raw: string | null): boolean {
   } catch { return false; }
 }
 
+/** Session-local presentation settings follow the receiving installation. */
+function gameplayForSave(state: unknown): unknown {
+  if (state && typeof state === "object" && "aiPresentationActive" in state) {
+    const { aiPresentationActive: _sessionMode, ...gameplay } = state;
+    return gameplay;
+  }
+  return state;
+}
+
 /** A self-contained portable save, without exposing other branches' archive blocks. */
 export async function exportSaveDocument(state: unknown, summary?: SaveSummary): Promise<StateEnvelope> {
   const runtime = memoryRuntime(state);
   await hydrateMemoryArchive(runtime?.memoryArchive);
-  return { version: 2, savedAt: Date.now(), summary, state: structuredClone(state), memoryBlocks: exportMemoryBlocks(runtime) };
+  return { version: 2, savedAt: Date.now(), summary, state: structuredClone(gameplayForSave(state)), memoryBlocks: exportMemoryBlocks(runtime) };
 }
 
 export async function importSaveDocument(baseKey: string, slot: SaveSlot, input: unknown): Promise<void> {
@@ -208,6 +217,7 @@ export async function saveState(
   const runtime = memoryRuntime(state);
   const archived = hasArchivedMemories(runtime);
   await hydrateMemoryArchive(runtime?.memoryArchive);
+  state = gameplayForSave(state);
   const envelope: StateEnvelope = { version: archived ? 2 : 1, savedAt: Date.now(), summary, state };
   if (useLocalStateStore()) {
     const key = localStateKey(projectRoot);

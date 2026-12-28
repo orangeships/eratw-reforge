@@ -578,6 +578,12 @@ export function activeWorkEntry(
     const resolved = resolveWorkEntry(entry, ctx);
     if (!resolved) return null;
     if (!betweenTime(resolved.startMin, resolved.endMin, tickMin)) continue;
+    if (state.personalPlans && state.workRuntime?.dayIndex === state.time.dayIndex) {
+      const actual = state.workRuntime.entries.find(e => e.charaNum === charaNum && e.entryKey === resolved.entryKey);
+      if (actual?.status === "paused" || actual?.status === "completed") continue;
+      const plan = state.personalPlans.pending[charaNum];
+      if (plan && plan.status !== "planned" && plan.work !== "keep" && actual?.status !== "active") continue;
+    }
     return resolved;
   }
   return null;

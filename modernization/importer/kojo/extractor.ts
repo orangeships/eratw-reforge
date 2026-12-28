@@ -23,6 +23,10 @@
 export interface ExtractedFunc {
   /** Full name including the leading `@`. */
   name: string;
+  /** Original declaration including arguments, without trailing comments. */
+  signature?: string;
+  /** Original 1-based source coordinates for linked procedure diagnostics. */
+  sourceLines?: number[];
   /** 1-based line number of the `@`-declaration. */
   declLine: number;
   /** Raw body lines (trimmed, comments stripped, blank lines removed),
@@ -31,23 +35,27 @@ export interface ExtractedFunc {
   body: string[];
 }
 
-/** Regex matching the leading `@FUNC` token. The name starts ASCII
- *  (every kojo func is `M_KOJO…` / `EVENT_MESSAGE…` / `KOJO…`) but the
- *  CONTINUATION may contain CJK / kana: variant functions embed the
- *  variant infix as a Japanese/Chinese string, e.g.
- *  `@M_KOJO_少女之梦_MESSAGE_COM_K1_300_1` or `@M_KOJO_YURI百合_…`.
- *  Allowing hiragana (ぁ-ゖ), katakana (ァ-ー), and CJK
- *  unified ideographs (一-鿿) keeps those names intact instead
- *  of truncating at the first non-ASCII byte. */
-const AT_RE = /^@([A-Za-z_][A-Za-z0-9_\[\]ぁ-ゖァ-ー一-鿿]*)/;
+/** Names can start with CJK (e.g. @日期差). Never match only a prefix. */
+const AT_RE = /^@([^\s(,;]+)/u;
+
+export function kojoFunctionName(declaration: string): string | undefined {
+  return AT_RE.exec(declaration.trim())?.[1];
+}
 
 /** Strip an inline `;...` comment from a line, preserving leading
  *  whitespace so the parser can still detect indentation depth. */
-function stripInlineComment(line: string): string {
-  // Strip only OUTSIDE of strings to be safe; ERA BASIC doesn't have
-  // quotes in its syntax, so the simple form works.
+function stripInlineComment(line: string, linked = false): string {
   const semi = line.indexOf(";");
-  return semi >= 0 ? line.slice(0, semi) : line;
+  if (!linked || semi < 0) return semi < 0 ? line : line.slice(0, semi);
+  // Native PRINT/PRINTFORM consume the remainder as text. In particular
+  // a semicolon within an ASCII drawing is ink, not an ERB comment.
+  if (/^PRINT(?:FORM|PLAINFORM|PLAIN)?[DS]?[LW]?\s/i.test(line)) return line;
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"' && line[i - 1] !== "\\") quoted = !quoted;
+    if (line[i] === ";" && !quoted) return line.slice(0, i);
+  }
+  return line;
 }
 
 /** Trim trailing whitespace (tabs / spaces / CR). */
@@ -61,7 +69,7 @@ function rtrim(line: string): string {
  * Blank lines and pure-comment lines inside the body are filtered out
  * (the parser only cares about executable lines).
  */
-export function extractFuncs(text: string): ExtractedFunc[] {
+export function extractFuncs(text: string, options?: { linked: boolean; lineOffset?: number }): ExtractedFunc[] {
   const lines = text.split(/\r?\n/);
   const out: ExtractedFunc[] = [];
   let current: ExtractedFunc | null = null;
@@ -72,13 +80,15 @@ export function extractFuncs(text: string): ExtractedFunc[] {
     // Skip blank lines outside any func.
     if (trimmed.length === 0) continue;
 
-    const atMatch = AT_RE.exec(trimmed);
-    if (atMatch) {
+    const name = kojoFunctionName(trimmed);
+    if (name) {
       // Close out the previous func (if any).
       if (current) out.push(current);
       current = {
-        name: "@" + atMatch[1]!,
-        declLine: i + 1,
+        name: "@" + name,
+        signature: stripInlineComment(trimmed, options?.linked).trim(),
+        ...(options?.linked && { sourceLines: [] }),
+        declLine: (options?.lineOffset ?? 0) + i + 1,
         body: [],
       };
       // Some `@FUNC` declarations put the args on the same line; we
@@ -89,9 +99,14 @@ export function extractFuncs(text: string): ExtractedFunc[] {
 
     if (!current) continue; // text before the first `@` is module prelude
 
-    const stripped = stripInlineComment(trimmed).trim();
+    // PRINTL and PRINTDL consume one separator. Its remaining tabs, full-width spaces
+    // and trailing spaces are literal columns in upstream character art.
+    const stripped = options?.linked && /^PRINTD?L[ \t]/i.test(raw.trimStart())
+      ? raw.trimStart().replace(/\r$/, "")
+      : stripInlineComment(trimmed, options?.linked).trim();
     if (stripped.length === 0) continue;
     current.body.push(stripped);
+    current.sourceLines?.push((options?.lineOffset ?? 0) + i + 1);
   }
 
   if (current) out.push(current);

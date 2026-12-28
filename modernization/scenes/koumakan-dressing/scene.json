@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-dressing",
+  "location": "紅魔館:脱衣所",
+  "displayName": "紅魔館 脱衣所",
+  "intro": "大浴场旁的脱衣所，整齐地摆放着浴巾。",
+  "exits": [
+    {
+      "commandNo": 13071,
+      "toLocation": "紅魔館:地下走廊",
+      "label": "前往 地下走廊"
+    },
+    {
+      "commandNo": 13072,
+      "toLocation": "紅魔館:大浴場",
+      "label": "前往 大浴場"
+    }
+  ]
+}

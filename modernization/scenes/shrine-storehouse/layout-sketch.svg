@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+<title id="title">博丽神社 06 / P6 庫房：空间构型与批注草图</title>
+<desc id="desc">站在入口望向木架，保留中央取物通道。右侧与下方提供六处批注。</desc>
+<defs>
+<style>text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#353b3d}.o{stroke:#5c625e;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}.f{fill:none;stroke:#92948b;stroke-width:1.5}.al{fill:none;stroke:#397d91;stroke-width:1.6;stroke-dasharray:5 5}.nt{font-size:20px;font-weight:600}.nb{font-size:16px;fill:#626b6d}.badge{fill:#f8fbfc;stroke:#397d91;stroke-width:2}.bt{font-size:17px;font-weight:700;fill:#397d91;text-anchor:middle;dominant-baseline:central}</style>
+<clipPath id="clip">
+<rect x="50" y="150" width="1100" height="700" rx="5"/>
+</clipPath>
+</defs>
+<g id="sheet">
+<rect width="1600" height="1000" fill="#f7f5ee"/>
+<text x="50" y="58" font-size="29" font-weight="700">博丽神社 · 庫房</text>
+<text x="50" y="94" font-size="18">06 / P6　空间草图 01　｜　站在入口望向木架，保留中央取物通道</text>
+<text x="1545" y="57" text-anchor="end" font-size="15">构图 / 结构 / 标志元素</text>
+<rect x="50" y="150" width="1100" height="700" rx="5" fill="#f2f1e9" stroke="#c3c7bd"/>
+<rect x="1180" y="150" width="370" height="700" rx="5" fill="#ffffff" fill-opacity=".65" stroke="#d6d9cf"/>
+</g>
+<g id="scene" clip-path="url(#clip)">
+<g id="room-shell">
+<polygon points="50,150 330,290 870,290 1150,150" fill="#d7d2c6" class="o"/>
+<polygon points="50,150 330,290 330,610 50,850" fill="#ded8cb" class="o"/>
+<polygon points="870,290 1150,150 1150,850 870,610" fill="#e2ddcf" class="o"/>
+<rect x="330" y="290" width="540" height="320" fill="#e9e3d5" class="o"/>
+<polygon points="50,850 330,610 870,610 1150,850" fill="#dbcfb6" class="o"/>
+<path d="M170 150 L391 290 M1030 150 L809 290 M50 205 L330 320 H870 L1150 205" class="o" fill="none"/>
+<rect x="340" y="310" width="12" height="300" fill="#b4a58d" class="o"/>
+<rect x="600" y="310" width="12" height="300" fill="#b4a58d" class="o"/>
+<rect x="860" y="310" width="12" height="300" fill="#b4a58d" class="o"/>
+<path d="M50 850 L424.0 610" class="f" />
+<path d="M210 850 L475.2 610" class="f" />
+<path d="M400 850 L536.0 610" class="f" />
+<path d="M600 850 L600.0 610" class="f" />
+<path d="M800 850 L664.0 610" class="f" />
+<path d="M990 850 L724.8 610" class="f" />
+<path d="M1150 850 L776.0 610" class="f" />
+<path d="M170 748 H1030 M257 673 H943" class="f" opacity=".35"/>
+</g>
+<g id="narrow-window">
+<rect x="718" y="348" width="115" height="75" fill="#c9d2c5" class="o"/>
+<path d="M742 348 V423 M766 348 V423 M790 348 V423 M814 348 V423" class="f" />
+<polygon points="718,423 833,423 735,698 503,698" fill="#efe3be" class=""/>
+</g>
+<g id="ritual-shelves">
+<rect x="365" y="371" width="12" height="256" fill="#aa987a" class="o"/>
+<rect x="655" y="371" width="12" height="256" fill="#aa987a" class="o"/>
+<rect x="365" y="397" width="302" height="10" fill="#baa789" class="o"/>
+<rect x="365" y="470" width="302" height="10" fill="#baa789" class="o"/>
+<rect x="365" y="548" width="302" height="10" fill="#baa789" class="o"/>
+<rect x="365" y="622" width="302" height="10" fill="#baa789" class="o"/>
+<polygon points="390,492 465,492 483,504 408,504" fill="#d9c6a4" class="o"/>
+<polygon points="390,492 408,504 408,541 390,529" fill="#ab987b" class="o"/>
+<rect x="408" y="504" width="75" height="37" fill="#c4b08c" class="o"/>
+<path d="M408 518 H483 M422 504 V541 M469 504 V541 M431.25 504 v37" class="f" stroke="#82775f"/>
+<polygon points="502,487 607,487 625,499 520,499" fill="#d9c6a4" class="o"/>
+<polygon points="502,487 520,499 520,541 502,529" fill="#ab987b" class="o"/>
+<rect x="520" y="499" width="105" height="42" fill="#c4b08c" class="o"/>
+<path d="M520 513 H625 M534 499 V541 M611 499 V541 M559.75 499 v42" class="f" stroke="#82775f"/>
+<polygon points="383,566 495,566 513,578 401,578" fill="#d9c6a4" class="o"/>
+<polygon points="383,566 401,578 401,620 383,608" fill="#ab987b" class="o"/>
+<rect x="401" y="578" width="112" height="42" fill="#c4b08c" class="o"/>
+<path d="M401 592 H513 M415 578 V620 M499 578 V620 M444.6 578 v42" class="f" stroke="#82775f"/>
+<polygon points="524,564 616,564 634,576 542,576" fill="#d9c6a4" class="o"/>
+<polygon points="524,564 542,576 542,620 524,608" fill="#ab987b" class="o"/>
+<rect x="542" y="576" width="92" height="44" fill="#c4b08c" class="o"/>
+<path d="M542 590 H634 M556 576 V620 M620 576 V620 M574.6 576 v44" class="f" stroke="#82775f"/>
+<ellipse cx="420" cy="443" rx="22" ry="8" fill="#dfd8c5" class="o"/>
+<path d="M398 443 Q402 469 420 466 Q438 469 442 443" class="o" fill="#d5cbb6"/>
+<ellipse cx="491" cy="443" rx="22" ry="8" fill="#dfd8c5" class="o"/>
+<path d="M469 443 Q473 469 491 466 Q509 469 513 443" class="o" fill="#d5cbb6"/>
+<ellipse cx="572" cy="443" rx="22" ry="8" fill="#dfd8c5" class="o"/>
+<path d="M550 443 Q554 469 572 466 Q590 469 594 443" class="o" fill="#d5cbb6"/>
+<path d="M394 385 H458 M399 373 H453 M406 365 H446" class="o" fill="none"/>
+<rect x="552" y="362" width="44" height="34" fill="#d8c7ac" class="o"/>
+</g>
+<g id="side-rack">
+<polygon points="905,370 1084,271 1084,756 905,629" fill="#b6a387" class="o"/>
+<path d="M905 441 L1084 380 M905 517 L1084 524 M905 591 L1084 666 M925 360 V644 M1064 282 V741" class="o" fill="none"/>
+<polygon points="938,398 994,374 994,412 938,433" fill="#d8c5a3" class="o"/>
+<polygon points="1007,516 1057,516 1057,586 1007,568" fill="#d4c3a4" class="o"/>
+</g>
+<g id="storage-chests">
+<polygon points="171,655 329,655 347,667 189,667" fill="#d9c6a4" class="o"/>
+<polygon points="171,655 189,667 189,758 171,746" fill="#ab987b" class="o"/>
+<rect x="189" y="667" width="158" height="91" fill="#c4b08c" class="o"/>
+<path d="M189 681 H347 M203 667 V758 M333 667 V758 M257.9 667 v91" class="f" stroke="#82775f"/>
+<polygon points="220,596 323,596 341,608 238,608" fill="#d9c6a4" class="o"/>
+<polygon points="220,596 238,608 238,653 220,641" fill="#ab987b" class="o"/>
+<rect x="238" y="608" width="103" height="45" fill="#c4b08c" class="o"/>
+<path d="M238 622 H341 M252 608 V653 M327 608 V653 M276.65 608 v45" class="f" stroke="#82775f"/>
+<path d="M208 724 H240 M297 724 H322" class="o" fill="none"/>
+</g>
+<g id="spare-tools">
+<path d="M850 479 L804 673 M865 483 L835 688" class="o" fill="none"/>
+<polygon points="790,655 818,662 805,704 768,690" fill="#b6b29a" class="o"/>
+<ellipse cx="860" cy="651" rx="25" ry="8" fill="#d4c4a7" class="o"/>
+<path d="M835 651 L840 684 Q860 694 880 684 L885 651" class="o" fill="#c4b394"/>
+</g>
+<g id="timber-grain">
+<path d="M362 333 v30 M850 440 v75 M77 420 l128 14 M87 531 l113 -14 M410 801 l18 -3 M703 762 l23 5" class="f" opacity=".55"/>
+</g>
+</g>
+<g id="perspective-guide" opacity=".4">
+<path d="M60 840 L600 420 M1140 840 L600 420" class="" fill="none" stroke="#b48750" stroke-width="1.3" stroke-dasharray="7 8"/>
+</g>
+<g id="annotations">
+<path d="M553 250 L566 296" class="al" />
+<circle cx="553" cy="250" r="17" class="badge"/>
+<text x="553" y="250" class="bt">A</text>
+<text x="1205" y="236" class="nt">A　木梁与旧式围合</text>
+<text x="1205" y="264" class="nb">
+<tspan x="1205" dy="0">粗梁、木柱与板墙围出储物空间。</tspan>
+<tspan x="1205" dy="25">少量木纹示意旧木材质，</tspan>
+<tspan x="1205" dy="25">突出架体与箱笼的主要轮廓。</tspan>
+</text>
+<path d="M691 484 L630 469" class="al" />
+<circle cx="691" cy="484" r="17" class="badge"/>
+<text x="691" y="484" class="bt">B</text>
+<text x="1205" y="360" class="nt">B　祭器收纳木架</text>
+<text x="1205" y="388" class="nb">
+<tspan x="1205" dy="0">后墙三层木架存放备用祭器。</tspan>
+<tspan x="1205" dy="25">器皿与带盖木盒采用简化形状；</tspan>
+<tspan x="1205" dy="25">类别与摆放位置属于设计补写。</tspan>
+</text>
+<path d="M172 576 L240 658" class="al" />
+<circle cx="172" cy="576" r="17" class="badge"/>
+<text x="172" y="576" class="bt">C</text>
+<text x="1205" y="484" class="nt">C　箱笼与备用器具</text>
+<text x="1205" y="512" class="nb">
+<tspan x="1205" dy="0">左前景叠放木箱，右后方靠放</tspan>
+<tspan x="1205" dy="25">扫帚、长柄工具与小桶；</tspan>
+<tspan x="1205" dy="25">保留收纳用途和清贫的日常感。</tspan>
+</text>
+<path d="M844 336 L801 363" class="al" />
+<circle cx="844" cy="336" r="17" class="badge"/>
+<text x="844" y="336" class="bt">D</text>
+<text x="1205" y="608" class="nt">D　窄窗与少量采光</text>
+<text x="1205" y="636" class="nb">
+<tspan x="1205" dy="0">后墙窄窗引入有限自然光。</tspan>
+<tspan x="1205" dy="25">浅色光带引向中央地面，</tspan>
+<tspan x="1205" dy="25">其余木架保持较暗的层次。</tspan>
+</text>
+<path d="M1042 781 L1015 596" class="al" />
+<circle cx="1042" cy="781" r="17" class="badge"/>
+<text x="1042" y="781" class="bt">E</text>
+<text x="1205" y="732" class="nt">E　沿墙储物与纵深</text>
+<text x="1205" y="760" class="nb">
+<tspan x="1205" dy="0">右墙窄架框住中央过道。</tspan>
+<tspan x="1205" dy="25">前大后小形成空间纵深，</tspan>
+<tspan x="1205" dy="25">家具集中于墙边，留出取物位置。</tspan>
+</text>
+<path d="M591 748 L604 682" class="al" />
+<circle cx="591" cy="748" r="17" class="badge"/>
+<text x="591" y="748" class="bt">F</text>
+<text x="1205" y="190" font-size="20" font-weight="700">画面批注</text>
+<text x="50" y="897" class="nt">F　入口与取物通道</text>
+<text x="50" y="925" class="nb">中央留出进门、转身和取物空间；入口位于观者身后，连接境内。</text>
+<text x="50" y="963" font-size="15" fill="#7c8585">设计依据：06 / P6 场景介绍与地点环境表。布局及器物形制为创作选择。蓝色为批注，赭色虚线为透视辅助。</text>
+</g>
+</svg>

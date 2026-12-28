@@ -1,11 +1,32 @@
 import type { SceneAsset } from "../../../modernization/runtime/scene/index.js";
 import type { CharaSlot, GameState } from "../../../modernization/runtime/state/index.js";
 import { CFLAG_ID, getCharaCflag } from "../../../modernization/runtime/state/settlement.js";
+import { currentTimezone } from "../../../modernization/runtime/state/weather.js";
 import { lookSceneProse } from "../../../modernization/runtime/world/scene-prose.js";
+import { observeSceneTrace } from "../../../modernization/runtime/world/scene-traces.js";
+import { TIME_ZONE_NARRATION } from "../../../modernization/runtime/world/time-of-day.js";
 
 const TERAKOYA_LOCATION = "人間之里:寺子屋";
 const KEINE_CHARA_NUM = 67;
 const TERAKOYA_ROOM_ID = 222;
+
+// Match the status bar's eight display periods. The scheduler's seven
+// TIME:2 bands have different boundaries and emit historical transitions.
+const SCENE_TIME_NARRATION = [
+  "",
+  TIME_ZONE_NARRATION[7], // 凌晨
+  TIME_ZONE_NARRATION[1], // 黎明
+  TIME_ZONE_NARRATION[2], // 早晨
+  TIME_ZONE_NARRATION[2], // 上午
+  TIME_ZONE_NARRATION[4], // 午后
+  TIME_ZONE_NARRATION[5], // 傍晚
+  TIME_ZONE_NARRATION[6], // 入夜
+  TIME_ZONE_NARRATION[7], // 深夜
+] as const;
+
+export function sceneTimeProse(state: Readonly<GameState>): string {
+  return SCENE_TIME_NARRATION[currentTimezone(state.time.hourOfDay)] ?? "";
+}
 
 function minuteOfDay(state: Readonly<GameState>): number {
   const raw = state.time.tickValue % 1440;
@@ -27,7 +48,8 @@ export function sceneForPresentation(
   if (!scene) return null;
 
   // `@LOOK_AT` 动态场景散文 — 除寺子屋外, intro 保持静态, 只叠加 ambientProse.
-  const ambient = lookSceneProse(state, present, scene.location);
+  const trace = scene.location === state.master.location ? observeSceneTrace(state) : undefined;
+  const ambient = [lookSceneProse(state, present, scene.location), trace?.description].filter(Boolean).join("\n") || undefined;
 
   if (scene.location !== TERAKOYA_LOCATION) {
     return { ...scene, ambientProse: ambient ?? undefined };

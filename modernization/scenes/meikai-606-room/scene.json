@@ -1,0 +1,13 @@
+{
+  "id": "meikai-606-room",
+  "location": "彼岸:日狭美の家",
+  "displayName": "彼岸 日狭美の家",
+  "intro": "彼岸:日狭美の家。",
+  "exits": [
+    {
+      "commandNo": 60022,
+      "toLocation": "彼岸:地獄",
+      "label": "前往 地獄"
+    }
+  ]
+}

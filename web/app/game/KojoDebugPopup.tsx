@@ -47,7 +47,7 @@ export default function KojoDebugPopup(props: KojoDebugPopupProps) {
       <div className="kojo-debug">
         <div className="kojo-debug__head">
           <strong>🐛 角色数值调试</strong>
-          <button type="button" onClick={props.onClose}>关闭</button>
+          <button type="button" onClick={props.onClose} aria-label="关闭">[关闭]</button>
         </div>
 
         <label className="kojo-debug__row">

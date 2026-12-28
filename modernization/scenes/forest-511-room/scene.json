@@ -1,0 +1,38 @@
+{
+  "id": "forest-511-room",
+  "location": "魔理沙宅:魔理沙宅・居間",
+  "displayName": "魔理沙宅 魔理沙宅・居間",
+  "intro": "魔理沙宅:魔理沙宅・居間。",
+  "exits": [
+    {
+      "commandNo": 50026,
+      "toLocation": "魔法之森:岔道",
+      "label": "前往 岔道"
+    },
+    {
+      "commandNo": 50027,
+      "toLocation": "魔理沙宅:霧雨魔法店",
+      "label": "前往 霧雨魔法店"
+    },
+    {
+      "commandNo": 50028,
+      "toLocation": "魔理沙宅:魔理沙宅・寝室",
+      "label": "前往 魔理沙宅・寝室"
+    },
+    {
+      "commandNo": 50029,
+      "toLocation": "魔理沙宅:魔理沙宅・研究部屋",
+      "label": "前往 魔理沙宅・研究部屋"
+    },
+    {
+      "commandNo": 50030,
+      "toLocation": "魔理沙宅:魔理沙宅・風呂",
+      "label": "前往 魔理沙宅・風呂"
+    },
+    {
+      "commandNo": 50031,
+      "toLocation": "魔理沙宅:魔理沙宅・倉庫",
+      "label": "前往 魔理沙宅・倉庫"
+    }
+  ]
+}

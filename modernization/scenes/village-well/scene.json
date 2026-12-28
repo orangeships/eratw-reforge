@@ -1,0 +1,13 @@
+{
+  "id": "village-well",
+  "location": "人間之里:公用水井",
+  "displayName": "人間之里 公用水井",
+  "intro": "村中的公共水井，井水清冽，村民在此打水闲谈。",
+  "exits": [
+    {
+      "commandNo": 12104,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "village-hanaya",
+  "location": "人間之里:花屋",
+  "displayName": "人間之里 花屋",
+  "intro": "花屋里百花争艳，店主正在修剪枝叶。",
+  "exits": [
+    {
+      "commandNo": 12014,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12070,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    }
+  ]
+}

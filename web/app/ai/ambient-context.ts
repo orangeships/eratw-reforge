@@ -1,5 +1,7 @@
+import { performancePrompt } from "./dialogue-performance.js";
 import type { GameState } from "../../../modernization/runtime/state/index.js";
 import { buildAgentL1Context } from "../../../modernization/runtime/agent/index.js";
+import { observeSceneTrace } from "../../../modernization/runtime/world/scene-traces.js";
 import {
   formatExperiencesForL1,
   selectRelevantExperiencesForL1,
@@ -14,6 +16,7 @@ import { PLAYER_FACING_PROSE_GUIDANCE } from "./player-facing-prose.js";
 import { useAiStore } from "./store.js";
 import type { AiCompletionRequest, AiSettings } from "./types.js";
 import { promptText } from "./prompt-catalog.js";
+import { AMBIENT_TEXT_LIMITS } from "./ambient-validator.js";
 
 /** 场景临时动态的写作规则；玩家可编辑块 `l1.ambient`。H 会话与 NPC 交流的
  *  附加句仍按机会条件由代码追加。 */
@@ -22,7 +25,7 @@ export const AMBIENT_SYSTEM_PROMPT = [
   "直接输出严格 JSON，不显示思考、解释、Markdown 或代码块。",
   "主体使用中文输出；角色名、专有名词、拟声词和少量日文字符可以保留，但不要把整段回复写成日文。",
   "每次机会只能遵守一种模式；模式和显示目标由确定性系统固定，不能同时生成两类内容。",
-  "只写当前地点、当前参与者此刻可观察的 1-6 行台词。不得代写主角，不得添加玩家回答、按钮或选择。",
+  "只写当前地点、当前参与者此刻可观察的一小段台词，严格遵守本次模式的总字数与行数上限。不得代写主角，不得添加玩家回答、按钮或选择。",
   "当前游戏事实与关系权威高于历史文本。历史只用于连续性和避免重复，不能成为新世界事实。",
 ].join("\n");
 
@@ -85,6 +88,8 @@ export function buildSceneAmbientCompletion(
   input: BuildSceneAmbientCompletionInput,
 ): AiCompletionRequest {
   const { state, opportunity } = input;
+  const limit = AMBIENT_TEXT_LIMITS[opportunity.mode];
+  const trace = observeSceneTrace(state, opportunity.participantIds.length === 1 ? opportunity.participantIds[0] : undefined);
   const npcExchange = opportunity.kind === "npc-exchange";
   const hModeParticipantIds = opportunity.participantIds.filter((participantId) =>
     isHMode(state, participantId)
@@ -156,11 +161,13 @@ export function buildSceneAmbientCompletion(
     "【公开场景】",
     `时间：${timeText(state)}`,
     `地点：${state.master.location}`,
+    ...(trace ? [`现场可见（来由不明时只能猜测）：${trace.description}`] : []),
     `同室角色：${names.join("、") || "无"}`,
     `最近公开事实：${input.visibleFacts?.join(" / ") || "无"}`,
     ...(npcExchange && recentExperienceBlock.length > 0 ? ["", ...recentExperienceBlock] : []),
     "",
     "【参与者声音】",
+    ...(trace?.privateNote ? [`仅自己知道的来由，无需主动透露：${trace.privateNote}`] : []),
     ...participants.flatMap((lines, index) => [
       `-- 参与者 ${index + 1} --`,
       ...lines,
@@ -187,7 +194,8 @@ export function buildSceneAmbientCompletion(
     "",
     "【输出】",
     "严格输出：{\"lines\":[{\"participantId\":角色数字ID,\"form\":\"speech\",\"text\":\"文本\"}]}。",
-    "1-6 行；participantId 使用上述参与者的角色 ID。所有行都必须是该角色的 speech 台词，不要添加其他字段。",
+    `1-${limit.lines} 行，所有 text 加起来最多 ${limit.characters} 字（含标点），尽量一句话说清楚；participantId 使用上述参与者的角色 ID。所有行都必须是该角色的 speech 台词。`,
+    ...performancePrompt(input.settings.maxTokens),
   ].join("\n");
 
   return {

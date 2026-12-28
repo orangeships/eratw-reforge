@@ -17,9 +17,9 @@
  * Commands still stubbed here (all `@COM_ABLE` RETURN 0 first line in the
  * modernized source snapshot):
  *   423 道具を買う / 424 薬を買う / 426 危ない薬を買う / 425 薬を盛る /
- *   429 着せ替え / 430 着替える / 446 調合する /
+ *   430 着替える /
  *   352 告白する /
- *   365 素材購入 / 613 お金稼ぎする (Wave 3 — `@COM_ABLE613` also ends
+ *   613 お金稼ぎする (Wave 3 — `@COM_ABLE613` also ends
  *   in an unconditional `RETURN 0`; its `@COM613` 金策 body is dead code).
  *
  * 366/367 were later promoted into the playable commission subsystem.
@@ -41,9 +41,6 @@ const DISABLED_STUBS: readonly DisabledStubDef[] = [
   { commandNo: 423, label: "购买道具", deferredBody: "ITEMSALES shop picker (B9) — upstream RETURN 0" },
   { commandNo: 424, label: "购买药品", deferredBody: "药品 shop picker (B9) — upstream RETURN 0" },
   { commandNo: 426, label: "购买危险药品", deferredBody: "危险药品 shop picker (B9) — upstream RETURN 0" },
-  { commandNo: 429, label: "替对方换装", deferredBody: "costume picker (EQUIP) — upstream RETURN 0" },
-  { commandNo: 446, label: "调合", deferredBody: "recipe picker (RECIPE_DATA) — upstream RETURN 0" },
-  { commandNo: 365, label: "素材購入", deferredBody: "reverse-buy 素材 from NPC (B9) — upstream RETURN 0" },
   { commandNo: 613, label: "打工赚钱", deferredBody: "date part-time 金策 (DATE_PARTTIME location) — upstream RETURN 0" },
 ];
 
@@ -84,7 +81,5 @@ export const disabledStubEntries: readonly HandlerEntry[] = DISABLED_STUBS.map(m
 export const comf423HandlerEntry = disabledStubEntries[0]!;
 export const comf424HandlerEntry = disabledStubEntries[1]!;
 export const comf426HandlerEntry = disabledStubEntries[2]!;
-export const comf429HandlerEntry = disabledStubEntries.find((e) => e.commandNo === 429)!;
-export const comf446HandlerEntry = disabledStubEntries.find((e) => e.commandNo === 446)!;
-export const comf365HandlerEntry = disabledStubEntries.find((e) => e.commandNo === 365)!;
+export { comf429WardrobeHandlerEntry as comf429HandlerEntry } from "./player-wardrobe.js";
 export const comf613HandlerEntry = disabledStubEntries.find((e) => e.commandNo === 613)!;

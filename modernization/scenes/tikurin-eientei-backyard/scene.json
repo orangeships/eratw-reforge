@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-eientei-backyard",
+  "location": "永遠亭:後院",
+  "displayName": "永遠亭 後院",
+  "intro": "永远亭的后院，少有人至的僻静之地。",
+  "exits": [
+    {
+      "commandNo": 14069,
+      "toLocation": "永遠亭:配药室",
+      "label": "前往 配药室"
+    },
+    {
+      "commandNo": 14070,
+      "toLocation": "永遠亭:廚房",
+      "label": "前往 廚房"
+    },
+    {
+      "commandNo": 14071,
+      "toLocation": "永遠亭:庭",
+      "label": "前往 庭"
+    }
+  ]
+}

@@ -1,3 +1,6 @@
+import { lifeTitles } from "../../../modernization/runtime/world/daily-life.js";
+import { kagerouEvents } from "../../../modernization/runtime/world/daily-kagerou.js";
+import { eventMentions } from "./kojo-mentions.js";
 import { useEffect, useRef, useState } from "react";
 import type { GameState } from "../../../modernization/runtime/state/index.js";
 import type { ObservationEvent } from "../../../modernization/schemas/types.js";
@@ -5,22 +8,9 @@ import type { PromptAnswer } from "../../../modernization/runtime/command/prompt
 import { formatGameEvent } from "./event-format.js";
 import { EventChoicePanel } from "./EventChoicePanel.js";
 import { dailyEventPromptView } from "../../../modernization/runtime/world/daily-event.js";
-import { usePresentationMode } from "../state/presentation-mode.js";
-import portraits from "./portraits.bundle.json";
-import SpriteCrop from "./SpriteCrop.js";
-import {
-  dimensionForKind,
-  portraitForClothing,
-  portraitForState,
-  portraitForExpression,
-  portraitKind,
-  portraitSourceForState,
-  type PortraitSource,
-} from "./portrait-expression.js";
-import { portraitWithOutfit } from "./portrait-special-outfit-runtime.js";
-import { checkNude } from "../../../modernization/runtime/state/portrait-outfit-context.js";
-
-const PORTRAITS = portraits as unknown as Record<string, PortraitSource>;
+import PortraitSprite from "./PortraitSprite.js";
+import { portraitForExpression } from "./portrait-expression.js";
+import { resolveClassicPortrait } from "./portrait-display.js";
 
 interface Props {
   state: GameState;
@@ -31,13 +21,13 @@ interface Props {
 }
 
 interface DisplayLine {
-  text: string;
+  text: React.ReactNode;
   kind: string;
 }
 
 /**
  * A per-character 小剧场 block, revealed one at a time. `charaNum` 0/undefined
- * is the global block (night DAYEVENT scene + farm/brew results); everything
+ * marks global lines (night DAYEVENT, farm/brew results, day-end pay); everything
  * else is a single character's day-end block (呢喃 → 自慰 → 陷落事件 → 属性
  * 升级), grouped by `charaNum` from the runtime's night report. Blocks carry NO
  * added title text — every line shown is verbatim game/kojo output (each names
@@ -68,39 +58,28 @@ function charaNumOf(e: NightEvent): number {
 
 /**
  * Group the runtime's flat `nightReport` into ordered per-character blocks.
- * Blocks appear in first-seen order (global untagged lines first when present);
- * lines inside a block keep their producer order (呢喃 → 自慰 → 陷落 → 升级).
+ * A run of global narration separates character scenes. Keep characters in
+ * first-seen order within each scene, without pulling final RANK_POINT payouts
+ * into the opening farm report or an earlier portrait into a later scene.
  */
 function buildBlocks(state: GameState): Block[] {
-  const stream = (state.nightReport ?? []).filter(
-    (e): e is NightEvent => e.kind === "NARRATION" || e.kind === "DIALOGUE_LINE",
-  );
-
-  const order: number[] = [];
-  const byChara = new Map<number, DisplayLine[]>();
-  for (const e of stream) {
+  const blocks: Block[] = [];
+  const byChara = new Map<number, Block>();
+  for (const e of state.nightReport ?? []) {
+    if (e.kind !== "NARRATION" && e.kind !== "DIALOGUE_LINE") continue;
     const text = formatGameEvent(e, state);
     if (text.trim().length === 0) continue;
-    const key = charaNumOf(e);
-    let bucket = byChara.get(key);
-    if (!bucket) {
-      bucket = [];
-      byChara.set(key, bucket);
-      order.push(key);
+    const charaNum = charaNumOf(e);
+    const previous = blocks.at(-1);
+    if (previous && (previous.charaNum === 0) !== (charaNum === 0)) byChara.clear();
+    let block = byChara.get(charaNum);
+    if (!block) {
+      block = { key: `${charaNum}-${blocks.length}`, charaNum, onanism: false, lines: [] };
+      byChara.set(charaNum, block);
+      blocks.push(block);
     }
-    bucket.push({ text, kind: e.kind });
-  }
-
-  const blocks: Block[] = [];
-  for (const key of order) {
-    const lines = byChara.get(key)!;
-    if (lines.length === 0) continue;
-    blocks.push({
-      key: String(key),
-      charaNum: key,
-      onanism: stream.some((event) => charaNumOf(event) === key && event.portrait === "onanism"),
-      lines,
-    });
+    if (e.portrait === "onanism") block.onanism = true;
+    block.lines.push({ text: eventMentions(text, state, e), kind: e.kind });
   }
   return blocks;
 }
@@ -114,9 +93,6 @@ export default function NightSettlementScreen({
 }: Props) {
   const streamRef = useRef<HTMLDivElement | null>(null);
   const settledSessionKey = useRef<string | null>(null);
-  // Minimal mode: keep ONLY the 夜间事件 text (event stage with choices);
-  // the per-character 夜报 (呢喃/自慰/陷落/属性升级) is skipped.
-  const minimal = usePresentationMode() === "minimal";
   // App-level store updates can recreate this callback while the sleep screen
   // is fading in. Keep the short settlement timer tied to the sleep session,
   // not to that render-only callback identity; otherwise each parent rerender
@@ -129,6 +105,12 @@ export default function NightSettlementScreen({
   const dailyPrompt = state.dailyEventSession
     ? dailyEventPromptView(state, state.dailyEventSession)
     : null;
+  const visit = kagerouEvents.find(event => event.id === state.dailyEventSession?.eventId);
+  // Visit steps reuse numeric options. A repeated question can also have a
+  // new opening, so reset the panel only when the actual step changes.
+  const visitStep = visit && dailyPrompt
+    ? JSON.stringify([visit.id, state.dailyEventSession?.data?.history, dailyPrompt.prompt])
+    : undefined;
   const [settling, setSettling] = useState(pending !== null && dailyPrompt === null);
   const blocks = buildBlocks(state);
   const hasContent = blocks.length > 0;
@@ -209,12 +191,16 @@ export default function NightSettlementScreen({
               ? `第 ${state.time.dayIndex + 1} 日 · ${clockText(state)}`
               : `第 ${state.time.dayIndex + 1} 日 · 清晨前`}
         </p>
-        <h1>{stage === "event" ? "夜里发生了一件事" : pending ? "夜色落下" : "这一夜"}</h1>
+        <h1>{stage === "event" ? (visit?.label ?? lifeTitles[state.dailyEventSession!.eventId] ?? "夜里发生了一件事")
+          : pending ? "夜色落下" : "这一夜"}</h1>
 
         {pending ? (
           <div className="night-settlement__pending" data-testid="night-pending">
             {dailyPrompt ? (
               <EventChoicePanel
+                key={visitStep}
+                keyboardSession={visitStep}
+                className={state.dailyEventSession?.eventId === 12 ? "event-choice-panel--duel" : ""}
                 prompt={dailyPrompt.prompt}
                 testId="daily-event-prompt"
                 fallbackOpening={dailyPrompt.lines}
@@ -250,23 +236,6 @@ export default function NightSettlementScreen({
               </>
             )}
           </div>
-        ) : minimal ? (
-          <>
-            {/* Minimal mode skips the per-character 夜报 (升级/决算) entirely;
-                only the 夜间事件 text (event stage above) is shown. */}
-            <p className="night-settlement__summary" data-testid="night-report-skipped">
-              结算完成。
-            </p>
-            <div className="night-settlement__actions">
-              <button
-                type="button"
-                data-testid="night-continue-menu"
-                onClick={onContinue}
-              >
-                前往起床前主菜单
-              </button>
-            </div>
-          </>
         ) : (
           <>
             <p className="night-settlement__summary" data-testid="night-report-summary">
@@ -297,36 +266,16 @@ export default function NightSettlementScreen({
                         : ""
                     }`}
                     data-testid="night-block"
-                    data-chara={block.key}
+                    data-chara={block.charaNum}
                   >
                     {block.charaNum > 0 && state.charas[block.charaNum] && (() => {
-                      const source = portraitForState(
-                        state,
-                        block.charaNum,
-                        portraitSourceForState(state, block.charaNum, PORTRAITS),
-                      );
-                      const kind = portraitKind(state);
-                      const naked = checkNude(state, block.charaNum);
-                      // 换装要在**选完服装分支之后**套上，否则只有 onanism 分支吃到。
-                      // ⚠️ onanism 分支必须**强制颜绘维度**（`lust` 只在顔絵上有），
-                      // 所以它要自己从 `source` 重新选维度 —— 不能再对已解析好的
-                      // `withOutfit` 调 `dimensionForKind`（那是叶子节点，没有 `.face`）。
-                      const withOutfitFor = (dimKind: typeof kind) =>
-                        portraitWithOutfit(
-                          state,
-                          block.charaNum,
-                          source,
-                          portraitForClothing(dimensionForKind(source, dimKind), naked),
-                          naked,
-                          dimKind,
-                        );
-                      const portrait = block.onanism
-                        ? portraitForExpression(withOutfitFor("face"), "lust")
-                        // 顺带修一个换装之前就存在的缺陷：原来非 onanism 分支直接用
-                        // `source`（没有 `dimensionForKind`），颜绘模式下会画出立绘。
-                        : withOutfitFor(kind);
-                      return portrait ? (
-                        <SpriteCrop
+                      const { sheet, crop } = resolveClassicPortrait(state, block.charaNum, block.onanism ? "face" : undefined);
+                      const portrait = block.onanism ? portraitForExpression(sheet, "lust") : crop;
+                      return (
+                        <PortraitSprite
+                          faceOnly={block.onanism}
+                          state={state}
+                          charaNum={block.charaNum}
                           source={portrait}
                           alt={state.charas[block.charaNum]?.callName ?? `角色${block.charaNum}`}
                           className={`night-settlement__portrait${block.onanism ? " night-settlement__portrait--onanism" : ""}`}
@@ -334,7 +283,7 @@ export default function NightSettlementScreen({
                           frameHeight={172}
                           cropTestId="night-block-portrait"
                         />
-                      ) : null;
+                      );
                     })()}
                     <div className="night-settlement__block-lines">
                       {block.lines.map((line, index) => (

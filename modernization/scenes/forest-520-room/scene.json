@@ -1,0 +1,23 @@
+{
+  "id": "forest-520-room",
+  "location": "魔法之森:人偶洋館前",
+  "displayName": "魔法之森 人偶洋館前",
+  "intro": "魔法之森:人偶洋館前。",
+  "exits": [
+    {
+      "commandNo": 50037,
+      "toLocation": "魔法之森:岔道",
+      "label": "前往 岔道"
+    },
+    {
+      "commandNo": 50038,
+      "toLocation": "魔法之森:古木的大樹",
+      "label": "前往 古木的大樹"
+    },
+    {
+      "commandNo": 50039,
+      "toLocation": "人偶的洋馆:人偶洋館・生活間",
+      "label": "前往 人偶洋館・生活間"
+    }
+  ]
+}

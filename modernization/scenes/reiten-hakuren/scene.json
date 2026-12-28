@@ -1,0 +1,23 @@
+{
+  "id": "reiten-hakuren",
+  "location": "命蓮寺:白蓮私室",
+  "displayName": "命蓮寺 白蓮私室",
+  "intro": "白蓮的私室，書籍與經卷堆積如山，散發著平靜的氣息。",
+  "exits": [
+    {
+      "commandNo": 11038,
+      "toLocation": "命蓮寺:女苑私室",
+      "label": "前往 女苑私室"
+    },
+    {
+      "commandNo": 11058,
+      "toLocation": "命蓮寺:星私室",
+      "label": "前往 星私室"
+    },
+    {
+      "commandNo": 11067,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    }
+  ]
+}

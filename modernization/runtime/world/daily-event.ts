@@ -38,6 +38,8 @@ import {
   consumeEventRanking,
   type EventOpportunitySet,
 } from "./event-ranking.js";
+import { kagerouEvents } from "./daily-kagerou.js";
+import { dailyLifeEvents } from "./daily-life.js";
 import { ev5Condition, ev5PromptView, runEv5 } from "./daily-event-ev5.js";
 import { ev23Condition, ev23PromptView, runEv23 } from "./daily-event-ev23.js";
 import { mapIdOfLocation } from "./location-predicates.js";
@@ -257,6 +259,8 @@ function isMercyRace(slot: { state: { TALENT: Record<number, number> } }): boole
 }
 
 const BUILTIN_EVENTS: readonly DailyEventDefinition[] = [
+  ...dailyLifeEvents,
+  ...kagerouEvents,
   {
     id: 0,
     label: "一团糟",
@@ -932,9 +936,11 @@ export function runDailyEventTick(
     entry.setId === opportunity.setId && entry.contextHash === opportunity.contextHash && entry.dayIndex === opportunity.dayIndex,
   )?.candidateIds;
   const shuffled = shuffleDailyEventSlots(rng);
-  const order = ranked
+  // Consume the same shuffle draws on every replay, including saved rankings.
+  // Never skip condition checks or draw a different event behind an open prompt.
+  const order = replaySession?.drawOrder ?? (ranked
     ? [...ranked, ...shuffled.filter((id) => !ranked.includes(id))]
-    : shuffled;
+    : shuffled);
   for (const id of order) {
     const definition = eventById(id);
     if (!definition) continue;
@@ -990,6 +996,7 @@ export function runDailyEventTick(
       const prompt = snapshotEventPrompt(candidate, outcome.prompt, outcome.events);
       const session = {
         ...outcome.session,
+        drawOrder: order,
         prompt,
       } satisfies DailyEventSession;
       return {

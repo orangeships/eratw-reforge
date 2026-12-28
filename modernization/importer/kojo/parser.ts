@@ -62,6 +62,7 @@ import type {
   ParsedKojoFunc,
   StringTemplatePart,
 } from "./parser-types.js";
+import { kojoStringId } from "../../runtime/state/kojo-strings.js";
 import { substitute, DEFAULT_CONTEXT, type SubstituteContext } from "./substitute.js";
 import type { ExtractedFunc } from "./extractor.js";
 import {
@@ -86,8 +87,8 @@ const ENDIF_RE = /^ENDIF$/;
 // conditions so the gate resolves (without it `LOCAL:1` is `unknown`→false
 // and every gated greeting body branch stays silent). Phase 8 朝夜挨拶.
 const LOCAL_ASSIGN_RE = /^LOCAL(?::(\d+))?\s*(\/=|=\/|=|\+=|-=|\+\+|--)\s*(.*)$/;
-const STRING_LOCAL_ASSIGN_RE = /^LOCALS(?::(\d+))?\s*(\+=|=)\s*(.*)$/;
-const NAMED_LOCAL_ASSIGN_RE = /^([\p{L}_][\p{L}\p{N}_]*)(?::(.+?))?\s*(\/=|=\/|=|\+=|-=|\+\+|--)\s*(.*)$/u;
+const STRING_LOCAL_ASSIGN_RE = /^(LOCALS|RESULTS)(?::(\d+))?\s*(\+=|'=|=)\s*(.*)$/;
+const NAMED_LOCAL_ASSIGN_RE = /^([\p{L}_][\p{L}\p{N}_]*)(?::(.+?))?\s*(\/=|=\/|'=|=|\+=|-=|\+\+|--)\s*(.*)$/u;
 const CALL_RE = /^CALL\s+([^\s(]+)(?:\s*\((.*)\))?\s*$/;
 const ASK_YN_CALL_RE = /^CALL\s+ASK_YN(?:(?:\s*\((.*)\))|(?:\s*,\s*(.*)))?\s*$/i;
 const ASK_M_CALL_RE = /^CALL\s+ASK_M(?:(?:\s*\((.*)\))|(?:\s*,\s*(.*)))?\s*$/i;
@@ -97,6 +98,7 @@ const RETURN_RE = /^RETURN(?:\s+(.+))?$/;
 // `=+`/`=-` for read-modify-write effects. Keep the longer operators first so
 // a compact increment is not misread as a plain assignment with `+N` RHS.
 const ASSIGNMENT_RE = /^(.+?)\s*(\+=|-=|\|=|&=|\*=|\/=|%=|=\+|=-|=\*|=\/|=%|=)\s*(.+)$/;
+const POSTFIX_EFFECT_RE = /^((?:ITEM|CFLAG|TFLAG|TCVAR|FLAG|EXP|MARK|ABL|TALENT|BASE|MAXBASE|PALAM|JUEL|SOURCE|EQUIP|STAIN|TEQUIP|EX|NOWEX):.+?)\s*(\+\+|--)\s*$/i;
 const BIT_EFFECT_RE = /^(SETBIT|CLEARBIT)\s+(.+?)\s*,\s*(.+)$/;
 // #DIM/#DIMS declarations are compile-time function-local storage metadata.
 // They do not execute when a kojo route is called, so treating their `=` as an
@@ -193,20 +195,35 @@ export function mergeKojoPredicateContinuations(lines: readonly string[]): strin
  */
 export function mergeKojoMultilineStringAssignments(lines: readonly string[]): string[] {
   const merged = [...lines];
+  // A closed call can have a suffix (notably HPH). A suffix never
+  // authorizes absorbing the next LOCALS assignment into this one.
+  const closesTextr = (line: string) => /"\s*\)\s*%/.test(line);
   const startsMultilineTextr = (line: string): boolean =>
     /^\s*(?:LOCALS(?::\d+)?|[\p{L}_][\p{L}\p{N}_]*)\s*=\s*%TEXTR\(\s*@?"/iu.test(line) &&
-    !/\)\s*%\s*$/.test(line);
+    !closesTextr(line);
 
   for (let index = 0; index < merged.length; index++) {
+    // An inline string choice in K30's diary is split at its # arm.
+    // Only fold a complete pair, never consume an unrelated next line.
+    const continuation = merged[index + 1];
+    if (continuation && /^\s*[\p{L}_][\p{L}\p{N}_]*\s*=\s*%\\@[^@#]*\?[^@#]*$/u.test(merged[index]!)
+        && /^\s*#[^@]*\\@%\s*$/.test(continuation)) {
+      merged[index] += continuation.trim();
+      merged[++index] = "";
+      continue;
+    }
     if (!startsMultilineTextr(merged[index]!)) continue;
     let cursor = index;
-    while (cursor + 1 < merged.length) {
-      const next = merged[cursor + 1]!;
-      merged[index] += next.trim();
-      merged[cursor + 1] = "";
+    let joined = merged[index]!;
+    while (cursor + 1 < merged.length && !closesTextr(joined)) {
+      const next = merged[cursor + 1]!.trim();
+      if (/^(?:}|@|(?:END(?:IF|SELECT)|(?:ELSE)?IF|PRINT\w*|CALL)\b|LOCALS(?::\d+)?\s*=)/i.test(next)) break;
+      joined += next;
       cursor++;
-      if (/\)\s*%\s*$/.test(merged[index]!)) break;
     }
+    if (!closesTextr(joined)) continue;
+    merged[index] = joined;
+    merged.fill("", index + 1, cursor + 1);
     index = cursor;
   }
   return merged;
@@ -221,15 +238,15 @@ export function mergeKojoMultilineStringAssignments(lines: readonly string[]): s
 const PRINTBUTTON_RE = /^PRINTBUTTONC?\s+"(.*)"\s*,\s*"?([^",]*?)"?\s*$/;
 const INPUT_RE = /^(INPUTS?|\$INPUT[A-Z]*|INPUTSTR)\b/;
 const WAIT_RE = /^(WAIT|WAITANYKEY|FORCEWAIT)\b/;
-const SELECTCASE_RESULT_RE = /^SELECTCASE\s+RESULTS?\b/;
+const SELECTCASE_RESULT_RE = /^SELECTCASE\s+RESULTS?\b/i;
 const PRINTED_OPTION_RE = /^\s*(PRINT(?:FORM)?D?[LW])\s+\[([^\]]+)\]\s*[-－—:：]?\s*(.+)$/;
 const LABEL_RE = /^\$[^\s]+$/;
 /** First value of a `CASE "v"[, "w"…]` / `CASE v` line (choice matching). */
 const CASE_VALUE_RE = /^CASE\s+"?([^",]*?)"?\s*(?:,|$)/;
 
 function parseStaticStringArgument(raw: string): string | null {
-  const quoted = /^"((?:[^"]|"")*)"$/.exec(raw.trim());
-  return quoted ? quoted[1]!.replace(/""/g, '"') : null;
+  const quoted = /^"((?:[^"\\]|\\.|"")*)"$/.exec(raw.trim());
+  return quoted ? quoted[1]!.replace(/""|\\"/g, '"') : null;
 }
 
 type AskYnLabel = string | {
@@ -339,17 +356,28 @@ function parseCaseMatchers(
   raw: string,
   symbols: KojoSymbolTables,
   allowStringTokens = false,
+  allowPlaceConstants = false,
+  dishSelector = false,
 ): { values: number[]; ranges: KojoSelectRange[] } | null {
-  const values = raw.split(",").map((part) => part.trim());
-  if (values.length === 0) return null;
+  const values = splitFunctionArguments(raw);
+  if (!values?.length) return null;
   const exact: number[] = [];
   const ranges: KojoSelectRange[] = [];
+  function constant(term: string): number | null {
+    if (/^-?\d+$/.test(term)) return Number(term);
+    const road = /^ROAD_TO\(\s*(\d{1,2})\s*\)$/.exec(term);
+    if (!allowStringTokens && road && Number(road[1]) <= 11) return Number(road[1]) * 100 + 97;
+    const alias = /^\[\[([^\]]+)\]\]$/.exec(term);
+    if (alias && !allowStringTokens) return resolveKojoSymbol(symbols, dishSelector ? "DISH_ALIAS" : "CHARA", alias[1]!);
+    if (allowPlaceConstants || /^K\d+C_/.test(term)) return resolveKojoSymbol(symbols, "CONST", term);
+    return parseDayEventConstant(term);
+  }
   for (const value of values) {
-    if (/^"?-?\d+"?$/.test(value)) {
+    if (!allowStringTokens && /^"?-?\d+"?$/.test(value)) {
       exact.push(Number(value.replace(/^"|"$/g, "")));
       continue;
     }
-    const named = parseDayEventConstant(value);
+    const named = constant(value);
     if (named !== null) {
       exact.push(named);
       continue;
@@ -359,12 +387,13 @@ function parseCaseMatchers(
       const decoded = stringValue[1]!.replace(/""/g, '"');
       const resolved = resolveKojoSymbol(symbols, "STR", decoded);
       if (resolved === null && !allowStringTokens) return null;
-      exact.push(resolved ?? kojoStringToken(decoded));
+      exact.push(allowStringTokens ? kojoStringToken(decoded) : resolved!);
       continue;
     }
-    const comparison = /^IS\s*(<=|>=|<|>)\s*(-?\d+)$/i.exec(value);
+    const comparison = /^IS\s*(<=|>=|<|>)\s*(.+)$/i.exec(value);
     if (comparison) {
-      const bound = Number(comparison[2]);
+      const bound = constant(comparison[2]!.trim());
+      if (bound === null) return null;
       ranges.push({
         min: comparison[1]!.startsWith(">") ? bound : null,
         max: comparison[1]!.startsWith("<") ? bound : null,
@@ -375,12 +404,8 @@ function parseCaseMatchers(
     }
     const between = /^(.+?)\s+TO\s+(.+)$/i.exec(value);
     if (between) {
-      const min = /^-?\d+$/.test(between[1]!.trim())
-        ? Number(between[1])
-        : parseDayEventConstant(between[1]!);
-      const max = /^-?\d+$/.test(between[2]!.trim())
-        ? Number(between[2])
-        : parseDayEventConstant(between[2]!);
+      const min = constant(between[1]!.trim());
+      const max = constant(between[2]!.trim());
       if (min === null || max === null) return null;
       ranges.push({
         min,
@@ -479,12 +504,35 @@ function stripOuterParens(raw: string): string {
   return value;
 }
 
+/** Comparison tokens inside a function argument, quoted label or
+ * arithmetic subexpression do not split the enclosing predicate. */
+function splitComparison(raw: string): [string, string, string, string] | null {
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === '"' && raw[i - 1] !== "\\") quoted = !quoted;
+    if (quoted) continue;
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    if (depth !== 0 || !c || !"!=<>".includes(c)) continue;
+    const op = /^(?:==|!=|>=|<=|>|<)/.exec(raw.slice(i))?.[0];
+    if (!op) continue;
+    const left = raw.slice(0, i).trim(), right = raw.slice(i + op.length).trim();
+    return left && right ? [raw, left, op, right] : null;
+  }
+  return null;
+}
+
 function splitTopLevel(raw: string, separator: "&&" | "||" | "+"): string[] | null {
   const parts: string[] = [];
   let depth = 0;
   let start = 0;
+  let quoted = false;
   for (let i = 0; i <= raw.length - separator.length; i++) {
     const char = raw[i];
+    if (char === '"' && raw[i - 1] !== "\\") quoted = !quoted;
+    if (quoted) continue;
     if (char === "(") depth++;
     else if (char === ")") depth--;
     if (depth === 0 && raw.slice(i, i + separator.length) === separator) {
@@ -551,7 +599,7 @@ function splitTopLevelTernary(
   return null;
 }
 
-function splitFunctionArguments(raw: string): string[] | null {
+export function splitFunctionArguments(raw: string): string[] | null {
   if (raw.trim().length === 0) return [];
   const parts: string[] = [];
   let depth = 0;
@@ -560,6 +608,10 @@ function splitFunctionArguments(raw: string): string[] | null {
   for (let i = 0; i < raw.length; i++) {
     const char = raw[i]!;
     if (quote) {
+      if (char === "\\" && raw[i + 1] === quote) {
+        i++;
+        continue;
+      }
       if (char === quote) {
         if (raw[i + 1] === quote) {
           i++;
@@ -722,6 +774,13 @@ function parseVarRef(
   raw: string,
   symbols: KojoSymbolTables,
 ): Extract<KojoValue, { kind: "var" }> | null {
+  // K17/315, K50/301 and K55/3 use the unindexed variable itself.
+  // An omitted final dimension means zero, with the usual target scope.
+  const bare = /^(TEQUIP|MARK|TFLAG)$/i.exec(raw.trim());
+  if (bare) {
+    const ns = bare[1]!.toUpperCase() as KojoVarNs;
+    return { kind: "var", ns, scope: ns === "TFLAG" ? "GLOBAL" : "TARGET", id: 0 };
+  }
   // Emuera accepts a character-only two-dimensional reference as index 0.
   // K9 uses `TALENT:MASTER` to read MASTER's TALENT:0 (処女).
   const zeroIndex = /^(TALENT|CFLAG|TCVAR|ABL|BASE|MAXBASE|DOWNBASE|EXP|PALAM|JUEL|SOURCE|EQUIP|STAIN|TEQUIP|MARK|EX|NOWEX):(TARGET|MASTER|PLAYER)$/i.exec(raw.trim());
@@ -784,6 +843,9 @@ function parseCurrentLocationScope(
 export type ScopedKojoSymbols = KojoSymbolTables & {
   readonly namedLocals?: ReadonlySet<string>;
   readonly namedStringLocals?: ReadonlySet<string>;
+  readonly namedStringSizes?: ReadonlyMap<string, number>;
+  readonly eraLogicalOrder?: boolean;
+  readonly linkValue?: (name: string, args: readonly string[]) => KojoNode | null;
 };
 
 /** Stable non-persistent id used only to compare authored string locals. */
@@ -849,7 +911,8 @@ const PARSE_VALUE_TYPED_FN_NAMES: ReadonlySet<string> = new Set([
   "IS_STANDING_SEX", "IS_WEEKDAY", "IS_WEEKEND", "OMANEKIBEYA", "OPENPLACE", "OTOKOGIRAI",
   "RAND", "ROAD_TO", "SHIRAHU", "SOAKED_OR_NOT", "STRCOUNT", "STRFIND",
   "LIMIT", "ITEMPRICE",
-  "CMATCH", "DATENAME_PLACE", "DATENAME_SPOT", "GET_MAP_REPLACEMENT", "GET_MONTH", "K17_GRT", "K17_GRT_EX", "K17_MAS_ALICE_CHECK_CHILD", "K40_WHERE_ABOUT", "K60_HAS_FUCKED_PARSEE", "K79_WHERE_ABOUT", "LOVER_COUNT", "M_KOJO_K70_BALANCE", "M_KOJO_K70_FUKIGEN", "M_KOJO_K70_SADISTIC", "M_KOJO_K70_SUZUNAAN", "M_KOJO_K70_UFUFU", "M_KOJO_K83_FUKIGEN", "M_KOJO_K83_YOIDORE", "M_KOJO_K83_UFUFU", "M_KOJO_K111_FUKIGEN", "M_KOJO_K111_JUNKO_KURASHI", "MOON_WATCH", "MOON_WATCH_POINT", "NAME_MOON", "NEMUKE", "STELLARIS_FALLDOWN_K98", "K78_EXCESSIVE_STATURE_GAP", "K78_BASIC_CONDITION_IN_MATING", "TASTE_REACTION",
+  "CMATCH", "DATENAME_PLACE", "DATENAME_SPOT", "GET_MAP_REPLACEMENT", "GET_MONTH", "K17_PERCENT", "K17_LOWER_LIMIT_RAND", "K17_MAX_LIMIT_RAND", "K17_RANGE_RAND", "K17_GET_FRIENDS", "K17_GET_FRIENDS_TARGET", "K17_GET_FRIENDS_ROOM", "K17_GET_TARGETS_ID", "K17_GET_CHARA_POSNUM", "K17_CHECK_時間停止バレ", "K17_CHECK_RANDOM_EVENT", "K17_LUCKY_SUKEBE", "K17_ABL_RT_EX",
+  "K17_GRT", "K17_GRT_EX", "K17_RT_FG", "K17_CHECK_ANGER_COM", "K17_MAS_ALICE_CHECK_CHILD", "K40_WHERE_ABOUT", "K60_HAS_FUCKED_PARSEE", "K79_WHERE_ABOUT", "LOVER_COUNT", "M_KOJO_K70_BALANCE", "M_KOJO_K70_FUKIGEN", "M_KOJO_K70_SADISTIC", "M_KOJO_K70_SUZUNAAN", "M_KOJO_K70_UFUFU", "M_KOJO_K83_FUKIGEN", "M_KOJO_K83_YOIDORE", "M_KOJO_K83_UFUFU", "M_KOJO_K111_FUKIGEN", "M_KOJO_K111_JUNKO_KURASHI", "MOON_WATCH", "MOON_WATCH_POINT", "NAME_MOON", "NEMUKE", "STELLARIS_FALLDOWN_K98", "K78_EXCESSIVE_STATURE_GAP", "K78_BASIC_CONDITION_IN_MATING", "TASTE_REACTION",
   "WITH_MOB", "YOUBI_MATCH",
 ]);
 
@@ -872,10 +935,57 @@ const KOJO_JOB_IDS: Readonly<Record<string, number>> = {
   JOB_釣り: 55,
 };
 
+/** RELATION is a directional NPC lookup. Do not fold it into the
+ * player relationship, and never treat a non-character alias as an id. */
+function parseNpcAffinity(raw: string, symbols: KojoSymbolTables): Extract<KojoValue, { kind: "npc_affinity" }> | null {
+  const match = /^RELATION:(\d+|\[\[[^\]]+\]\]):(\d+|\[\[[^\]]+\]\]|LOCAL)$/i.exec(raw);
+  if (!match) return null;
+  const npc = (s: string) => resolveKojoSymbol(symbols, "CHARA", s.replace(/^\[\[|\]\]$/g, ""));
+  const from = npc(match[1]!);
+  const to = match[2]!.toUpperCase() === "LOCAL" ? "LOCAL" : npc(match[2]!);
+  if (!from || from > 199 || !to || (to !== "LOCAL" && to > 199)) return null;
+  return { kind: "npc_affinity", from, to };
+}
+
+/** PRINTFORM numeric expressions may read registers and simple state. Do
+ * not let an interpolated string invoke arbitrary helpers or effects. */
+export function parseKojoNumericText(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
+  if (raw.length > 160 || !/^[\p{L}\p{N}_:\[\]()\s*/%+&|-]+$/u.test(raw)) return null;
+  const allowed = (value: KojoValue): boolean => {
+    switch (value.kind) {
+      case "turn": case "arg": case "named_local": case "npc_affinity": case "number": return true;
+      case "rand": return value.max > 0;
+      case "var": return typeof value.scope !== "object" || value.scope.kind !== "value";
+      case "binary": return allowed(value.left) && allowed(value.right);
+      case "add": return value.parts.every(allowed);
+      default: return false;
+    }
+  };
+  const parsed = parseValue(raw, symbols);
+  return parsed && allowed(parsed) ? parsed : null;
+}
+
 function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
   const value = normalizeColonWhitespace(stripOuterParens(raw));
+  if (symbols.linkValue && value.endsWith(")")) {
+    const call = parseFunctionCallStub(value);
+    if (call && !PARSE_VALUE_TYPED_FN_NAMES.has(call.name)) {
+      const node = symbols.linkValue(call.name, call.args);
+      if (node) return { kind: "linked-function", node };
+    }
+  }
   if (/^[+-]?\d+$/.test(value)) return { kind: "number", value: Number(value) };
   if (/^[+-]?0x[\da-f]+$/i.test(value)) return { kind: "number", value: Number(value) };
+  if (value === "MOMO_LOOPS_MARK_OF_SUIKA" || value === "MOMO_UPDATE_MARK_OF_SUIKA") {
+    return { kind: "suika_setting", key: value };
+  }
+  if (/^K17_AUTO_SPLIT_NUM\(CSTR:K17C_ID:0,\s*"\/",\s*"330口上"\)$/.test(value)) {
+    return { kind: "alice_read_index" };
+  }
+  if (value.startsWith("RELATION:")) {
+    const pair = parseNpcAffinity(value, symbols);
+    if (pair) return pair;
+  }
   const jobId = KOJO_JOB_IDS[value];
   if (jobId !== undefined) return { kind: "number", value: jobId };
   const bitConstant = /^1p(\d+)$/i.exec(value);
@@ -919,16 +1029,21 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
       if (id !== null) return { kind: "number", value: id };
     }
   }
+  const diaryText = /^K30_DIARY_DATA\(\s*PAGENUM\s*,\s*([0-5])\s*\)$/.exec(value);
+  const diaryInt = /^TOINT\(\s*K30_DIARY_DATA\(\s*PAGENUM\s*,\s*([02])\s*\)\s*\)$/.exec(value);
+  if (diaryText || diaryInt) return { kind: "eiki_diary", field: Number((diaryText ?? diaryInt)![1]), numeric: !!diaryInt };
   const limit = parseFunctionArguments(value, "LIMIT");
   if (limit?.length === 3) {
     const [candidate, min, max] = limit.map((part) => parseValue(part, symbols));
     if (candidate && min && max) return { kind: "limit", value: candidate, min, max };
   }
+  if (value === "ALC_ID(COM_STR)") return { kind: "function-call-stub", name: "ALC_ID", args: ["COM_STR"] };
   const itemPrice = /^ITEMPRICE:\s*(?:\((.+)\)|(.+))$/i.exec(value);
   if (itemPrice) {
     const item = parseValue((itemPrice[1] ?? itemPrice[2])!, symbols);
     if (item) return { kind: "item_price", item };
   }
+  if (value === "MAX(今天穿的内裤(30), 2)") return { kind: "function-call-stub", name: "K30_NIGHT_PIECE", args: [] };
   if (value === "CHARANUM") return { kind: "chara_count" };
   if (value === "拠点_家主") return { kind: "room_owner" };
   if (value === "LINECOUNT") return { kind: "line-count" };
@@ -948,7 +1063,7 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
     }
   }
   if (value === "DISH_TYPE") return { kind: "dish_type" };
-  if (value === "DISHNAME") return { kind: "dish_name" };
+  if (value === "DISHNAME" || value === "DISH_NAME") return { kind: "dish_name" };
   const roomData = /^ROOMDATA:\((.+)\)$/i.exec(value);
   if (roomData) {
     const room = parseValue(roomData[1]!, symbols);
@@ -967,6 +1082,11 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
   }
   if (value === "PLAYER" || value === "MASTER") return { kind: "subject", scope: "MASTER" };
   if (value === "TARGET") return { kind: "subject", scope: "TARGET" };
+  const roomTarget = /^TARGET:(LOCAL(?::\d+)?|\d+)$/.exec(value);
+  if (roomTarget) {
+    const index = parseValue(roomTarget[1]!, symbols);
+    if (index) return { kind: "room_target", index };
+  }
   // Emuera's bare EQUIP is the target's slot-zero worn item.  It appears in
   // clothing narration as `SELECTCASE EQUIP`; leaving it to the generic
   // function-stub fallback would make the selector structurally parse but
@@ -1008,6 +1128,21 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
   const strLookup = /^STR:\((.+)\)$/.exec(value);
   if (strLookup) return parseValue(strLookup[1]!, symbols);
 
+  if (value.startsWith("CSTR:")) {
+    const field = parseKojoStringValue(value, symbols);
+    if (field?.kind === "cstr" && kojoStringId(field.key) !== undefined) return field;
+  }
+  const gift = parseFunctionArguments(value, "GET_GIFTDATA");
+  if (gift?.length === 2) {
+    const source = /^(TCVAR|CFLAG):(?:(.+):)?(今天的礼物|礼物保管库|获得的礼物)$/.exec(gift[0]!);
+    const fields = { 回数: "count", 得点: "score", 日期: "day", 場所: "area", 形容詞: "adject", 本体: "main" } as const;
+    const key = /^"(回数|得点|日期|場所|形容詞|本体)"$/.exec(gift[1]!)?.[1] as keyof typeof fields | undefined;
+    if (source && key && (source[1] === "TCVAR") === (source[3] === "今天的礼物")) {
+      const subject = parseValue(source[2] ?? "TARGET", symbols);
+      if (subject) return { kind: "gift_field", subject, field: fields[key],
+        record: source[1] === "TCVAR" ? "todayIdx" : source[3] === "礼物保管库" ? "latestIdx" : "favoriteIdx" };
+    }
+  }
   const stringCount = parseFunctionArguments(value, "STRCOUNT");
   if (stringCount?.length === 2) {
     const source = parseKojoStringValue(stringCount[0]!, symbols);
@@ -1019,10 +1154,12 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
   if (ifrand && ifrand.length >= 2 && ifrand.length % 2 === 0) {
     const groups: Array<{ spec: string; condition: KojoPredicate }> = [];
     for (let index = 0; index < ifrand.length; index += 2) {
-      const spec = /^"((?:[^"]|"")*)"$/.exec(ifrand[index]!.trim());
-      if (!spec) return null;
+      // Numeric singleton values are also coerced to VALSTR by Emuera.
+      const raw = ifrand[index]!.trim();
+      const spec = /^"((?:[^"]|"")*)"$/.exec(raw);
+      if (!spec && !/^-?\d+$/.test(raw)) return null;
       groups.push({
-        spec: spec[1]!.replace(/""/g, '"'),
+        spec: spec ? spec[1]!.replace(/""/g, '"') : raw,
         condition: parsePredicate(ifrand[index + 1]!, symbols),
       });
     }
@@ -1146,12 +1283,23 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
     ["M_KOJO_K111_FUKIGEN", "k111_fukigen", 1, 1],
     ["M_KOJO_K111_JUNKO_KURASHI", "k111_junko_kurashi", 0, 0],
     ["MOON_WATCH_POINT", "moon_watch_point", 1, 1],
+    ["K17_PERCENT", "k17_percent", 1, 1],
+    ["K17_LOWER_LIMIT_RAND", "k17_lower_rand", 1, 3],
+    ["K17_MAX_LIMIT_RAND", "k17_max_rand", 1, 3],
+    ["K17_RANGE_RAND", "k17_range_rand", 1, 3],
+    ["K17_GET_FRIENDS", "k17_friend", 0, 1],
+    ["K17_GET_FRIENDS_TARGET", "k17_friend_here", 0, 1],
+    ["K17_GET_FRIENDS_ROOM", "k17_friend_room", 0, 1],
+    ["K17_GET_TARGETS_ID", "k17_targets_id", 0, 0],
+    ["K17_GET_CHARA_POSNUM", "k17_posnum", 0, 1],
+    ["K17_CHECK_時間停止バレ", "k17_check_stop", 0, 3],
+    ["K17_CHECK_RANDOM_EVENT", "k17_random_event", 0, 4],
+    ["K17_LUCKY_SUKEBE", "k17_lucky", 0, 3],
+    ["K17_ABL_RT_EX", "k17_abl_rank", 0, 3],
     ["K17_GRT", "k17_grt", 0, 1],
-    // K17_GRT_EX starts from K17_GRT and adds volatile mood modifiers.
-    // The deterministic static runtime owns the stable relationship rank;
-    // transient extras stay fail-closed instead of making the player route
-    // depend on KojoVM.
-    ["K17_GRT_EX", "k17_grt", 0, 1],
+    ["K17_GRT_EX", "k17_grt_ex", 0, 1],
+    ["K17_CHECK_ANGER_COM", "k17_anger", 0, 1],
+    ["K17_RT_FG", "k17_rt_fg", 0, 1],
     ["M_KOJO_K70_SUZUNAAN", "k70_suzunaan", 1, 1],
     ["GET_MAP_REPLACEMENT", "get_map_replacement", 1, 1],
   ] as const) {
@@ -1197,6 +1345,7 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
     ["K139_FIND_AROUND", 139, [140, 142, 141, 29, 42, 65]],
     ["K42_FIND_AROUND", 42, [29, 65, 51, 49, 38, 1]],
     ["K76_FIND_AROUND", 76, [30, 43, 1]],
+    ["K30_FIND_AROUND", 30, [76, 129, 49, 113, 80, 66, 26, 127, 157]],
   ] as const) {
     if (parseFunctionArguments(value, name)?.length === 0) {
       return { kind: "find_around", speaker, acquaintances };
@@ -1261,6 +1410,15 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
     const witness = parseValue(uwakiHistory[0]!, symbols);
     const partner = parseValue(uwakiHistory[1]!, symbols);
     if (witness && partner) return { kind: "uwaki_history", witness, partner };
+  }
+
+  for (const table of ["EXP", "PALAM"] as const) {
+    const args = parseFunctionArguments(value, "GET" + table + "LV");
+    if (args?.length === 2) {
+      const amount = parseValue(args[0]!, symbols);
+      const cap = parseValue(args[1]!, symbols);
+      return amount && cap ? { kind: "level_of", table, amount, cap } : null;
+    }
   }
 
   const abs = parseFunctionArguments(value, "ABS");
@@ -1546,8 +1704,7 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
   // Hatate's K42_BOKKI is a one-line wrapper around IS_ERECT(MASTER) in
   // Lib/M_KOJO_K42_関数ライブラリ.ERB. Normalize the transparent alias at
   // parse time instead of adding a character-specific runtime branch.
-  const k42Bokki = parseFunctionArguments(value, "K42_BOKKI");
-  if (k42Bokki?.length === 0) {
+  if (["K42_BOKKI", "K76_BOKKI"].some(name => parseFunctionArguments(value, name)?.length === 0)) {
     return { kind: "erect", subject: { kind: "subject", scope: "MASTER" } };
   }
 
@@ -1560,6 +1717,9 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
   }
 
   const groupMatch = parseFunctionArguments(value, "GROUPMATCH");
+  // The original MUSHI_NAME lists can end with a delimiter. Interior holes
+  // remain unsupported, as do empty lists.
+  if (groupMatch?.at(-1) === "") groupMatch.pop();
   if (groupMatch && groupMatch.length >= 2) {
     const parsed = groupMatch.map((part) => parseValue(part, symbols));
     if (parsed.every((part): part is KojoValue => part !== null)) {
@@ -1639,7 +1799,7 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
     if (mapId) return { kind: "date_now", mapId };
   }
 
-  const targetCountArgs = parseFunctionArguments(value, "GET_TARGETNUM");
+  const targetCountArgs = parseFunctionArguments(value.toUpperCase(), "GET_TARGETNUM");
   if (targetCountArgs?.length === 0) return { kind: "target_count" };
 
   const fillRate = parseFunctionArguments(value, "充填率");
@@ -1675,6 +1835,16 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
         whenFalse,
       };
     }
+  }
+
+  // Emuera uses 1 and 0 for predicate results in numeric expressions.
+  // Split the outer condition before arithmetic. Nested function guards
+  // such as K73_CRAND(..., GET_TARGETNUM() > 1) stay with their callee.
+  if (splitComparison(value) || splitTopLevel(value, "||") || splitTopLevel(value, "&&")) {
+    const condition = parsePredicate(value, symbols);
+    if (condition.kind === "unknown" || condition.kind === "unknown_var_nonzero") return null;
+    return { kind: "conditional", condition,
+      whenTrue: { kind: "number", value: 1 }, whenFalse: { kind: "number", value: 0 } };
   }
 
   // Parse from lowest to highest precedence. Rightmost splitting preserves
@@ -1718,24 +1888,6 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
     };
   }
 
-  // Comparisons are numeric in expression contexts too. Emuera coerces a
-  // true condition to 1 and a false condition to 0, which is used by
-  // dynamic RAND/LIMIT bounds such as `2 + (ABL:... > 2) * 2`.
-  // Keep this after arithmetic splitting so a comparison nested in
-  // parentheses is parsed as the conditional sub-expression rather than as
-  // a malformed comparison spanning the surrounding arithmetic.
-  if (/(?:==|!=|>=|<=|>|<)/.test(value)) {
-    const condition = parsePredicate(value, symbols);
-    if (condition.kind !== "unknown" && condition.kind !== "unknown_var_nonzero") {
-      return {
-        kind: "conditional",
-        condition,
-        whenTrue: { kind: "number", value: 1 },
-        whenFalse: { kind: "number", value: 0 },
-      };
-    }
-  }
-
   const arg = /^ARG(?::(\d+))?$/.exec(value);
   if (arg) return { kind: "arg", index: arg[1] ? Number(arg[1]) : 0 };
 
@@ -1752,6 +1904,11 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
       field: "result",
       index: result[1] ? Number(result[1]) : 0,
     };
+  }
+  const indirect = /^LOCAL:(LOCAL(?::\d+)?|\(.+\)|RAND\([\p{L}_][\p{L}\p{N}_]*\))$/u.exec(value);
+  if (indirect) {
+    const index = parseValue(indirect[1]!, symbols);
+    if (index) return { kind: "indirect_local", index };
   }
   const local = /^LOCAL(?::(\d+))?$/.exec(value);
   if (local) {
@@ -1781,7 +1938,7 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
   // carry the source #DIM table into a later runtime re-parse.
   if (value === "gLineCount") return { kind: "named_local", name: value };
   if (symbols.namedLocals?.has(value)) return { kind: "named_local", name: value };
-  if (symbols.namedStringLocals?.has(value)) return { kind: "named_string_local", name: value };
+  if (value === "COM_STR" || symbols.namedStringLocals?.has(value)) return { kind: "named_string_local", name: value };
 
   const stringLocal = /^LOCALS(?::(\d+))?$/.exec(value);
   if (stringLocal) return { kind: "string_local", index: Number(stringLocal[1] ?? 0) };
@@ -1806,10 +1963,8 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
     if (subject && slot) return { kind: "diary_page_set", subject, slot };
   }
 
-  // `CHILD_ACT:CHARA:CHILDNUM` is a string-valued CHARADATA array.  Keep the
-  // selector in the control-flow tree even though the modern runtime does not
-  // yet own the child-action table; its host boundary will fail closed rather
-  // than discarding the whole SELECTCASE as malformed syntax.
+  // CHILD_ACT is a string-valued CHARADATA array. The runtime only serves
+  // reads during a verified family interaction; other routes stay unsupported.
   const childAct = /^CHILD_ACT:(.+)$/i.exec(value);
   if (childAct) {
     const indices = splitTopLevelColons(childAct[1]!).map((part) => parseValue(part, symbols));
@@ -1818,7 +1973,7 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
     }
   }
 
-  const hostArray = /^(STONE_PLAYCOUNT|LEARNED_MENU|PRIVATEROOM|CHILD_SEX_PREG):(.+)$/i.exec(value);
+  const hostArray = /^(STONE_PLAYCOUNT|LEARNED_MENU|PRIVATEROOM|CHILD_SEX_PREG|CHILD_LOVE|CHILD_SEX|PANTS_TEMP):(.+)$/i.exec(value);
   if (hostArray) {
     const indices = splitTopLevelColons(hostArray[2]!).map((part) => parseValue(part, symbols));
     if (indices.every((part): part is KojoValue => part !== null)) {
@@ -1848,6 +2003,11 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
 
   const palamLevel = /^PALAMLV:(\d+)$/.exec(value);
   if (palamLevel) return { kind: "palam_level", level: Number(palamLevel[1]) };
+  const threshold = /^(EXP|PALAM)LV:(\d+|\(.+\))$/.exec(value);
+  if (threshold) {
+    const index = parseValue(threshold[2]!, symbols);
+    return index ? { kind: "level_threshold", table: threshold[1] as "EXP" | "PALAM", index } : null;
+  }
 
   const rand = /^RAND:\s*(\d+)$/i.exec(value);
   if (rand) return { kind: "rand", max: Math.max(1, Number(rand[1])) };
@@ -1885,6 +2045,10 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
   }
   if (randCall?.length === 1 && /^\d+$/.test(randCall[0]!.trim())) {
     return { kind: "rand", max: Math.max(1, Number(randCall[0])) };
+  }
+
+  if (randCall?.length === 1 && symbols.namedLocals?.has(randCall[0]!)) {
+    return { kind: "dynamic_rand", max: { kind: "named_local", name: randCall[0]! } };
   }
 
   const stringArg = /^ARGS(?::(\d+))?$/.exec(value);
@@ -1939,12 +2103,9 @@ function parseValue(raw: string, symbols: ScopedKojoSymbols): KojoValue | null {
  * ASK_M receives alternating `(label, enabled)` arguments and returns the
  * selected argument index in RESULT. The full helper also supports dynamic
  * disabled/hidden options and redraws them in a different colour. The static
- * kojo tree has no redraw channel, so only compile-time numeric conditions are
- * lowered here: negative options are hidden, zero options are not selectable,
- * and positive options become ordinary choice options. Dynamic conditions
- * stay outside this static lowering path; unresolved helper calls retain the
- * parser's existing behavior instead of poisoning an otherwise routable
- * legacy dialogue route.
+ * tree retains grey (0) buttons on linked routes, hides negative choices
+ * and keeps each enabled choice's original position for RESULT.
+ * Older non-linked trees retain their compile-time-only lowering.
  */
 function buildAskMChoice(
   rawArgs: readonly string[],
@@ -1959,12 +2120,14 @@ function buildAskMChoice(
   for (let argIndex = 0; argIndex < rawArgs.length; argIndex += 2) {
     const label = parseAskMLabel(rawArgs[argIndex]!, ctx, opts);
     const condition = parseValue(rawArgs[argIndex + 1]!, symbols);
-    if (label === null || !condition || condition.kind !== "number" || !Number.isFinite(condition.value)) {
-      return null;
-    }
+    if (label === null || !condition) return null;
+    if (condition.kind === "number") {
+      if (!Number.isFinite(condition.value)) return null;
+      if (condition.value < 0 || (!opts.strictCalls && condition.value === 0)) continue;
+    } else if (!opts.strictCalls) return null;
     const optionIndex = argIndex / 2;
-    if (condition.value < 0 || condition.value === 0) continue;
     options.push({
+      ...((condition.kind !== "number" || condition.value === 0) && { enabledWhen: condition }),
       label,
       value: String(optionIndex),
       body: {
@@ -2027,8 +2190,12 @@ function parseEffectTarget(raw: string, symbols: KojoSymbolTables): KojoEffectTa
     if (dimensions.length !== 2) return null;
     const scope = diarySubjectScope(dimensions[0]!);
     const index = parseValue(dimensions[1]!, symbols);
-    if (scope === null || index?.kind !== "number" || !Number.isSafeInteger(index.value)) return null;
-    return { ns: namespace, scope, id: index.value };
+    if (scope === null || !index) return null;
+    if (index.kind === "number" && Number.isSafeInteger(index.value)) return { ns: namespace, scope, id: index.value };
+    if (index.kind === "named_local" || index.kind === "arg" || (index.kind === "turn" && index.field === "local")) {
+      return { ns: namespace, scope, id: 0, dynamicId: index };
+    }
+    return null;
   }
   const money = /^MONEY(?::(\d+))?$/i.exec(normalized);
   if (money) {
@@ -2077,14 +2244,15 @@ function parseStringEffectTarget(raw: string, symbols: KojoSymbolTables): KojoSt
   const cstr = /^CSTR:(.+):(.+)$/i.exec(normalized);
   if (cstr) {
     const subject = parseValue(cstr[1]!, symbols);
-    const key = parseValue(cstr[2]!, symbols);
-    if (!subject || !key || key.kind !== "number") return null;
+    const parsed = parseValue(cstr[2]!, symbols);
+    const key = kojoStringId(cstr[2]!) ?? (parsed?.kind === "number" ? parsed.value : undefined);
+    if (!subject || key === undefined || !Number.isSafeInteger(key)) return null;
     const scope = subject.kind === "number"
       ? subject.value
       : subject.kind === "subject"
         ? subject.scope
         : null;
-    return scope === null ? null : { ns: "CSTR", scope, id: key.value };
+    return scope === null ? null : { ns: "CSTR", scope, id: key };
   }
   const nickname = /^NICKNAME:(\d+)$/i.exec(normalized);
   return nickname
@@ -2094,9 +2262,27 @@ function parseStringEffectTarget(raw: string, symbols: KojoSymbolTables): KojoSt
 
 function parseEffect(raw: string, line: number, symbols: KojoSymbolTables): KojoEffect | null {
   if (CONTROL_FLOW_RE.test(raw.trim())) return null;
-  const displayName = /^MASTERNAME:(\d+)\s*=\s*(.+?)\s*$/.exec(raw);
+  if (/^CSTR:K17C_ID:0\s*=\s*%K17_CHANGE_SPLIT\(CSTR:K17C_ID:0,\s*"\/",\s*TEMP\)%\/$/.test(raw)) {
+    return { kind: "alice-read-reset", line };
+  }
+  const momo = /^(MOMO_(?:LOOPS|UPDATE)_MARK_OF_SUIKA)\s*=\s*(FLAG:周回数|[012])$/.exec(raw);
+  if (momo && (momo[1] === "MOMO_LOOPS_MARK_OF_SUIKA" || momo[1] === "MOMO_UPDATE_MARK_OF_SUIKA")) {
+    const value = parseValue(momo[2]!, symbols);
+    return value ? { kind: "suika-setting", key: momo[1], value, line } : null;
+  }
+  const affinity = /^(RELATION:[^\s=]+)\s*=\s*(\d{1,3})$/i.exec(raw);
+  if (affinity) {
+    const pair = parseNpcAffinity(affinity[1]!, symbols);
+    const value = Number(affinity[2]);
+    return pair && value <= 200
+      ? { kind: "npc-affinity", from: pair.from, to: pair.to, value, line }
+      : null;
+  }
+  // M_KOJO_K69_1.ERH defines K69_CNUM as the constant 69.
+  const displayName = /^MASTERNAME:(\d+|K69_CNUM)\s*(\+=|=)\s*(.+?)\s*$/.exec(raw);
   if (displayName) {
-    const displayValue = displayName[2]!.trim();
+    const displayValue = displayName[3]!.trim();
+    if (displayName[2] === "+=" && !/^"[^"%{}]*"$/.test(displayValue)) return null;
     const parsedValue = parseStringAssignmentValue(displayValue, symbols);
     // A display name must not be committed from an unresolved RESULT slot.
     // Keep this authored path fail-closed; RESULT/RESULTS are transient
@@ -2111,11 +2297,19 @@ function parseEffect(raw: string, line: number, symbols: KojoSymbolTables): Kojo
     if (!parsedValue) return null;
     return {
       kind: "display-name",
-      observer: Number(displayName[1]),
+      observer: displayName[1] === "K69_CNUM" ? 69 : Number(displayName[1]),
+      ...(displayName[2] === "+=" ? { append: true as const } : {}),
       subject: 0,
       value: parsedValue as KojoStringValue,
       line,
     };
+  }
+  const quotedAssignment = /^(CSTR:[^\s]+)\s*'=\s*"([^"%{}]*)"\s*$/.exec(raw);
+  if (quotedAssignment) {
+    const target = parseStringEffectTarget(quotedAssignment[1]!, symbols);
+    return target ? { kind: "string-set", target, line, value: {
+      kind: "string-template", parts: [{ kind: "literal", text: quotedAssignment[2]! }],
+    }} : null;
   }
   const assignment = ASSIGNMENT_RE.exec(raw);
   if (assignment) {
@@ -2172,6 +2366,19 @@ function parseEffect(raw: string, line: number, symbols: KojoSymbolTables): Kojo
     };
   }
 
+  const postfix = POSTFIX_EFFECT_RE.exec(raw);
+  if (postfix) {
+    let target = parseEffectTarget(postfix[1]!, symbols);
+    if (!target) {
+      const dynamic = parseDynamicVarRef(postfix[1]!, symbols);
+      if (dynamic && (dynamic.ns === "ITEM" || dynamic.ns === "CFLAG" || dynamic.ns === "TCVAR")) {
+        target = { ns: dynamic.ns, scope: dynamic.scope, id: 0, dynamicId: dynamic.id };
+      }
+    }
+    if (!target) return null;
+    return { kind: "add", target, value: { kind: "number", value: postfix[2] === "++" ? 1 : -1 }, line };
+  }
+
   if (!assignment) return null;
   const target = parseEffectTarget(assignment[1]!, symbols);
   const value = parseValue(assignment[3]!, symbols);
@@ -2218,6 +2425,7 @@ function parseEffect(raw: string, line: number, symbols: KojoSymbolTables): Kojo
 function unsupportedEffectReason(raw: string): string | null {
   if (CONTROL_FLOW_RE.test(raw.trim())) return null;
   if (BIT_EFFECT_RE.test(raw)) return "unsupported set-bit target or expression";
+  if (POSTFIX_EFFECT_RE.test(raw)) return "unsupported increment target";
   if (ASSIGNMENT_RE.test(raw)) return "unsupported assignment target or expression";
   return null;
 }
@@ -2244,7 +2452,18 @@ export function parsePredicate(
   }
 
   const or = splitTopLevel(expression, "||");
-  if (or) return { kind: "or", parts: or.map((part) => parsePredicate(part, symbols)) };
+  if (or) {
+    // Emuera 4.980 groups && and || at the same precedence, left to
+    // right. Keep the legacy tree shape for non-linked content.
+    if ((symbols as ScopedKojoSymbols).eraLogicalOrder) {
+      const tail = splitTopLevel(or[or.length - 1]!, "&&");
+      if (tail) {
+        const prefix = [...or.slice(0, -1), tail[0]!].join("||");
+        return { kind: "and", parts: [prefix, ...tail.slice(1)].map(part => parsePredicate(part, symbols)) };
+      }
+    }
+    return { kind: "or", parts: or.map((part) => parsePredicate(part, symbols)) };
+  }
 
   const and = splitTopLevel(expression, "&&");
   if (and) return { kind: "and", parts: and.map((part) => parsePredicate(part, symbols)) };
@@ -2262,8 +2481,10 @@ export function parsePredicate(
   }
   for (const memoryName of ["FIRSTTIME", "ONCE"] as const) {
     const memoryArgs = parseFunctionArguments(expression, memoryName);
-    if (!memoryArgs || memoryArgs.length === 0 || memoryArgs.length > 3) continue;
-    const key = memoryArgs[0]!.trim();
+    if (!memoryArgs || memoryArgs.length > 3) continue;
+    // COMMON.ERB:283/312 → SET_UPDATECHECK. A missing ARGS is the empty
+    // string and creates the same // receipt as an explicit "" (K50:312/351).
+    const key = memoryArgs[0]?.trim() ?? '""';
     // CSTR-backed FIRSTTIME keys are either a numeric event id, SELECTCOM,
     // or an ERB string literal. Keep dynamic strings opaque except the
     // runtime's explicit {SELECTCOM} interpolation below.
@@ -2286,10 +2507,13 @@ export function parsePredicate(
 
     const scopeArg = memoryArgs[2]?.trim();
     let scope: KojoSubjectScope | undefined;
-    if (scopeArg === undefined || scopeArg === "" || scopeArg === "TARGET") {
+    if (scopeArg === undefined || scopeArg === "" || scopeArg === "TARGET" || scopeArg === "0") {
       scope = "TARGET";
     } else if (scopeArg === "MASTER" || scopeArg === "PLAYER" || scopeArg === "-1") {
       scope = "MASTER";
+    } else if (scopeArg === "K17C_ID") {
+      // M_KOJO_K17_追加ライブラリ.ERH:10. Same subject as CFLAG:K17C_ID.
+      scope = 17;
     } else if (/^\d+$/.test(scopeArg)) {
       scope = Number(scopeArg);
     } else {
@@ -2309,7 +2533,7 @@ export function parsePredicate(
     };
   }
 
-  const comparison = /^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*$/.exec(expression);
+  const comparison = splitComparison(expression);
   if (comparison) {
     const stringArg = /^ARGS(?::(\d+))?$/.exec(comparison[1]!.trim());
     const stringLiteral = /^"((?:[^"]|"")*)"$/.exec(comparison[3]!.trim());
@@ -2658,12 +2882,17 @@ export interface ParseFuncOptions {
    * functions so ordinary dialogue also stops at an authored RETURN.
    */
   captureFunctionResults?: boolean;
-  /** Build-time expansion for a statically named function in the same source
-   * file. Unknown/external calls deliberately remain absent from KojoNode. */
+  /** Linked routes must retain unreachable errors inside their own branches.
+   * Legacy unlinked templates remain under their existing migration policy. */
+  strictCalls?: boolean;
+  linkedHelpers?: readonly string[];
+  /** Bind actual arguments in the caller's scope, before entering a new frame. */
   resolveStaticCall?: (
     functionName: string,
     args: readonly string[],
     line: number,
+    callerSymbols?: ScopedKojoSymbols,
+    expression?: boolean,
   ) => KojoNode | null;
 }
 
@@ -2701,7 +2930,7 @@ function buildKojoLine(
 
 /** Concrete node aliases used while building (the tree is mutated as we
  *  walk). */
-type SeqNode = { type: "seq"; children: KojoNode[] };
+type SeqNode = Extract<KojoNode, { type: "seq" }>;
 type IfNode = { type: "if"; arms: KojoArm[] };
 type RandNode = { type: "rand"; cases: KojoNode[] };
 type SelectNode = {
@@ -2842,14 +3071,14 @@ function classifyTemplateToken(token: string): StringTemplatePart {
   // `%ARGS:N%` / `%ARGS%`
   const argsMatch = /^ARGS(?::(\d+))?$/.exec(token);
   if (argsMatch) return { kind: "string-arg", index: argsMatch[1] ? Number(argsMatch[1]) : 0 };
-  // `%MASTERNAME:N%` collapses to a callname-MASTER lookup.
-  const masterName = /^MASTERNAME(?::\d+)?$/.exec(token);
-  if (masterName) return { kind: "callname", scope: "MASTER" };
+  const masterName = /^MASTERNAME:(\d+)$/.exec(token);
+  if (masterName) return { kind: "master-name", observer: Number(masterName[1]) };
+  if (token === "MASTERNAME") return { kind: "callname", scope: "MASTER" };
   // Generic upper-case function/format call `%NAME(args)%`.
-  const call = /^([A-Z0-9_]+)\((.*)\)$/s.exec(token);
+  const call = /^([\p{L}\p{N}_]+)\((.*)\)$/su.exec(token);
   if (call) {
     const args = parseTemplateFormatterArgs(call[2]!);
-    return { kind: "formatter", name: call[1]!, args };
+    return { kind: "formatter", name: call[1]!, args, ...(call[1] === "K17_RS" ? { source: call[2] } : {}) };
   }
   // Unknown shape — keep verbatim so the renderer can decide.
   return { kind: "literal", text: `%${token}%` };
@@ -2898,6 +3127,10 @@ function parseStringAssignmentValue(
   }
   const quoted = /^@?"((?:[^"]|"")*)"$/.exec(value);
   if (quoted) {
+    if (value.startsWith("@") && quoted[1]!.includes("\\@")) {
+      const parts = parseConditionalString(quoted[1]!, symbols);
+      return parts ? { kind: "string-template", parts } : null;
+    }
     return { kind: "string-template", parts: [{ kind: "literal", text: quoted[1]!.replace(/""/g, '"') }] };
   }
   // `「...」` is the eraTW / Emuera double-byte quote pair. Treat it as a
@@ -2906,6 +3139,10 @@ function parseStringAssignmentValue(
   const bracketQuoted = /^「((?:[^」]|」(?=」))*)」$/s.exec(value);
   const inner = bracketQuoted ? bracketQuoted[1]! : null;
   const body = inner ?? (value.length === 0 ? "" : null);
+  if (value.includes("\\@")) {
+    const parts = parseConditionalString(body ?? value, symbols);
+    return parts ? { kind: "string-template", parts } : null;
+  }
   if (body !== null) {
     if (body === "") {
       return { kind: "string-template", parts: [{ kind: "literal", text: "" }] };
@@ -2913,7 +3150,9 @@ function parseStringAssignmentValue(
     if (body.includes("%") || body.includes("(")) {
       return { kind: "string-template", parts: parseStringTemplate(body) };
     }
-    return { kind: "number", value: kojoStringToken(body) };
+    // Keep the text for later interpolation as well as SELECTCASE. The
+    // runtime stores the same token alongside the resolved literal.
+    return { kind: "string-template", parts: [{ kind: "literal", text: body }] };
   }
   // Bare RHS without `「」` brackets: still allow the template path for
   // percent/paren content so parser-only failure modes regress gracefully.
@@ -2930,17 +3169,111 @@ function parseStringLocalAssignment(
 ): KojoNode | null {
   const match = STRING_LOCAL_ASSIGN_RE.exec(raw);
   if (!match) return null;
-  const op = match[2] === "+=" ? "add" : "set";
-  const value = parseStringAssignmentValue(match[3]!, symbols);
+  const result = match[1] === "RESULTS";
+  const op = match[3] === "+=" ? "add" : "set";
+  const rhs = match[4]!.trim();
+  // Emuera '= evaluates an expression. A literal string or known reference
+  // is safe, an unknown call must never become visible text.
+  const expression = match[3] === "'=";
+  // Kojo uses @"…%PRINT_MALE_CN("男", MASTER)%…" with inner quotes.
+  // Accept the quoted argument only inside a bounded formatter call.
+  const literal = /^@?"((?:[^"]|"")*)"$/.exec(rhs)
+    ?? (expression ? /^@"((?:[^"%]|""|%PRINT_MALE_CN\("[^"%{}()]{1,48}",\s*(?:MASTER|TARGET)\)%|%[^"%\r\n]+%)*)"$/.exec(rhs) : null);
+  if (expression && !literal && !result) {
+    const terms = splitFunctionArguments(rhs);
+    const start = Number(match[2] ?? 0);
+    const make = (index: number, parts: readonly StringTemplatePart[]): KojoNode => ({
+      type: "local-set", target: { kind: "string-slot", index }, op: "set", value: { kind: "string-template", parts }, line,
+    });
+    if (terms && terms.length > 1 && terms.length <= 64 && start + terms.length <= 1024 &&
+        terms.every(t => /^"(?:[^"\\]|""|\\.)*"$/.test(t))) {
+      return { type: "seq", children: terms.map((term, i) =>
+        make(start + i, [{ kind: "literal", text: term.slice(1, -1).replace(/""|\\"/g, '"') }])) };
+    }
+    if (/^(?:TEXTR\(@?"(?:[^"]|"")*"\)|DISHNAME_TR\(\))$/.test(rhs)) {
+      return make(start, parseStringTemplate("%" + rhs + "%"));
+    }
+    if (/^REPLACE\(LOCALS,\s*"♥",\s*"HPH"\)$/.test(rhs)) {
+      return make(start, [{ kind: "formatter", name: "REPLACE", args: ["LOCALS", "♥", "HPH"] }]);
+    }
+  }
+  if (expression && !literal && !/^(?:RESULTS|LOCALS)(?::\d+)?$/.test(rhs)) {
+    return { type: "unsupported-effect", raw, line, reason: "unsupported string assignment expression" };
+  }
+  const indirect = /^%LOCALS:\(RESULT:(\d{1,3})\)%$/.exec(rhs);
+  if (result && !expression && indirect) {
+    return { type: "local-set", target: { kind: "string-result", index: Number(match[2] ?? 0) },
+      op, value: { kind: "string-template", parts: [{ kind: "locals-at-result", index: Number(indirect[1]) }] }, line };
+  }
+  // Do not turn dynamic resource names or computed indices into literal
+  // strings that would later leak through RESULTS or choose a false branch.
+  if ((result || expression) && (/[{}]|\\@/.test(rhs) || /%(?:LOCALS|RESULTS):\(/i.test(rhs))) {
+    return { type: "unsupported-effect", raw, line, reason: "unresolved string expression" };
+  }
+  const value: KojoValue | null = result || expression
+    ? { kind: "string-template", parts: parseStringTemplate(
+      literal ? literal[1]!.replace(/""/g, '"') : expression ? "%" + rhs + "%" : rhs) }
+    : parseStringAssignmentValue(rhs, symbols);
   return value
     ? {
         type: "local-set",
-        target: { kind: "string-slot", index: Number(match[1] ?? 0) },
+        target: { kind: result ? "string-result" : "string-slot", index: Number(match[2] ?? 0) },
         op,
         value,
         line,
       }
     : { type: "unsupported-effect", raw, line, reason: "unsupported LOCALS assignment expression" };
+}
+
+/** The expression form of #DIMS appends. Never expose an unrecognised
+ * function or an unevaluated arithmetic expression as player-facing text. */
+function parseLocalStringExpression(
+  raw: string, symbols: ScopedKojoSymbols, depth = 0,
+): readonly StringTemplatePart[] | null {
+  if (depth > 16) return null;
+  const expr = raw.trim();
+  const plus = splitTopLevelBinary(expr, ["+"]);
+  if (plus) {
+    const a = parseLocalStringExpression(plus.left, symbols, depth + 1);
+    const b = parseLocalStringExpression(plus.right, symbols, depth + 1);
+    return a && b ? [...a, ...b] : null;
+  }
+  if (expr.startsWith('@"') && expr.endsWith('"')) {
+    const body = expr.slice(2, -1);
+    if (/[{}]|\\@/.test(body)) return null;
+    const parts = parseStringTemplate(body);
+    if (parts.some(p => p.kind === "literal" && /(?<!\\)"(?!")/.test(p.text.replaceAll('""', "")))) return null;
+    return parts;
+  }
+  const literal = /^"((?:[^"\\]|\\.|"")*)"$/.exec(expr);
+  if (literal) return [{ kind: "literal", text: literal[1]!.replace(/""|\\"/g, '"').replaceAll("\\n", "\n") }];
+  if (/^(?:LOCALS|RESULTS)(?::\d+)?$/.test(expr) || symbols.namedStringLocals?.has(expr)) {
+    return parseStringTemplate("%" + expr + "%");
+  }
+  if (/^(?:CIRNO_TEABAG|CIRNO_RS|K17_RS|K17_GET_CLOTHNAME_(?:TOP|BOTTOM)(?:_UNDER)?|SHOW_上半身内衣|SHOW_下半身内衣|NIPPLE_DESCRIPTION|PANTSNAME|PANTS_DESCRIPTION|TINKO|K17_CALL_P)\(.*\)$/.test(expr)) {
+    return parseStringTemplate("%" + expr + "%");
+  }
+  return null;
+}
+
+/** Parse string conditions with the caller's #DIM scope. Each assignment
+ * evaluates only its selected branch and consumes its own random draws. */
+function parseConditionalString(text: string, symbols: ScopedKojoSymbols): readonly StringTemplatePart[] | null {
+  if (!text.includes("\\@")) return parseStringTemplate(text);
+  const parts: StringTemplatePart[] = [];
+  const matcher = /(%?)\\@\s*([^?#@]+?)\s*\?\s*([^#@]*?)\s*#\s*([^@]*?)\s*\\@\1/g;
+  let start = 0;
+  for (const match of text.matchAll(matcher)) {
+    const prefix = text.slice(start, match.index);
+    if (prefix.includes("\\@") || (prefix.match(/%/g)?.length ?? 0) % 2) return null;
+    parts.push(...parseStringTemplate(prefix), {
+      kind: "string-conditional", predicate: parsePredicate(match[2]!.trim(), symbols),
+      yes: parseStringTemplate(match[3]!.trim()), no: parseStringTemplate(match[4]!.trim()),
+    });
+    start = match.index! + match[0].length;
+  }
+  const tail = text.slice(start);
+  return tail.includes("\\@") ? null : [...parts, ...parseStringTemplate(tail)];
 }
 
 function parseNamedLocalAssignment(
@@ -2952,24 +3285,41 @@ function parseNamedLocalAssignment(
   if (!match) return null;
   const stringTarget = symbols.namedStringLocals?.has(match[1]!);
   if (!stringTarget && !symbols.namedLocals?.has(match[1]!)) return null;
-  if (stringTarget && (match[2] !== undefined || match[3] !== "=")) {
-    return { type: "unsupported-effect", raw, line, reason: "unsupported #DIMS compound assignment" };
+  if (stringTarget) {
+    const index = match[2]?.trim() ?? "0";
+    const name = match[1]!;
+    if (!/^\d+$/.test(index) || Number(index) >= (symbols.namedStringSizes?.get(name) ?? 1)) {
+      return { type: "unsupported-effect", raw, line, reason: "unsupported #DIMS array index" };
+    }
+    const append = match[3] === "+=";
+    const input = match[4]!.trim();
+    // K36.ERH's previous-action register is later compared to a quoted
+    // label. Store that label without its delimiters, including "".
+    const rawValue = name === "前回指令" && match[3] === "=" && /^"[^"%{}]*"$/.test(input) ? input.slice(1, -1) : input;
+    const parts = append || match[3] === "'=" ? parseLocalStringExpression(rawValue, symbols)
+      : match[3] === "=" && !/[{}]/.test(rawValue) ? parseConditionalString(rawValue, symbols)
+      : null;
+    if (!parts) return { type: "unsupported-effect", raw, line, reason: "unsupported #DIMS expression" };
+    return {
+      type: "local-set",
+      target: { kind: "named-string", name: Number(index) === 0 ? name : name + ":" + Number(index) },
+      op: append ? "add" : "set",
+      value: { kind: "string-template", parts },
+      line,
+    };
   }
+  if (match[3] === "'=") return { type: "unsupported-effect", raw, line, reason: "string expression for numeric local" };
   const arrayIndex = match[2] ? parseValue(match[2], symbols) : null;
   if (match[2] && !arrayIndex) {
     return { type: "unsupported-effect", raw, line, reason: "unsupported #DIM array index" };
   }
-  const value = stringTarget
-    ? parseStringAssignmentValue(match[4]!, symbols)
-    : match[3] === "++" || match[3] === "--"
+  const value = match[3] === "++" || match[3] === "--"
     ? { kind: "number" as const, value: 1 }
     : parseValue(match[4]!, symbols) ?? parseFunctionCallStub(match[4]!);
   if (!value) return { type: "unsupported-effect", raw, line, reason: "unsupported #DIM assignment expression" };
   return {
     type: "local-set",
-    target: stringTarget
-      ? { kind: "named-string", name: match[1]! }
-      : arrayIndex
+    target: arrayIndex
         ? { kind: "named-index", name: match[1]!, index: arrayIndex }
       : { kind: "named", name: match[1]! },
     op: match[3] === "=" ? "set"
@@ -3093,9 +3443,29 @@ export function parseFunc(
   opts: ParseFuncOptions = {},
 ): ParsedKojoFunc {
   const root: SeqNode = { type: "seq", children: [] };
+  if (opts.strictCalls) root.frame = { numbers: [], strings: [] };
   const bodyLines = mergeKojoMultilineStringAssignments(
     mergeKojoPredicateContinuations(stripKojoSkipBlocks(fn.body)),
   );
+  // The three responses in the 4.980 Yuuka nickname scene all write
+  // MASTERNAME:1 (Reimu). A personal naming choice must stay with its
+  // speaker. Do not reinterpret any other explicit observer reference.
+  if (opts.strictCalls && ctx.calleeCharaNum === 68 && fn.name === "@yuka_sw_event5") {
+    for (let i = 0; i < bodyLines.length; i++) {
+      bodyLines[i] = bodyLines[i]!.replace(/^MASTERNAME:1(?=\s*=\s*(?:亲爱的|老公|%CALLNAME:MASTER%)$)/, "MASTERNAME:68");
+    }
+  }
+  const eikiSeizure = fn.name === "@M_KOJO_EVENT_K30_9";
+  if (eikiSeizure) {
+    // Several unrelated functions each declare a static 一日一回. Namespace
+    // this one and encode the zero-based runtime day as a positive stamp.
+    for (let i = 0; i < bodyLines.length; i++) {
+      bodyLines[i] = bodyLines[i]!.replace(/一日一回(\s*={1,2}\s*)DAY/g, "K30_没收日$1(DAY + 1)")
+        .replace("#DIM 一日一回", "#DIM K30_没收日")
+        .replace("CALL CHANGE_CFLAG(4, TARGET, 5)", "CFLAG:信頼度 += 5");
+    }
+  }
+  const orinOffer = fn.name === "@M_KOJO_吧友火焔猫燐制作_EVENT_K36_9" && prepareOrinOffer(bodyLines);
   const stack: Frame[] = [{ kind: "root", seq: root }];
   // Builders may register dispatcher-owned locals that are initialized by a
   // surrounding ERB function before this extracted body is called. Keep
@@ -3105,13 +3475,31 @@ export function parseFunc(
   // without introducing shared mutable process state.
   const namedLocals = new Set<string>(["A", ...(opts.namedLocals ?? [])]);
   const namedStringLocals = new Set<string>(opts.namedStringLocals ?? []);
+  const namedStringSizes = new Map<string, number>();
+  ctx = { ...ctx, namedStringLocals, linked: opts.strictCalls };
+  const labelsEnabled = opts.strictCalls || bodyLines.some(line => /^GOTO\s+KS_\d+$/i.test(line.trim()));
+  let sourceLine = fn.declLine;
   const symbols: ScopedKojoSymbols = {
     ...(opts.symbols ?? DEFAULT_KOJO_SYMBOLS),
+    eraLogicalOrder: opts.strictCalls,
+    linkValue: opts.strictCalls && opts.resolveStaticCall
+      ? (name, args) => opts.resolveStaticCall!(name, args, sourceLine, symbols, true)
+      : undefined,
     namedLocals,
     namedStringLocals,
+    namedStringSizes,
   };
-  const parseCurrentPredicate = (raw: string): KojoPredicate =>
-    parsePredicate(raw, symbols);
+  const parseCurrentPredicate = (raw: string): KojoPredicate => {
+    // K63's weather branch is once per day. Preserve the authored
+    // TCVAR gate and use an independent dialogue marker in AI mode.
+    if (fn.name.includes("COM_K63_300") && /^\s*!TCVAR:352\s*&&\s*TIME:2\s*>=\s*3\s*$/.test(raw)) {
+      return parsePredicate(raw + ' && ONCE("K63_WEATHER_TODAY")', symbols);
+    }
+    if (fn.name.includes("COM_K63_300") && raw.replace(/\s/g, "") === "!TCVAR:356&&(TALENT:恋慕||TALENT:思慕)&&!MARK:反発刻印") {
+      return parsePredicate(raw + ' && ONCE("K63_RETRIEVE_TODAY")', symbols);
+    }
+    return parsePredicate(raw, symbols);
+  };
 
   /** The seq we currently append into (null only inside a SELECTCASE
    *  before the first CASE — content there is dropped). */
@@ -3199,13 +3587,19 @@ export function parseFunc(
             reason: "unsupported RESULT assignment expression",
           };
     }
-    const returned = RETURN_RE.exec(raw);
+    if (labelsEnabled) {
+      const jump = /^GOTO\s+([\p{L}\p{N}_]+)$/iu.exec(raw);
+      if (jump) return { type: "goto", label: jump[1]!.toUpperCase(), line };
+    }
+    if (opts.strictCalls && /^GETTIME$/i.test(raw)) {
+      return { type: "result-set", index: 0, op: "set", line, value: { kind: "civil_time" } };
+    }
+    const returned = RETURN_RE.exec(raw) ?? (opts.strictCalls ? /^RETURNF\s+(.+)$/i.exec(raw) : null);
     if (returned) {
-      const value = returned[1]
-        ? parseValue(returned[1], symbols)
-        : { kind: "number" as const, value: 0 };
-      return value
-        ? { type: "return", value, line }
+      const parts = returned[1] ? (opts.strictCalls ? splitFunctionArguments(returned[1]) : [returned[1]]) : ["0"];
+      const values = parts?.map(part => parseValue(part, symbols));
+      return values && values.length > 0 && values.length <= 64 && values.every((v): v is KojoValue => v !== null)
+        ? { type: "return", value: values[0]!, line, ...(values.length > 1 ? { extra: values.slice(1) } : {}) }
         : {
             type: "unsupported-effect",
             raw,
@@ -3220,7 +3614,7 @@ export function parseFunc(
     const seq = currentSink();
     if (!seq) return;
     const last = seq.children[seq.children.length - 1];
-    if (last && last.type === "lines") last.lines.push(line);
+    if (last && last.type === "lines" && (!seq.labels || !Object.values(seq.labels).includes(seq.children.length))) last.lines.push(line);
     else seq.children.push({ type: "lines", lines: [line] });
   }
 
@@ -3240,7 +3634,7 @@ export function parseFunc(
   const localEnv = new Map<string, number>();
   let dynamicLoopDepth = 0;
   function substituteLocals(cond: string): string {
-    if (dynamicLoopDepth > 0) return cond;
+    if (labelsEnabled || dynamicLoopDepth > 0 || /\bLOCAL:(?:LOCAL\b|\()/.test(cond)) return cond;
     return cond.replace(/\bLOCAL(?::(\d+))?\b/g, (tok, idx) => {
       const key = idx ? `LOCAL:${idx}` : "LOCAL";
       const v = localEnv.get(key);
@@ -3248,18 +3642,130 @@ export function parseFunc(
     });
   }
 
+  function callStatement(lineText: string) {
+    return (opts.strictCalls ? /^CALL\s+([^\s(,]+)\s*,\s*(.*)$/i.exec(lineText) : null)
+      ?? CALL_RE.exec(lineText);
+  }
+
+  function parsePersonalCall(lineText: string, lineNo: number): KojoNode | null {
+    // COLOR.ERB / Print_&_Input.ERB and the K2/K78 copies. Only printed
+    // strings are allowed here. Never fold an extra argument or expression
+    // into a line. Nested formatter tokens still go through the text router.
+    if (opts.strictCalls) {
+      // Print_&_Input.ERB: COLORMESSAGE(..., C_YELLOW, 2, 1) writes
+      // a single PRINTFORMW. Rendering stays in the player's text theme.
+      const color = /^CALL\s+COLORMESSAGE\(\s*"((?:[^"]|"")*)"\s*,\s*C_YELLOW\s*,\s*2\s*,\s*1\s*\)$/i.exec(lineText);
+      if (color) return { type: "lines", lines: [
+        buildKojoLine("PRINTFORMW", color[1]!.replaceAll('""', '"'), lineNo, ctx, opts),
+      ] };
+    }
+    const hph = /^CALL\s+((?:K2_|K78_)?HPH_PRINT)\s*,\s*(.*)$/i.exec(lineText);
+    if (hph) {
+      const args = hph[2]!.trim();
+      const literal = /^@?"((?:[^"%\\]|\\.|""|%[^%\r\n]*%)*)"(?:\s*,\s*"[\t ]*(D?[WLＬ]?)")?$/i.exec(args);
+      const buffer = hph[1]!.toUpperCase() === "HPH_PRINT"
+        ? /^(LOCALS(?::\d+)?)(?:\s*,\s*"(D?[WL]?)")?$/.exec(args)
+        : null;
+      const mode = (literal?.[2] ?? buffer?.[2] ?? "").toUpperCase().replace("Ｌ", "L");
+      if ((!literal && !buffer) || mode === "D" || (mode.startsWith("D") && hph[1]!.toUpperCase() !== "HPH_PRINT")) {
+        return { type: "unsupported-effect", raw: lineText, line: lineNo, reason: "unsupported HPH_PRINT arguments" };
+      }
+      const form = ("PRINTFORM" + mode) as KojoLine["form"];
+      if (buffer) {
+        return { type: "lines", lines: [{ ...buildKojoLine(form, "%" + buffer[1] + "%", lineNo, ctx, opts), hph: true }] };
+      } else {
+        const text = literal![1]!.replace(/""|\\"/g, '"').replaceAll("HPH", "❤");
+        const standard = hph[1]!.toUpperCase() === "HPH_PRINT";
+        const line = buildKojoLine(form, standard ? text.replaceAll("BPB", "///") : text, lineNo, ctx, opts);
+        return { type: "lines", lines: [standard && text.includes("%") ? { ...line, hph: true } : line] };
+      }
+    }
+
+    const call = CALL_RE.exec(lineText);
+    if (call?.[1]?.toUpperCase() === "K17_SET_AUTO_PVOICE") {
+      const terms = splitFunctionArguments(call[2] ?? "");
+      // The omitted arguments use different sentinels. Keep every position.
+      const args = terms?.map((term, i) => parseValue(term || (i === 1 ? "-3" : "-1"), symbols));
+      return args && args.length <= 3 && args.every((x): x is KojoValue => x !== null)
+        ? { type: "effect", effect: { kind: "alice-voice", args, line: lineNo } }
+        : { type: "unsupported-effect", raw: lineText, reason: "invalid K17 voice call", line: lineNo };
+    }
+    if (call?.[1]?.toUpperCase() === "K30_WRITE_DIARY") {
+      const entry = /^([1-9]\d?|100)(?:\s*,\s*([01]))?$/.exec((call[2] ?? "").trim());
+      return entry ? { type: "effect", effect: { kind: "eiki-diary",
+        page: Number(entry[1]), manual: entry[2] === "1", line: lineNo } }
+        : { type: "unsupported-effect", raw: lineText, reason: "invalid K30 diary call", line: lineNo };
+    }
+    return null;
+  }
+
+  const invalidBlock = (raw: string, line: number): ParsedKojoFunc => ({
+    name: fn.name, declLine: fn.declLine, body: {
+      type: "unsupported-effect", raw, line, reason: "invalid linked control structure",
+    },
+  });
+  const seenLabels = new Set<string>();
+  const alternatives = new Set<Frame>();
   for (let i = 0; i < bodyLines.length; i++) {
     // ERB indentation is structural only. Normalize it once so a tabbed
     // INPUT/SELECTCASE sequence follows the same path as its PRINT lines.
     const lineText = bodyLines[i]!.trimStart();
-    const lineNo = fn.declLine + i + 1;
+    const lineNo = fn.sourceLines?.[i] ?? fn.declLine + i + 1;
+    sourceLine = lineNo;
+    if (opts.strictCalls) {
+      const top = stack[stack.length - 1]!;
+      if (stack.length > 96) return invalidBlock("nesting limit", lineNo);
+      if (top.kind !== "discard") {
+        if ((ELSE_RE.test(lineText) || ELSEIF_RE.test(lineText) || ENDIF_RE.test(lineText))
+            && top.kind !== "if" && top.kind !== "input") return invalidBlock(lineText, lineNo);
+        if ((CASE_RE.test(lineText) || CASEELSE_RE.test(lineText) || ENDSELECT_RE.test(lineText))
+            && top.kind !== "choice" && top.kind !== "select" && top.kind !== "rand") return invalidBlock(lineText, lineNo);
+        if ((ELSEIF_RE.test(lineText) || ELSE_RE.test(lineText) || CASE_RE.test(lineText) || CASEELSE_RE.test(lineText))
+            && alternatives.has(top)) return invalidBlock(lineText, lineNo);
+        if (ELSE_RE.test(lineText) || CASEELSE_RE.test(lineText)) alternatives.add(top);
+        if ((NEXT_RE.test(lineText) && top.kind !== "for") || (REND_RE.test(lineText) && top.kind !== "repeat")
+            || (WEND_RE.test(lineText) && (top.kind !== "while" || top.node.doWhile))
+            || (LOOP_RE.test(lineText) && (top.kind !== "while" || !top.node.doWhile))) return invalidBlock(lineText, lineNo);
+      }
+    }
     let m: RegExpExecArray | null;
+    if (labelsEnabled && LABEL_RE.test(lineText)) {
+      const block = currentSink();
+      if (block) {
+        const label = lineText.slice(1).toUpperCase();
+        const labels = block.labels ??= Object.create(null);
+        if (seenLabels.has(label)) {
+          return { name: fn.name, declLine: fn.declLine, body: {
+            type: "unsupported-effect", raw: lineText, line: lineNo, reason: "duplicate jump label",
+          } };
+        }
+        seenLabels.add(label);
+        labels[label] = block.children.length;
+      }
+      continue;
+    }
+    if (opts.strictCalls && /^#FUNCTION$/i.test(lineText)) continue;
 
     const declaration = /^#(DIMS?)\s+(?:(?:CONST|DYNAMIC|SAVEDATA|GLOBAL|LOCAL|REF)\s+)*([\p{L}_][\p{L}\p{N}_]*)/iu.exec(lineText.trim());
     const scalarInitializer = /^#DIM\s+(?:(?:CONST|DYNAMIC|SAVEDATA|GLOBAL|LOCAL|REF)\s+)*[\p{L}_][\p{L}\p{N}_]*\s*=\s*(.+)$/iu.exec(lineText.trim());
-    if (declaration?.[1]?.toUpperCase() === "DIMS") namedStringLocals.add(declaration[2]!);
+    if (declaration?.[1]?.toUpperCase() === "DIMS") {
+      namedStringLocals.add(declaration[2]!);
+      const length = /^\s*,\s*(\d+)\s*(?=$|=|;)/.exec(lineText.trim().slice(declaration[0].length));
+      if (length) namedStringSizes.set(declaration[2]!, Number(length[1]));
+    }
     else if (declaration) namedLocals.add(declaration[2]!);
     if (COMPILE_TIME_DECLARATION_RE.test(lineText.trim())) {
+      // A DYNAMIC scratch scalar is fresh for every call (K49/330).
+      // Never give a missing global or SAVEDATA binding this default.
+      if (root.frame && declaration && /^#DIMS?\s+(?:DYNAMIC\s+)?[\p{L}_][\p{L}\p{N}_]*\s*(?:;.*)?$/iu.test(lineText)) {
+        // These are defaults for an invocation, not assignments. Bound
+        // arguments and dispatcher-owned fields already contain a value.
+        const names = declaration[1]!.toUpperCase() === "DIMS" ? root.frame.strings : root.frame.numbers;
+        names.push(declaration[2]!);
+      } else if (declaration && /^#DIM\s+DYNAMIC\s+[\p{L}_][\p{L}\p{N}_]*\s*(?:;.*)?$/iu.test(lineText)) {
+        appendNode({ type: "local-set", target: { kind: "named", name: declaration[2]! },
+          op: "set", value: { kind: "number", value: 0 }, line: lineNo });
+      }
       // A scalar #DIM initializer is evaluated when the ERB function starts.
       // Preserve numeric initializers in the per-call VM; dropping them made
       // later predicates see an unbound local (for example K31's kojo version).
@@ -3285,7 +3791,8 @@ export function parseFunc(
       earlyPrint &&
       !PRINTED_OPTION_RE.test(lineText)
     ) {
-      const text = earlyPrint[2]!.trim();
+      const text = opts.strictCalls && /^PRINTD?L[ \t]/.test(lineText)
+        ? lineText.slice(earlyPrint[1]!.length + 1) : earlyPrint[2]!.trim();
       if (text.length > 0) {
         if (pendingButtons.length > 0) flushPendingButtons();
         else if (pendingBareInput) pendingBareInput = false;
@@ -3294,14 +3801,38 @@ export function parseFunc(
       continue;
     }
 
-    // LOCAL[:N] = <int> — update the env; produces no node.
+    // DIARY_TEXT_K30 splits the formatted date into the year and the
+    // month/day for its header. Both slots belong only to this invocation.
+    if (/^SPLIT\s+PRINT_DATE_F\(日期\),\s*" ",\s*LOCALS\s*$/.test(lineText.trim())) {
+      for (const index of [0, 1]) {
+        appendNode({ type: "local-set", target: { kind: "string-slot", index }, op: "set", line: lineNo,
+          value: { kind: "string-template", parts: [{ kind: "formatter", name: "PRINT_DATE_PART", args: [String(index)] }] } });
+      }
+      continue;
+    }
+
+    // A bounded dynamic index can address the current LOCAL array.
+    // It invalidates the static literal cache, including the bare slot.
+    const indexed = /^LOCAL:([\p{L}_][\p{L}\p{N}_]*)\s*=\s*([^=].*)$/u.exec(lineText);
+    if (indexed && namedLocals.has(indexed[1]!)) {
+      localEnv.clear();
+      const value = parseValue(indexed[2]!, symbols);
+      appendNode(value ? { type: "local-set",
+        target: { kind: "named-index", name: "LOCAL", index: { kind: "named_local", name: indexed[1]! } },
+        op: "set", value, line: lineNo }
+        : { type: "unsupported-effect", raw: lineText, reason: "unsupported indexed LOCAL assignment", line: lineNo });
+      continue;
+    }
+    // LOCAL[:N] = <int> — update the env and keep the assignment node.
     const lam = LOCAL_ASSIGN_RE.exec(lineText);
     if (lam) {
       const key = lam[1] ? `LOCAL:${lam[1]}` : "LOCAL";
       const literal = (lam[2] === "++" || lam[2] === "--")
         ? 1
         : /^-?\d+$/.test(lam[3]!.trim()) ? Number(lam[3]) : null;
-      if (literal !== null) {
+      if (literal === null || dynamicLoopDepth > 0 || lam[2] === "/=" || lam[2] === "=/") {
+        localEnv.delete(key);
+      } else {
         if (lam[2] === "=") localEnv.set(key, literal);
         else if (lam[2] === "-=" || lam[2] === "--") {
           const current = localEnv.get(key);
@@ -3324,8 +3855,33 @@ export function parseFunc(
     // (for example FISH_EXP/FISHSIZE_RECORD). They must remain authoritative
     // effects even when the bundle passes those declaration names as locals;
     // otherwise the named-local adapter would swallow the write.
+    if (fn.name.includes("_SUCCESS_COM_K")) {
+      const code = lineText.trim();
+      if (fn.name === "@M_KOJO_SUCCESS_COM_K30_352" && code === "CALL K30_DENY_POLYAMORY(2)") {
+        // Eiki's library, case 2 only. Other modes can write relationships.
+        appendNode(parseFunctionControl(
+          "RESULT = !CFLAG:1801 || TALENT:30:妻 || !TALENT:MASTER:恋人 ? 0 # 1 + GETBIT(CFLAG:1505, 1)",
+          lineNo,
+        )!);
+        continue;
+      }
+      const mokou = /^@M_KOJO_SUCCESS_COM_K61_\d+$/.test(fn.name)
+        && /^TFLAG:192\s*=\s*妹紅SUC_FAIL\(\)$/.test(code);
+      const koishi = /^@M_KOJO_中文自制_SUCCESS_COM_K38_(?:300|301|363)$/.test(fn.name);
+      if (mokou || (koishi && (code === "CALL M_KOJO_K38_SUCCESS" || code === "CALL M_KOJO_K38_STAGING_AREA_BEAT_IN_B"))) {
+        appendNode({ type: "effect", effect: { kind: "personal-success", line: lineNo,
+          helper: mokou ? "mokou" : code.endsWith("SUCCESS") ? "koishi" : "koishi-scene" } });
+        continue;
+      }
+      // An author-owned subcommand or an interactive pre-command menu
+      // must not silently fall through and apply a partial numeric override.
+      if (/^CALL\s+(?:COMF_K77_304|K23_EXTEND_(?:300|302)|K30_DENY_POLYAMORY|K30_DISCIPLINE_HEAD|COMF_K43_TPP_332|K43_TONGYONGHEJIU|ZDHSZY_TW4945_TPP_K43|K69_CALLKOJO)\b/.test(code)) {
+        appendNode({ type: "unsupported-effect", raw: code, line: lineNo, reason: "separate author command in SUCCESS" });
+        continue;
+      }
+    }
     const declaredLedgerEffect = parseEffect(lineText, lineNo, symbols);
-    if (declaredLedgerEffect?.kind === "fish-ledger") {
+    if (declaredLedgerEffect?.kind === "fish-ledger" || declaredLedgerEffect?.kind === "suika-setting") {
       appendNode({ type: "effect", effect: declaredLedgerEffect });
       continue;
     }
@@ -3335,7 +3891,7 @@ export function parseFunc(
     // consume them.
     if (
       declaredLedgerEffect &&
-      declaredLedgerEffect.kind !== "display-name" &&
+      "target" in declaredLedgerEffect &&
       (declaredLedgerEffect.target.ns === "DIARY" ||
         declaredLedgerEffect.target.ns === "MAX_DIARY_PAGE" ||
         declaredLedgerEffect.target.ns === "PAGESET" ||
@@ -3381,10 +3937,10 @@ export function parseFunc(
       continue;
     }
 
-    const k2Hph = /^CALL\s+K2_HPH_PRINT\s*,\s*@?"(.*)"\s*,\s*"([WL]?)"\s*$/.exec(lineText);
-    if (k2Hph) {
-      const form = k2Hph[2] === "W" ? "PRINTFORMW" : k2Hph[2] === "L" ? "PRINTFORML" : "PRINTFORM";
-      appendLine(buildKojoLine(form, k2Hph[1]!.replaceAll("HPH", "❤"), lineNo, ctx, opts));
+    const personal = parsePersonalCall(lineText, lineNo);
+    if (personal) {
+      if (personal.type === "lines") personal.lines.forEach(line => appendLine(line));
+      else appendNode(personal);
       continue;
     }
 
@@ -3412,23 +3968,183 @@ export function parseFunc(
     if (askM) {
       const rawArgs = (askM[1] ?? askM[2] ?? "").trim();
       const args = rawArgs.length === 0 ? [] : splitFunctionArguments(rawArgs);
-      if (args === null) continue;
+      if (args === null) {
+        if (opts.strictCalls) appendNode({ type: "unsupported-effect", raw: lineText, line: lineNo, reason: "invalid ASK_M arguments" });
+        continue;
+      }
       // A number of upstream calls use a trailing comma before the closing
       // parenthesis. It is syntactic noise, not an additional ASK_M pair.
       while (args.length > 0 && args[args.length - 1].trim() === "") args.pop();
       const choice = args.length > 0 ? buildAskMChoice(args, lineNo, ctx, opts, symbols) : null;
       if (choice) {
         appendNode(choice);
+      } else if (opts.strictCalls) {
+        appendNode({ type: "unsupported-effect", raw: lineText, line: lineNo, reason: "unsupported ASK_M arguments" });
       }
       continue;
     }
 
-    const call = CALL_RE.exec(lineText);
+    // K17/73 clears its two local strings. A branch may then write
+    // only the first one. A cleared second string is a valid empty value.
+    const clear = /^VARSET\s+([\p{L}_][\p{L}\p{N}_]*)\s*$/iu.exec(lineText.trim());
+    if (clear?.[1] === "LOCAL") {
+      localEnv.clear();
+      appendNode({ type: "local-set", target: { kind: "slot", index: 0 }, op: "set",
+        clearArray: true, value: { kind: "number", value: 0 }, line: lineNo });
+      continue;
+    }
+    if (clear?.[1] === "LOCALS") {
+      appendNode({ type: "local-set", target: { kind: "string-slot", index: 0 }, clearArray: true, op: "set",
+        value: { kind: "string-template", parts: [{ kind: "literal", text: "" }] }, line: lineNo });
+      continue;
+    }
+    const size = clear && namedStringSizes.get(clear[1]!);
+    if (clear && size && size <= 32) {
+      const children: KojoNode[] = Array.from({ length: size }, (_, index) => ({
+        type: "local-set",
+        target: { kind: "named-string", name: clear[1]! + (index ? ":" + index : "") },
+        op: "set", value: { kind: "string-template", parts: [{ kind: "literal", text: "" }] },
+        line: lineNo,
+      }));
+      appendNode({ type: "seq", children });
+      continue;
+    }
+    // IRAI16 resets exclusions with a half-open slice of the private RESULT array.
+    if (/^VARSET\s+RESULT,\s*1,\s*1,\s*23$/i.test(lineText.trim())) {
+      for (let index = 1; index < 23; index++) appendNode({
+        type: "result-set", index, op: "set", line: lineNo, value: { kind: "number", value: 1 },
+      });
+      continue;
+    }
+    // The permanent collection register and its night reservation form
+    // one credit. Do not lower the increment to a standalone CFLAG write.
+    if (fn.name === "@M_KOJO_EVENT_K30_31" && lineText.trim() === "CFLAG:30:(胖次管理 + LOCAL) ++" &&
+        bodyLines[i - 1]?.includes("加入了收藏") && bodyLines[i - 1]?.includes("TCVAR:30:377")) {
+      appendNode({ type: "effect", effect: { kind: "eiki-collection", action: "deliver", line: lineNo } });
+      continue;
+    }
+    const call = callStatement(lineText);
     if (call) {
       const rawArgs = (call[2] ?? "").trim();
-      const callArgs = rawArgs.length === 0 ? [] : splitFunctionArguments(rawArgs) ?? [];
-      const expanded = opts.resolveStaticCall?.(call[1]!, callArgs, lineNo);
-      if (expanded) appendNode(expanded);
+      const parsedArgs = splitFunctionArguments(rawArgs);
+      if (!parsedArgs && opts.strictCalls) {
+        appendNode({ type: "unsupported-effect", raw: lineText, line: lineNo, reason: "invalid CALL arguments" });
+        continue;
+      }
+      const callArgs = parsedArgs ?? [];
+      const inventoryOperation = call[1]!.toUpperCase();
+      if (eikiSeizure && inventoryOperation === "K30_LECTURE_CHECK" &&
+          rawArgs.replace(/\s/g, "") === "MIN(30+(累计*3),60),0") {
+        // Keep the actual reprimand, condensing the original timed loop of
+        // random punctuation. Time and rewards belong to EVENTCOMEND.
+        appendNode({ type: "lines", lines: [
+          buildKojoLine("PRINTFORMW", "「你到底偷了多少内裤啊？嗯，捡到的这种借口我完全不相信」", lineNo, ctx, opts),
+          buildKojoLine("PRINTFORMW", "「没错，你就是有点手脚太不干净了！」", lineNo, ctx, opts),
+        ] });
+        appendNode({ type: "effect", effect: { kind: "eiki-collection", action: "lecture", line: lineNo } });
+        continue;
+      }
+      if (eikiSeizure && inventoryOperation === "K30_PANTS_GETTING" && !rawArgs) {
+        appendNode({ type: "effect", effect: { kind: "eiki-collection", action: "hold", line: lineNo } });
+        continue;
+      }
+      if (inventoryOperation === "M_KOJO_K111_ONAYAMI_POT") {
+        appendNode({ type: "result-set", index: 1, op: "set", line: lineNo,
+          value: { kind: "function-call-stub", name: inventoryOperation, args: callArgs } });
+        continue;
+      }
+      if (orinOffer && inventoryOperation === "PANTS_SUKIMA" && rawArgs === "36, 種類") {
+        appendNode({ type: "effect", effect: { kind: "orin-collection", line: lineNo } });
+        continue;
+      }
+      if (inventoryOperation === "K63_RETRIEVE" && !rawArgs && fn.name.includes("COM_K63_300")) {
+        appendNode({ type: "effect", effect: { kind: "kagerou-retrieve", line: lineNo } });
+        continue;
+      }
+      if (inventoryOperation === "K63_職場見学" && !rawArgs) {
+        // A cross-file helper. Preserve the authored ASK_YN and the result
+        // register. The visit is queued only by the committed answer.
+        const lines = (...texts: string[]): KojoNode => ({ type: "lines",
+          lines: texts.map(text => buildKojoLine("PRINTFORML", text, lineNo, ctx, opts)) });
+        const invitation = (repeat: boolean): KojoNode => {
+          const labels = repeat ? ["我很荣幸", "今晚不行呢"] : ["那是我的荣幸", "抱歉不行呢"];
+          const choice = buildAskYnChoice(labels, lineNo);
+          if (choice.type !== "choice") return choice;
+          for (const [index, option] of choice.options.entries()) {
+            const accepted = index === 0;
+            const answer = accepted
+              ? lines(repeat ? "「那么今晚，在老地方见哦」" : "「真的吗？那今晚，在离人里稍微远一点的地方碰头哦！」",
+                "今天结束后将会发生事件（不需要实际移动过去）")
+              : lines(repeat ? "「那就下次再说、吧」" : "「这样啊…改变主意的话要告诉我哦」");
+            option.body = { type: "seq", children: [option.body, answer,
+              { type: "effect", effect: { kind: "kagerou-visit", accepted, line: lineNo } }] };
+          }
+          return { type: "seq", children: [
+            repeat ? lines("「没错没错、还是上次那家店、今夜有空的话能再当一次护花使者吗？」")
+              : lines("「蛮奇最近好像在人间之里的料理屋装成人类的样子工作着呢」",
+                "「虽然想跟小姬一起去看看、但果然还是有点害怕……可以请%CALLNAME:MASTER%来护送一下淑女吗？」"),
+            choice,
+          ] };
+        };
+        appendNode({ type: "if", arms: [
+          { predicate: { kind: "function-call", name: "K63_WORKPLACE_VISITED", args: [] }, body: invitation(true) },
+          { predicate: { kind: "always" }, body: invitation(false) },
+        ] });
+        continue;
+      }
+      if (inventoryOperation === "GET_ITEM" || inventoryOperation === "LOST_ITEM") {
+        // COMMON.ERB delegates to QOL_SHOW_SET_ITEM, which clamps the global
+        // item count to 0..999 and returns 1 for a recognized item id.
+        const label = callArgs.length === 3 ? parseValue(callArgs[0]!, symbols) : null;
+        const quantity = callArgs.length === 3 ? parseValue(callArgs[1]!, symbols) : null;
+        const name = label?.kind === "string_literal" ? label.value : label?.kind === "number" ? String(label.value) : undefined;
+        // The translated personal packs use these two names for existing CSV
+        // entries, while the ITEM symbol table stores their canonical labels.
+        const aliases: Readonly<Record<string, string>> = { "润滑剂": "潤滑液", "鱼": "魚" };
+        const id = name === undefined ? null : /^\d+$/.test(name)
+          ? (Object.values(symbols.ITEM ?? {}).includes(Number(name)) ? Number(name) : null)
+          : resolveKojoSymbol(symbols, "ITEM", name) ?? (aliases[name] ? resolveKojoSymbol(symbols, "ITEM", aliases[name]!) : null);
+        if (id !== null && quantity && quantity.kind !== "string_literal") {
+          const delta: KojoValue = inventoryOperation === "GET_ITEM" ? quantity : {
+            kind: "binary", op: "*", left: { kind: "number", value: -1 }, right: quantity,
+          };
+          appendNode({ type: "effect", effect: {
+            kind: "set", target: { ns: "ITEM", scope: "GLOBAL", id },
+            value: { kind: "limit", value: { kind: "add", parts: [{ kind: "var", ns: "ITEM", scope: "GLOBAL", id }, delta] },
+              min: { kind: "number", value: 0 }, max: { kind: "number", value: 999 } }, line: lineNo,
+          } });
+          appendNode({ type: "result-set", index: 0, op: "set", value: { kind: "number", value: 1 }, line: lineNo });
+        } else {
+          appendNode({ type: "unsupported-effect", raw: lineText, line: lineNo, reason: "unresolved inventory helper arguments" });
+        }
+        continue;
+      }
+      const expanded = opts.resolveStaticCall?.(call[1]!, callArgs, lineNo, symbols);
+      if (expanded) {
+        appendNode(expanded);
+        continue;
+      }
+      if (inventoryOperation === "K63_WEATHER") {
+        appendNode({ type: "unsupported-effect", raw: lineText, line: lineNo, reason: "missing K63 weather helper" });
+        continue;
+      }
+    }
+    if (fn.name.includes("_SUCCESS_COM_K") && /^(?:TRY)?(?:C?CALL|JUMP)(?:FORM)?\s/i.test(lineText.trim())) {
+      // Only these cosmetic calls can be omitted from a decision. TRAIN_MESSAGE
+      // is already emitted by the command. An unexpanded call may change its result.
+      const code = lineText.trim();
+      const cosmetic = (fn.name === "@M_KOJO_不坠之月_SUCCESS_COM_K15_302" && code === "CALL TRAIN_MESSAGE")
+        || (fn.name.startsWith("@M_KOJO_审查中_SUCCESS_COM_K23_") && code === "CALL M_KOJO_审查中_COLOR_K23")
+        || (fn.name === "@M_KOJO_SUCCESS_COM_K30_356" && code === "CALL K30_D_LINE")
+        || (fn.name === "@M_KOJO_TPP_SUCCESS_COM_K43_332" && code === "CALL M_KOJO_TPP_COLOR_K43");
+      if (!cosmetic) {
+        appendNode({ type: "unsupported-effect", raw: code, line: lineNo, reason: "unresolved SUCCESS helper" });
+      }
+      continue;
+    }
+    if (call) {
+      if (opts.strictCalls) appendNode({ type: "unsupported-effect", raw: lineText, line: lineNo,
+        reason: "unresolved CALL" });
       continue;
     }
 
@@ -3450,6 +4166,11 @@ export function parseFunc(
       continue;
     }
     if (INPUT_RE.test(lineText)) {
+      if (fn.name.includes("_SUCCESS_COM_K")) {
+        // Bare INPUT may have no trailing SELECTCASE for the menu parser.
+        appendNode({ type: "unsupported-effect", raw: lineText, line: lineNo, reason: "SUCCESS requires player input" });
+        continue;
+      }
       pendingBareInput = true;
       continue;
     }
@@ -3618,6 +4339,10 @@ export function parseFunc(
         });
         stack.push({ kind: "discard" });
       } else {
+        if (parsedFor.target.kind === "slot") {
+          localEnv.delete(parsedFor.target.index ? "LOCAL:" + parsedFor.target.index : "LOCAL");
+          if (!parsedFor.target.index) localEnv.delete("LOCAL:0");
+        }
         if (parsedFor.target.kind === "named" || parsedFor.target.kind === "named-index") {
           namedLocals.add(parsedFor.target.name);
         }
@@ -3761,8 +4486,11 @@ export function parseFunc(
         pendingBareInput = false;
         continue;
       }
-      const selectorRaw = substituteLocals(lineText.replace(/^SELECTCASE\s+/, "").trim());
-      const selector = parseValue(selectorRaw, symbols)
+      const rawSource = lineText.replace(/^SELECTCASE\s+/, "").trim();
+      const selectorRaw = fn.name === "@K63_WEATHER" && rawSource === "RESULT" &&
+          bodyLines[i - 1]?.trim() === "CALL OTENKI_KAGEROU(DAY:2)"
+        ? "OTENKI_KAGEROU(DAY:2)" : substituteLocals(rawSource);
+      const selector = parseValue(/^RESULT$/i.test(selectorRaw) ? "RESULT" : selectorRaw, symbols)
         ?? parseFunctionCallStub(selectorRaw);
       if (!selector) {
         appendNode({
@@ -3778,6 +4506,11 @@ export function parseFunc(
         type: "select",
         selector,
         stringSelector:
+          selector.kind === "dish_name" || selector.kind === "dish_type" ||
+          selector.kind === "character_name" || selector.kind === "string_literal" ||
+          (selector.kind === "function-call-stub" && ["ALCOHOL_FACE", "M_KOJO_K70_ALCOHOL_FACE", "GET_MAPNAME", "FESTIVAL"].includes(selector.name.toUpperCase())) ||
+          (selector.kind === "eiki_diary" && !selector.numeric) ||
+          selector.kind === "string_arg" ||
           selector.kind === "string_local" ||
           selector.kind === "named_string_local" ||
           selector.kind === "host_string_array",
@@ -3808,7 +4541,10 @@ export function parseFunc(
       } else if (top && top.kind === "select") {
         const raw = lineText.replace(/^CASE\s+/, "").trim();
         const caseBody = newSeq();
-        const matchers = parseCaseMatchers(raw, symbols, top.node.stringSelector);
+        const selector = top.node.selector;
+        const matchers = parseCaseMatchers(raw, symbols, top.node.stringSelector,
+          selector.kind === "var" && selector.ns === "CFLAG" && selector.id === symbols.CFLAG?.["現在位置"],
+          selector.kind === "var" && selector.ns === "FLAG" && selector.id === symbols.FLAG?.["料理"]);
         top.node.cases.push({
           values: matchers?.values ?? null,
           ranges: matchers?.ranges ?? [],
@@ -3821,6 +4557,9 @@ export function parseFunc(
     }
     if (CASEELSE_RE.test(lineText)) {
       const top = stack[stack.length - 1];
+      // Only literal options can be selected by the player. The upstream
+      // retry for invalid keyboard input must not attach to the last option.
+      if (labelsEnabled && top?.kind === "choice") top.optionBody = null;
       if (top && top.kind === "select") {
         const caseBody = newSeq();
         top.node.defaultCase = caseBody;
@@ -3844,8 +4583,17 @@ export function parseFunc(
       const nextIdx = i + 1;
       if (nextIdx < bodyLines.length) {
         const nextText = bodyLines[nextIdx]!;
-        const nextLineNo = fn.declLine + nextIdx + 1;
-        const control = parseFunctionControl(nextText, nextLineNo);
+        const nextLineNo = fn.sourceLines?.[nextIdx] ?? fn.declLine + nextIdx + 1;
+        const call = callStatement(nextText);
+        const actual = call && splitFunctionArguments(call[2] ?? "");
+        const control = parseFunctionControl(nextText, nextLineNo)
+          ?? parsePersonalCall(nextText, nextLineNo)
+          ?? (call && actual && (opts.strictCalls || opts.linkedHelpers?.includes(call[1]!.toUpperCase()) || call[1]!.toUpperCase() === "CHARA_DIARY_PAGESETTING")
+            ? opts.resolveStaticCall?.(call[1]!, actual, nextLineNo, symbols) : null)
+          ?? (opts.strictCalls && call ? { type: "unsupported-effect" as const, raw: nextText, line: nextLineNo, reason: "unresolved SIF CALL" } : null)
+          ?? ((BREAK_RE.test(nextText) || CONTINUE_RE.test(nextText)) &&
+               stack.some(frame => ["while", "for", "repeat"].includes(frame.kind))
+              ? { type: BREAK_RE.test(nextText) ? "break" as const : "continue" as const } : null);
         if (control) {
           armBody.children.push(control);
         } else {
@@ -3859,7 +4607,7 @@ export function parseFunc(
             earlyEffect?.kind === "fish-ledger" ||
             (earlyEffect !== null &&
               earlyEffect !== undefined &&
-              earlyEffect.kind !== "display-name" &&
+              "target" in earlyEffect &&
               (earlyEffect.target.ns === "DIARY" ||
                 earlyEffect.target.ns === "MAX_DIARY_PAGE" ||
                 earlyEffect.target.ns === "PAGESET" ||
@@ -3903,9 +4651,10 @@ export function parseFunc(
             }
           }
         }
-        // If the next line isn't PRINTFORM, still consume it as the SIF body
-        // (edge case: SIF on a control-flow line — treat as empty body)
-      }
+        if (opts.strictCalls && !armBody.children.length && !PRINTFORM_RE.test(nextText)) {
+          armBody.children.push({ type: "unsupported-effect", raw: nextText, line: nextLineNo, reason: "unsupported SIF statement" });
+        }
+      } else if (opts.strictCalls) return invalidBlock(lineText, lineNo);
       const node: IfNode = {
         type: "if",
         arms: [{ predicate: parseCurrentPredicate(substituteLocals(m[1]!)), body: armBody }],
@@ -3953,7 +4702,7 @@ export function parseFunc(
         const match = formMatch ?? dataMatch;
         if (!match) continue;
         const text = (match[1] ?? "").trim();
-        const rowLine = fn.declLine + i + 1;
+        const rowLine = fn.sourceLines?.[i] ?? fn.declLine + i + 1;
         const row = buildKojoLine(dataForm, text, rowLine, ctx, opts);
         if (activeList) activeList.push(row);
         else groups.push([row]);
@@ -3975,10 +4724,44 @@ export function parseFunc(
       continue;
     }
 
-    // Anything else (CALL, RETURN, WAIT, `LOCAL = 1`, …) — skip.
+    // Legacy templates retain the prior migration policy. Once an entry
+    // opts into linked calls, never hide an unknown executable statement.
+    if (opts.strictCalls && lineText.trim() && !/^(?:RESETCOLOR|SETCOLOR\b.*|SETCOLORBYNAME\b.*)$/i.test(lineText.trim())) {
+      appendNode({ type: "unsupported-effect", raw: lineText, line: lineNo, reason: "unsupported linked statement" });
+    }
   }
 
+  if (opts.strictCalls && (stack.length !== 1 || pendingBareInput)) {
+    return invalidBlock(pendingBareInput ? "INPUT" : "unclosed " + stack.at(-1)?.kind, sourceLine);
+  }
   return { name: fn.name, declLine: fn.declLine, body: root };
+}
+
+// K36 EVENT 9: the temporary offer and all clothing writes are part of the
+// same transaction as PANTS_SUKIMA. Match the complete 4980 block so an
+// unrelated CALL, or an author edit to the transaction, fails closed.
+function prepareOrinOffer(lines: string[]): boolean {
+  const offer = "種類 = EQUIP:36:下半身内衣２";
+  const transfer = "CALL PANTS_SUKIMA(36, 種類)";
+  const start = lines.indexOf(offer);
+  if (start < 0 || lines.filter(line => line === transfer).length !== 2) return false;
+  const writes = [
+    "CFLAG:36:没穿内裤 = 1", "EQUIP:36:下半身内衣２ = 0", "CALL CLOTHES_SETTING_TRAIN(36)",
+    "SIF CFLAG:36:睡衣 == 1", "CFLAG:36:睡衣胖次 = 0",
+  ];
+  const block = [
+    offer, "PANTS_TEMP:36:種類 += 1", "IF ITEM:收藏隙間", "IF FLAG:C隙間自動仕様",
+    transfer, "隙間送り成否 = RESULT", "ELSEIF FLAG:胖次輸送 == 0", "PRINT", "CALL ASK_YN",
+    "IF !RESULT", transfer, "隙間送り成否 = RESULT", "ENDIF", "ENDIF", "ENDIF",
+    "IF !隙間送り成否", "PRINT", "PRINT", "ELSE", ...writes, "PRINT", "CFLAG:36:1007 = 2", "ENDIF",
+  ];
+  if (!block.every((expected, i) => expected === "PRINT"
+    ? lines[start + i]?.startsWith("PRINTFORML ") : expected === lines[start + i])) return false;
+  const owned = new Set([block[1]!, ...writes, "CFLAG:36:1007 = 2"]);
+  for (let i = start; i < start + block.length; i++) {
+    if (owned.has(lines[i]!)) lines[i] = "";
+  }
+  return true;
 }
 
 /** Parse a whole ERB file's worth of extracted funcs. */

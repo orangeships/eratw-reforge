@@ -1,0 +1,48 @@
+{
+  "id": "forest-503-room",
+  "location": "魔法之森:岔道",
+  "displayName": "魔法之森 岔道",
+  "intro": "魔法之森:岔道。",
+  "exits": [
+    {
+      "commandNo": 50005,
+      "toLocation": "魔法之森",
+      "label": "前往 魔法之森入口"
+    },
+    {
+      "commandNo": 50006,
+      "toLocation": "魔法之森:魔法之広場",
+      "label": "前往 魔法之広場"
+    },
+    {
+      "commandNo": 50007,
+      "toLocation": "魔理沙宅:魔理沙宅・居間",
+      "label": "前往 魔理沙宅・居間"
+    },
+    {
+      "commandNo": 50008,
+      "toLocation": "魔理沙宅:魔理沙宅・倉庫",
+      "label": "前往 魔理沙宅・倉庫"
+    },
+    {
+      "commandNo": 50009,
+      "toLocation": "魔法之森:人偶洋館前",
+      "label": "前往 人偶洋館前"
+    },
+    {
+      "commandNo": 50010,
+      "toLocation": "轻飘飘艾伦的店:轻飘飘的艾伦魔法商店",
+      "label": "前往 轻飘飘的艾伦魔法商店"
+    },
+    {
+      "commandNo": 50011,
+      "toLocation": "魔法之森:古木的大樹",
+      "label": "前往 古木的大樹"
+    },
+    {
+      "commandNo": 50012,
+      "toLocation": "魔法之森:成美の小屋",
+      "label": "前往 成美の小屋"
+    }
+  ]
+}

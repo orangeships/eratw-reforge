@@ -1,0 +1,13 @@
+{
+  "id": "moon-1023-room",
+  "location": "绵月亭:門番詰め所",
+  "displayName": "绵月亭 門番詰め所",
+  "intro": "绵月亭:門番詰め所。",
+  "exits": [
+    {
+      "commandNo": 100054,
+      "toLocation": "绵月亭:綿月亭・門",
+      "label": "前往 綿月亭・門"
+    }
+  ]
+}

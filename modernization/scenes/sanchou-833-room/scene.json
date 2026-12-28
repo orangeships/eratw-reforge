@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-833-room",
+  "location": "天界:桃園",
+  "displayName": "天界 桃園",
+  "intro": "天界:桃園。",
+  "exits": [
+    {
+      "commandNo": 80094,
+      "toLocation": "天界:有頂天街",
+      "label": "前往 有頂天街"
+    }
+  ]
+}

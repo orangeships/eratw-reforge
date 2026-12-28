@@ -4,6 +4,7 @@ import { CFLAG_ID, FLAG_ID } from "../state/settlement.js";
 import type { StoryArcInstanceV1 } from "./types.js";
 import { ensureArcMaintenance } from "./arc-maintenance.js";
 import { cancelNarrativeHooks } from "./dialogue-hook.js";
+import { programDialogueHookId } from "./program-dialogue.js";
 
 const KINDS = ["proposal", "accept", "reject", "withdraw", "request", "report", "claim"] as const;
 type ContributionKind = typeof KINDS[number];
@@ -175,7 +176,23 @@ export function recordStoryInteraction(state: GameState, input: {
       && KINDS.includes(signal.kind as ContributionKind) && text(signal.summary, 300) && ids(signal.lineIds, 8) && signal.lineIds.length > 0
       && signal.lineIds.every(lineId => lines.some(l => l.id === lineId && l.speaker === "character"))) {
       i.signals.push({ evidenceId: id, kind: signal.kind as ContributionKind, summary: signal.summary, lineIds: signal.lineIds });
-      i.pending = true;
+      // One published line can both raise the assigned topic and report a
+      // contribution. Give the player the already validated next exchange.
+      // A separate line, rejection, departure or an older pending assessment
+      // must still block the graph. Never use this shortcut to run an effect.
+      const p = state.storyProgram;
+      const active = p?.version === 2 && p.status === "active" && p.arcId === arc.id ? p : undefined;
+      const node = active?.nodes.find(n => n.id === active.cursorNodeId);
+      const next = node?.kind === "dialogue-hook" && active?.nodes.find(n => n.id === node.nextNodeId);
+      const hookId = active && node?.kind === "dialogue-hook" && node.actorId === input.speakerId
+        ? programDialogueHookId(active, node.id) : undefined;
+      const receipt = hookId ? state.narrativeHooks?.find(h => h.id === hookId && h.storyId === active?.id
+        && h.speakerId === input.speakerId && h.status === "resolved")?.lastReceipt : undefined;
+      const followsHook = next && (next.kind === "player-choice" || next.kind === "dialogue-hook")
+        && receipt?.disposition === "raise" && receipt.sessionId === input.sessionId
+        && signal.kind !== "withdraw" && signal.kind !== "reject"
+        && signal.lineIds.every(id => receipt.lineIds.includes(id));
+      if (!followsHook) i.pending = true;
     }
     i.revision++;
     if (input.world || input.choice && !input.runtime
@@ -244,8 +261,19 @@ export function applyStoryInteractionUpdate(state: GameState, arc: StoryArcInsta
   i.revision++;
   if (update.frontier === "keep") return;
   const maintenance = ensureArcMaintenance(arc);
-  const executed = state.storyProgram?.version === 2 && state.storyProgram.arcId === arc.id ? state.storyProgram.executedCapabilityIds : [];
-  maintenance.executedCapabilityIds = [...new Set([...(maintenance.executedCapabilityIds ?? []), ...executed])].slice(0, 512);
+  const p = state.storyProgram;
+  if (p?.version === 2 && p.arcId === arc.id && ["active", "awaiting-player", "paused"].includes(p.status)) {
+    maintenance.executedCapabilityIds = [...new Set([...(maintenance.executedCapabilityIds ?? []), ...p.executedCapabilityIds])].slice(0, 512);
+    // Preserve the live prefix, even if the event mirror was last saved at
+    // the opening. No unselected branch or private utterance becomes a fact.
+    const event = state.narrativeEvents?.find(e => e.id === p.eventId && e.arcId === arc.id && e.program.id === p.id);
+    if (event) event.program = structuredClone(p);
+    p.status = "aborted";
+    delete p.pausedStatus;
+    p.lifecycleReason = "interaction-progress: superseded unexecuted frontier";
+    cancelNarrativeHooks(state, p.id);
+  }
+  if (state.activeEventContext?.arcId === arc.id) state.activeEventContext = null;
   maintenance.plannedBeats = [];
   maintenance.nextChance = null;
   maintenance.waitOn = null;
@@ -255,14 +283,9 @@ export function applyStoryInteractionUpdate(state: GameState, arc: StoryArcInsta
     event.status = "cancelled";
     event.lifecycleReason = "interaction-progress: superseded unexecuted scene";
     event.program.status = "aborted";
+    delete event.program.pausedStatus;
     event.program.lifecycleReason = event.lifecycleReason;
     cancelNarrativeHooks(state, event.program.id);
-  }
-  const p = state.storyProgram;
-  if (p?.version === 2 && p.arcId === arc.id && ["active", "awaiting-player", "paused"].includes(p.status)) {
-    p.status = "aborted";
-    p.lifecycleReason = "interaction-progress: superseded unexecuted frontier";
-    cancelNarrativeHooks(state, p.id);
   }
 }
 

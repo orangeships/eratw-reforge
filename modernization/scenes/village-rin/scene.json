@@ -1,0 +1,13 @@
+{
+  "id": "village-rin",
+  "location": "人間之里:麟的房间",
+  "displayName": "人間之里 麟的房间",
+  "intro": "长屋中麟的房间，陈设简朴。",
+  "exits": [
+    {
+      "commandNo": 12108,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    }
+  ]
+}

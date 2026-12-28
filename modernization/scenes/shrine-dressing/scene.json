@@ -1,0 +1,18 @@
+﻿{
+  "id": "shrine-dressing",
+  "location": "神社:脱衣所",
+  "displayName": "博麗神社 脱衣所",
+  "intro": "更衣篮里叠着干净的浴巾。木板墙透着温泉的暖意。",
+  "exits": [
+    {
+      "commandNo": 10746,
+      "toLocation": "神社:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 10747,
+      "toLocation": "神社:風呂",
+      "label": "前往 風呂"
+    }
+  ]
+}

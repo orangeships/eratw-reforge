@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-745-room",
+  "location": "圣域:月都秘道",
+  "displayName": "圣域 月都秘道",
+  "intro": "圣域:月都秘道。",
+  "exits": [
+    {
+      "commandNo": 70098,
+      "toLocation": "圣域:圣域林道",
+      "label": "前往 圣域林道"
+    }
+  ]
+}

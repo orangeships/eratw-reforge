@@ -168,3 +168,26 @@ export function familyRequiresHMode(commandNo: number): boolean {
 export function visibleOnCommandGrid(commandNo: number, hMode: boolean): boolean {
   return hMode || !familyRequiresHMode(commandNo);
 }
+
+
+/** Presentation only. Apply after eligibility, mode and the target's quick filters.
+ * Preserve resolver order inside each row, including commands from mods. */
+export function everydayCommandGroups<T extends { commandNo: number; narrativeOpening?: boolean }>(
+  actions: readonly T[],
+  hasTarget: boolean,
+) {
+  const people: T[] = [];
+  const daily: T[] = [];
+  for (const action of actions) {
+    const n = action.commandNo;
+    const family = familyIdOf(n);
+    const directed = n !== 301 && (family === "comm" || family === "sekuhara" ||
+      family === "kojo" || family === "hmode" || n === 304 || n === 316 ||
+      n === 366 || n === 367 || n === 368 || n === 420 || n === 443);
+    (hasTarget && directed && !action.narrativeOpening ? people : daily).push(action);
+  }
+  return [
+    { id: "people", label: "人物", items: people },
+    { id: "daily", label: "日常", items: daily },
+  ].filter(group => group.items.length > 0);
+}

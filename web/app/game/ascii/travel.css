@@ -1,0 +1,153 @@
+/* Preserve the map-gothic cell box and its half-width digits. */
+.colored-map.travel-map {
+  z-index: 1100; align-items: stretch; gap: .8em; inset: 0; padding: 2vh 3vw;
+  background: #000; color: #ede8d8; font: 1rem/1.5 var(--era-mono, monospace);
+  --path: #ffd174; --water: #95d7cc;
+}
+.travel-map .colored-map__header { flex-wrap: wrap; justify-content: center; padding: .4em; gap: .5em 1em; }
+.travel-map h3 { margin: 0; color: var(--path); font: 600 1.3em/1.4 SimSun, serif; }
+.travel-map .colored-map__header button { color: var(--water); font: inherit; background: none; border: 0; }
+.travel-tabs { display: flex; gap: 1ch; flex-wrap: wrap; justify-content: center; }
+.travel-tabs button, .scene-nearby button {
+  color: #9bc9c4; font: inherit; padding: .2em .45em; background: transparent; border: none; cursor: pointer;
+}
+.travel-tabs button[aria-current], .travel-tabs button:hover, .scene-nearby button:hover { color: #ffd174; background: #211b0d; }
+.travel-tabs button[aria-current]::before { content: "▸ "; }
+.travel-columns {
+  flex: 1; display: grid; grid-template-columns: minmax(0,1fr) clamp(20em,32vw,34em);
+  min-height: 18em; gap: 2vw; width: min(100%, 1600px); margin: 0 auto;
+}
+.travel-sheet { min-width: 0; min-height: 0; overflow: auto; display: flex; }
+.travel-sheet .colored-map__grid { position: relative; flex: none; margin: auto; }
+.travel-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.travel-trail path { fill: none; stroke: #33250c; stroke-width: .22; stroke-linecap: round; }
+.travel-trail path + path { stroke: #ffdc80; stroke-width: .13; stroke-dasharray: .13 .32; animation: map-follow 1.4s linear infinite; }
+@keyframes map-follow { to { stroke-dashoffset: -1.8; } }
+.travel-map .colored-map__cell--room { position: relative; background: #000; }
+.travel-map .colored-map__cell[data-route] { background: #3e3013; text-shadow: 0 0 3px #000; }
+.travel-map .colored-map__cell[data-route="start"] { background: #9e3323; }
+.travel-map .colored-map__cell[data-route="goal"] { background: #ffd174; color: #201702 !important; text-shadow: none; }
+.travel-index { display: flex; flex-direction: column; min-height: 0; gap: .6em; }
+.travel-plan { padding: .3em .2em; }
+.travel-plan > div:first-child, .travel-search { display: flex; gap: .6em; justify-content: space-between; align-items: baseline; }
+.travel-plan > div:first-child { height: 2.1em; color: var(--path); overflow: auto; }
+.travel-plan strong { font: 600 1.3em/1.45 SimSun, serif; }
+.travel-plan > div:first-child span { flex: none; font-size: .93em; }
+.travel-steps { height: 3.2em; overflow: auto; line-height: 1.55; }
+.travel-sense { height: 1.6em; color: #a7b7b3; white-space: nowrap; overflow-x: auto; font-size: .9em; }
+.travel-search { color: var(--water); border-bottom: 1px dashed #546e67; padding: 0 .4em .3em; }
+.travel-search input { min-width: 0; flex: 1; background: #000; color: #f6efdb; font: inherit; border: 0; }
+.travel-search input::placeholder { color: #aaa; }
+.travel-index .colored-map__rooms {
+  display: grid; grid-template-columns: 1fr; align-content: start; gap: 0; overflow: auto; margin: 0;
+}
+.travel-index .colored-map__roombtn {
+  display: grid; grid-template-columns: 3ch 1fr auto; gap: 1ch; align-items: baseline;
+  color: #e1e6d8; background: transparent; border: 0; padding: .4em; font: inherit; text-align: left;
+}
+.travel-num, .travel-index .colored-map__roombtn > span:last-child { color: #91c6b9; font-variant-numeric: tabular-nums; }
+.travel-index .colored-map__roombtn[data-preview] { background: #211b0d; color: var(--path); }
+.travel-index .colored-map__roombtn--current:disabled .travel-num { color: #ff886c; }
+.travel-index .colored-map__roombtn small { color: #9fada9; }
+.travel-names { display: block; white-space: pre-line; }
+.travel-map .colored-map__legend { text-align: center; color: #b9b7a9; font-size: .86em; }
+.scene-nearby { display: flex; align-items: center; max-width: 100%; overflow: auto; white-space: nowrap; font-size: .89em; }
+.scene-nearby button { color: #a4d5cf; text-shadow: 0 1px 3px black; }
+.scene-nearby button:disabled { color: #888; }
+.walk-trace {
+  pointer-events: none; position: absolute; z-index: 8; left: 4%; right: 4%; bottom: 6%;
+  margin-inline: auto; max-width: 40em; padding: .45em .65em; background: #000e;
+  font: .95em/1.35 var(--era-ui); animation: trace-fade 2s both;
+}
+.walk-trace--preparing { animation: none; }
+.walk-axis {
+  display: flex; position: relative; min-width: 0; overflow-x: auto; scrollbar-width: thin;
+  font: .94em/1.32 var(--era-ui); padding-top: .1em;
+}
+.walk-axis__stop {
+  flex: 1 0 4.5em; position: relative; display: grid; justify-items: center;
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: 1.55em 1.4em; align-items: center; min-width: 0; color: #aab4c1;
+}
+.walk-axis__stop::before, .walk-axis__stop::after {
+  content: ""; position: absolute; top: .76em; width: 50%; border-top: 1px dashed #768393;
+}
+.walk-axis__stop::before { left: 0; }
+.walk-axis__stop::after { right: 0; }
+.walk-axis__stop:first-child::before, .walk-axis__stop:last-child::after { display: none; }
+.walk-axis__stop[data-passed] { color: #8adbcf; }
+.walk-axis__stop[data-passed]::before, .walk-axis__stop[data-passed]::after,
+.walk-axis__stop[aria-current]::before { border-top: 2px solid #6bc7b7; }
+.walk-axis__node {
+  z-index: 1; width: .6em; height: .6em; background: #080d10; border: 1px solid; border-radius: 50%;
+}
+[data-passed] > .walk-axis__node { background: currentColor; }
+.walk-axis__name {
+  width: 100%; padding-inline: .12em; text-align: center; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis;
+}
+.walk-axis__stop[aria-current] { color: var(--era-gold, #ffd75f); font-weight: bold; }
+[aria-current] > .walk-axis__node {
+  width: 1.42em; height: 1.42em; border: 0;
+  background: currentColor; box-shadow: 0 0 .65em #ffbf4780;
+}
+@keyframes trace-fade { 78% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .travel-trail path + path, .walk-trace { animation: none; }
+}
+@media (max-width: 830px) {
+  .colored-map.travel-map { padding: .55em; font-size: .88rem; gap: .4em; }
+  .travel-map .colored-map__header { gap: .3em .65em; }
+  .travel-map .travel-tabs { flex-wrap: nowrap; justify-content: start; overflow: auto; white-space: nowrap; }
+  .travel-columns { display: flex; flex-direction: column; min-height: 33em; gap: .6em; }
+  .travel-sheet { flex: 0 0 46%; }
+  .travel-index { flex: 1; gap: .3em; }
+  .travel-plan { padding: 0; }
+  .travel-index .colored-map__roombtn { padding-block: .6em; }
+  .travel-map .colored-map__legend { display: none; }
+}
+
+.world-map .world-map__regions { gap: .35em 1.2em; grid-template-columns: repeat(auto-fit,minmax(min(14em,100%),1fr)); }
+.world-map .world-map__region {
+  padding: .55em; min-height: 0; background: none; border: 0; border-radius: 0;
+  display: flex; flex-direction: row; justify-content: space-between; align-items: baseline;
+}
+.world-map .world-map__region strong { color: #a0d6c8; font-size: 1em; }
+.world-map [data-preview], .world-map .world-map__region:hover:not(:disabled) { background: #382b12; }
+.world-map .world-map__region[data-preview] strong, .world-map .world-map__hint { color: #ffd174; }
+.world-map .world-map__field { white-space: pre; }
+
+.game-client .world-map {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(18em,28vw);
+  grid-template-rows: auto minmax(0,1fr); align-items: stretch;
+  background: #000; z-index: 1100; gap: 1em 3vw; padding: 3vh 4vw;
+}
+.world-map .world-map__header { grid-column: 1 / -1; width: 100%; max-width: none; }
+.world-map__sheet { display: flex; overflow: auto; min-height: 0; }
+.world-map__sheet .world-map__field { margin: auto; flex: none; }
+.world-map__index { overflow: auto; align-self: center; max-height: 100%; }
+.world-map__index .world-map__regions { grid-template-columns: 1fr; }
+.world-map__index .world-map__region { border-bottom: 1px dotted #253431; }
+@media (max-width: 830px) {
+  .game-client .world-map {
+    grid-template-columns: 100%; grid-template-rows: auto 45% minmax(0,1fr);
+    padding: 1.2vh 3vw; gap: .4em;
+  }
+  .world-map__index .world-map__regions { grid-template-columns: repeat(auto-fit,minmax(min(13em,100%),1fr)); }
+}
+
+.travel-row { display: flex; min-width: 0; }
+.travel-row .colored-map__roombtn { flex: 1; min-width: 0; }
+.travel-peek { display: none; }
+@media (pointer: coarse), (max-width: 830px) {
+  .travel-peek {
+    display: block; border: 0; min-width: 44px; min-height: 44px; font: inherit;
+    color: #d1b981; background: transparent; margin-left: .5em;
+  }
+  .travel-peek:focus { color: #ffdb83; background: #302209; }
+}
+.walk-progress {
+  min-width: 0; background: #000e; color: #ffda8b; font: .9em/1.6 var(--era-ui); padding: .3em .65em;
+}
+.walk-progress__readout { display: flex; justify-content: space-between; gap: 0 .5em; flex-wrap: wrap; }
+.walk-progress__readout span:last-child { color: #a6d3bb; }
+.scene-nearby button:last-child { position: sticky; right: 0; color: #ffda8b; background: #000e; }

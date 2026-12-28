@@ -1,0 +1,23 @@
+/* Player base tokens. ASCII and responsive mode overrides stay in their own stylesheets. */
+:root {
+  --era-mono: "Cascadia Mono", Consolas, "Microsoft YaHei UI", "Microsoft YaHei",
+    "Sarasa Mono SC", "MS Gothic", "NSimSun", monospace;
+  --era-fs: 17px;
+
+  --era-bg: #090909;
+  --era-panel: #121212;
+  --era-panel-raised: #1a1a1a;
+  --era-line: #383838;
+  --era-line-soft: #292929;
+  --era-text: #e6e6e6;
+  --era-muted: #999999;
+
+  --era-green: #62eba0;
+  --era-cyan: #63d8ff;
+  --era-blue: #83b9ff;
+  --era-gold: #ffd782;
+
+  --era-motion-wait-cycle: 1.1s;
+  --era-motion-wait-stagger: 55ms;
+  --era-motion-wait-lift: -5px;
+}

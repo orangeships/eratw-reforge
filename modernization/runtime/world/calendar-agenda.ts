@@ -125,6 +125,8 @@ export function projectCalendarAgenda(
       },
     } as GameState;
     for (const entry of WORK_MANIFEST) {
+      // The upstream schedule also lists characters outside this save's roster.
+      if (!state.charas[entry.charaNum]) continue;
       const ctx = { state: projected, dayIndex };
       if (!entry.cond(ctx)) continue;
       const resolved = resolveWorkEntry(entry, ctx);

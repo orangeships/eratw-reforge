@@ -1,0 +1,48 @@
+{
+  "id": "tikurin",
+  "location": "迷途竹林",
+  "displayName": "竹林入口",
+  "intro": "迷途竹林的入口，从人间之里方向踏入的旅人常在此迷路。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 14124,
+      "toLocation": "迷途竹林:迷失的小道",
+      "label": "前往 迷失的小道"
+    },
+    {
+      "commandNo": 14125,
+      "toLocation": "迷途竹林:廃屋",
+      "label": "前往 廃屋"
+    },
+    {
+      "commandNo": 14126,
+      "toLocation": "迷途竹林:夜雀的小攤",
+      "label": "前往 夜雀的小攤"
+    },
+    {
+      "commandNo": 14127,
+      "toLocation": "迷途竹林:妹紅的家",
+      "label": "前往 妹紅的家"
+    },
+    {
+      "commandNo": 14128,
+      "toLocation": "迷途竹林:祠",
+      "label": "前往 祠"
+    }
+  ]
+}

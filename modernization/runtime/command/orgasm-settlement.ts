@@ -131,7 +131,7 @@ function recordNowEx(state: GameState, charaNum: number, id: number, amount: num
   frame.nowExByChara[charaNum][id] = (frame.nowExByChara[charaNum][id] ?? 0) + amount;
 }
 
-function hasCurrentOrgasm(state: GameState, charaNum: number): boolean {
+export function hasCurrentOrgasm(state: GameState, charaNum: number): boolean {
   const now = state.turnContext?.frame?.nowExByChara[charaNum];
   if (!now) return false;
   return CHANNELS.some((channel) => (now[channel.orgasmEx] ?? 0) > 0)

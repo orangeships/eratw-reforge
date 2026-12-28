@@ -42,7 +42,7 @@
 
 import { ABL_ID, TALENT_ID } from "./settlement.js";
 import type { GameState } from "./game-state.js";
-import { addItem, hasItem, removeItem } from "./items.js";
+import { addItem, hasItem, itemCount, removeItem } from "./items.js";
 
 /** The eraBASIC `RAND` surface (`int(max)` → RAND:max ∈ [0,max)). */
 export interface BrewRng {
@@ -266,9 +266,8 @@ const BY_NAME: ReadonlyMap<string, BrewEntry> = new Map(ENTRIES.map((e) => [e.na
  * canonical drinks are 51-59 (`酒データ N == item id`), the 酒造パッチ additions
  * are 560-593, and the item-backed mashes/pre-ages are 660-674. Shared with
  * `alcohol.ts` (B4) which registers the drinking-side 酒気/TASTE by item id.
- * Names absent here have no inventory item (waters/juices/some mashes with
- * 醸造数 0 → never extracted; the 发酵糖浆 quirk with yield-but-no-item is a
- * documented dead grant).
+ * Names absent here have no inventory item (waters and juices with no
+ * authored extraction yield). Item-backed mashes also serve as mix-ins.
  */
 export const BREW_ITEM_ID: Readonly<Record<string, number>> = {
   浊酒: 51,
@@ -314,7 +313,13 @@ export const BREW_ITEM_ID: Readonly<Record<string, number>> = {
   南瓜烧酒: 591,
   苦艾酒: 592,
   薯类酒醅: 660,
+  陈酿前的莓子酒: 661,
+  发酵糖浆: 662,
+  陈酿前的朗姆酒: 663,
+  陈酿前的白兰地: 664,
+  大米酒曲: 671,
   南瓜酒醅: 673,
+  陈酿前的草莓白兰地: 674,
 };
 
 /** The Item.csv id a drink name grants as a bottle, or undefined if none. */
@@ -438,8 +443,13 @@ export function swapWater(
   if (amount > 0 && brewer >= 1) amount++;
   if (amount > 0) {
     const itemId = brewItemId(current);
-    if (itemId != null) addItem(state, itemId, amount);
-    messages.push(`从酒虫之瓶中取出了${amount}瓶${current}。`);
+    if (itemId != null) {
+      const before = itemCount(state, itemId);
+      addItem(state, itemId, amount);
+      const gained = itemCount(state, itemId) - before;
+      if (gained > 0) messages.push(`从酒虫之瓶中取出了${gained}瓶${current}。`);
+      if (gained < amount) messages.push(`${current}的库存已满，无法全部收下。`);
+    }
   }
   if (AGED_SAKES.has(current)) {
     addItem(state, BREW_FEED.酒粕, 1);

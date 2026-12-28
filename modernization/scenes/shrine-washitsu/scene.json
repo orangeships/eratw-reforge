@@ -1,0 +1,1 @@
+{"id":"shrine-washitsu","location":"神社:和室","displayName":"博麗神社 和室","intro":"铺着榻榻米的和室，心在神社区域的起始房间。","exits":[{"commandNo":10767,"toLocation":"神社:居間","label":"前往 居間"}],"backgroundImage": "scenes/shrine-washitsu.webp"}

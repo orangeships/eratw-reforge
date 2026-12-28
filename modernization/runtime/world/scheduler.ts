@@ -23,6 +23,7 @@
  */
 
 import type { GameState } from "../state/index.js";
+import { advanceChildActivities } from "./child-activity.js";
 import type { ObservationEvent } from "../../schemas/types.js";
 import type { DialogueRouter } from "../kojo/types.js";
 import { resolveEventKojoAndApply } from "../kojo/effects.js";
@@ -31,7 +32,12 @@ import { BASE_ID, CFLAG_ID, FLAG_ID, TCVAR_ID } from "../state/settlement.js";
 import { tickClock } from "./clock.js";
 import { crossedTimeZone, TIME_ZONE_NARRATION } from "./time-of-day.js";
 import { applyConfiguredSchedule, configuredEventsBetween } from "./configured-schedule.js";
+import { syncPrivateDoors } from "./private-door-state.js";
+import { activePrivateOccupation, nextPrivateOccupationEnd, syncPrivateOccupations } from "./private-occupation.js";
 import { roomIdToLocation, setSlotLocation } from "./room-id-location.js";
+import { markBanquetPassOut, recoverBanquetGuest } from "./banquet.js";
+import { activeGarden } from "../state/incense.js";
+import { inHome, PLAYER_BASE_ENTRANCE_ROOM_ID } from "./location-predicates.js";
 import { applyNaturalDrift } from "../state/base-natural-drift.js";
 import { atOwnHome, atPlayerBase, mapIdOfLocation } from "./location-predicates.js";
 import { roomCatalogEntryForId } from "./room-catalog.js";
@@ -44,6 +50,7 @@ import {
   resolveWorkEntry,
   WORK_MANIFEST,
 } from "./work/work-manifest.js";
+import { personalDestination } from "./personal-plans.js";
 import { beginOrRefreshWork, ensureWorkRuntime, finishWork, isEventManagedWork, workRuntimeEntryAt } from "./work/work-system.js";
 import { jobSceneProse, workloadRemainingProse } from "./work/job-prose.js";
 import { isInVisitWindow } from "./work/visit.js";
@@ -69,6 +76,7 @@ import {
   recordAgentDailyLocationVisit,
   recordAgentDailyWorldInterval,
 } from "../agent/daily-ledger.js";
+import { relayOrdinaryNews } from "../agent/social-knowledge.js";
 
 /** Optional runtime deps for `reprojectSchedules`.
  *
@@ -99,14 +107,6 @@ const ACTION_WORKING = 5;
 function minuteOfDay(tick: number): number {
   return ((tick % 1440) + 1440) % 1440;
 }
-
-/** GET_ENTRANCE(MAIN_MAP) for the four selectable property maps. */
-const PLAYER_BASE_ENTRANCE_ROOM_ID: Readonly<Record<number, number>> = {
-  0: 22,
-  1: 140,
-  2: 201,
-  3: 301,
-};
 
 /** @主人公物件へ向かう: authored CFLAG landing room first; otherwise choose
  * and retain the full QOL weighted destination while entering at GET_ENTRANCE. */
@@ -163,6 +163,7 @@ function emitEventKojo(
       charaNum,
       text: line.text,
       form: line.form,
+      ...(arm === 13 && args[0] === 2 ? { presentation: "ambient" as const } : {}),
     });
   }
 }
@@ -477,6 +478,8 @@ export function seedScheduledLocations(state: GameState): void {
   ensureWorkRuntime(state);
   for (const slot of Object.values(state.charas)) {
     if (slot.state.CFLAG[CFLAG_ID.睡眠]) continue;
+    const personal = personalDestination(state, slot);
+    if (personal) { setSlotLocation(slot, personal); continue; }
     const work = workRuntimeEntryAt(state, slot.charaNum, minute);
     if (work) beginOrRefreshWork(state, slot, work, minute);
     // Faithful subset: a character at their work window/room is there; everyone
@@ -521,7 +524,9 @@ function chainFreeActionFollowers(
   for (const follower of Object.values(state.charas)) {
     if (follower.charaNum === leader.charaNum || follower.location !== leader.location) continue;
     if (state.freeActions[follower.charaNum]) continue;
-    if (relationOf(follower.charaNum, leader.charaNum) <= 100) continue;
+    const plan = state.personalPlans?.pending[follower.charaNum];
+    if (plan && plan.status !== "planned") continue;
+    if (relationOf(follower.charaNum, leader.charaNum, state) <= 100) continue;
     if (!canRunFreeAction(state, follower)) continue;
     if (!canChainFreeActionType(state, follower, action.type)) continue;
 
@@ -566,6 +571,7 @@ function reprojectScheduleInterval(
   if (newMin === oldMin) return [];
   const events: ObservationEvent[] = [];
   recordAgentDailyWorldInterval(state, oldMin, newMin);
+  events.push(...relayOrdinaryNews(state, oldMin, newMin, now, deps?.observationMode !== "unobserved"));
 
   // Time-of-day band crossing (upstream `IF LOCAL != TIME:2` in
   // 日時天候管理.ERB:170). When the 7-band 時間帯 changes, emit one ambient
@@ -662,17 +668,30 @@ function reprojectScheduleInterval(
   // objects taken here would go stale: any write after such an emit (work
   // CFLAGs, `setSlotLocation`) would land on an orphaned pre-clone object and
   // be silently lost (worker never moves, EVENT 13 arm 1 replays forever).
+  const pursuing = new Set<number>();
   const projectedCharaNums = Object.values(state.charas).map((s) => s.charaNum);
+  // Resolve a visit against this slice's projected destination, even when
+  // the visitor has a lower character number than the person being visited.
+  const visits = Object.values(state.personalPlans?.pending ?? {}).filter(p =>
+    p.kind === "visit" && !p.arrivedAt && p.start <= newMin && newMin < p.end);
+  if (visits.length) {
+    const visitors = new Set(visits.map(p => p.actor));
+    projectedCharaNums.sort((a, b) => Number(visitors.has(a)) - Number(visitors.has(b)));
+  }
   for (const charaNum of projectedCharaNums) {
     let slot = state.charas[charaNum];
-    if (!slot || slot.state.CFLAG[CFLAG_ID.睡眠]) continue;
+    if (!slot) continue;
+    const personal = personalDestination(state, slot);
+    if (personal) pursuing.add(charaNum);
+    if (slot.state.CFLAG[CFLAG_ID.睡眠]) continue;
     // Re-read the chara's (possibly replaced) slot after a state-replacing
     // kojo commit. A missing slot would be a state corruption; bail out.
     const refetchSlot = (): void => {
       slot = state.charas[charaNum];
     };
     const tickMin = minuteOfDay(newMin);
-    let work = workRuntimeEntryAt(state, slot.charaNum, tickMin);
+    let work = personal || isEventManagedWork(slot.state.CFLAG[CFLAG_ID.职种] ?? 0)
+      ? null : workRuntimeEntryAt(state, slot.charaNum, tickMin);
     const wasWorking = (slot.state.CFLAG[CFLAG_ID.行动] ?? 0) === ACTION_WORKING;
     if (work?.status === "active" && (slot.state.BASE[BASE_ID.仕事量] ?? 0) <= 0) {
       work = null;
@@ -779,16 +798,16 @@ function reprojectScheduleInterval(
     // applies the same state gate before visitor/roam movement; honour it here
     // so an NPC in a companion/sleep/醉酒/etc. state is not projected to a
     // random room after its dialogue or job update.
-    if (movementProjectionLocked(state, slot)) continue;
+    if (!personal && movementProjectionLocked(state, slot)) continue;
     // Schedule-provider seam: a registered provider (default =
     // agentOverrideProvider, honoring OVERRIDE_SCHEDULE intents) may override
     // the chara's location; null ⇒ defer to the deterministic work/roam/home
     // model. The provider is responsible for the @MAP_CAN_MOVE_0 gate.
     const provider = getScheduleProvider();
-    const override = provider ? provider.decideLocation(state, slot.charaNum, newMin) : null;
-    const toLoc = heldLocations.has(slot.charaNum)
+    const override = !personal && provider ? provider.decideLocation(state, slot.charaNum, newMin) : null;
+    const toLoc = personal ?? (heldLocations.has(slot.charaNum) || activePrivateOccupation(state, slot.charaNum, newMin)
       ? null
-      : (override ?? deterministicNpcLocation(state, slot, newMin, elapsed));
+      : (override ?? deterministicNpcLocation(state, slot, newMin, elapsed)));
     const fromLoc = slot.location;
     if (!toLoc || toLoc === fromLoc) continue;
     const arrivingVisitor = Boolean(slot.state.CFLAG[CFLAG_ID.拠点来訪]) &&
@@ -858,7 +877,9 @@ function reprojectScheduleInterval(
         emitEventKojo(events, deps, state, now, slot.charaNum, 20, [1]);
         refetchSlot();
       }
-      text = workStartText ?? `${charaName(slot)}往${roomLabel(toLoc)}去了。`;
+      text = personal && !state.personalPlans?.pending[charaNum]?.disclosed
+        ? `${charaName(slot)}离开了这里。`
+        : workStartText ?? `${charaName(slot)}往${roomLabel(toLoc)}去了。`;
     } else if (toLoc === here && fromLoc !== here) {
       // 来訪 (arrival into the player's room). A 拠点来訪 visitor greets on
       // arrival — faithful 遭遇 greet `KOJO_MESSAGE_SEND("EVENT",4,…,3,0)` (the
@@ -893,7 +914,9 @@ function reprojectScheduleInterval(
     // sleep-window overlap by finishPlayerSleep. Do not stack ordinary idle
     // recovery over the same overnight interval.
     applyNaturalDrift(slot, here, lapse, {
+      garden: activeGarden(state, slot) ? (inHome(slot.location) ? "home" : "away") : undefined,
       ordinaryRest: !state.sleepSession,
+      banquetWorker: isEventManagedWork(slot.state.CFLAG[CFLAG_ID.职种] ?? 0),
       randomInt: driftRandomInt,
       noAnger,
     });
@@ -906,7 +929,10 @@ function reprojectScheduleInterval(
   // who cross 80% become immobile on the next interval and recover below 40%.
   for (const transition of syncDrunkenness(state)) {
     const slot = state.charas[transition.charaNum];
-    if (!slot || slot.location !== here) continue;
+    const witnessed = slot?.location === here;
+    if (transition.kind === "became-drunk") markBanquetPassOut(state, transition.charaNum);
+    else recoverBanquetGuest(state, transition.charaNum);
+    if (!slot || !witnessed) continue;
     events.push({
       kind: "NARRATION",
       timestamp: now(),
@@ -917,14 +943,17 @@ function reprojectScheduleInterval(
     });
   }
 
+  syncPrivateOccupations(state, oldMin, newMin);
   if (lapse > 0) {
     state.freeActions ??= {};
     // charaNum iteration (same reason as the main pass): EVENT 32 below can
     // re-materialise `state.charas`, so `slot` must be re-read afterwards.
     const freeActionCharaNums = Object.values(state.charas).map((s) => s.charaNum);
     for (const freeActionCharaNum of freeActionCharaNums) {
+      if (pursuing.has(freeActionCharaNum)) continue;
       let slot = state.charas[freeActionCharaNum];
       if (!slot) continue;
+      if (activePrivateOccupation(state, slot.charaNum, newMin)) continue;
       const current = state.freeActions[slot.charaNum];
       if (current && !canContinueFreeAction(state, slot, current)) {
         interruptFreeAction(state, slot, current);
@@ -933,8 +962,11 @@ function reprojectScheduleInterval(
       }
       if (current) {
         const advanced = advanceFreeAction(state, slot, current, lapse, deps?.rng);
-        if (advanced.text) events.push(freeActionEvent(now, advanced.text));
-        if (slot.location === here) {
+        // Like work progress, EVENT 32 reports the result of the player's
+        // turn. A completion can happen before the final projection slice.
+        const report = advanced.completed || emitProgressKojo;
+        if (report && advanced.text) events.push(freeActionEvent(now, advanced.text));
+        if (report && slot.location === here) {
           emitEventKojo(events, deps, state, now, slot.charaNum, 32, [current.type, advanced.event32Phase]);
           slot = state.charas[freeActionCharaNum];
           if (!slot) continue;
@@ -953,6 +985,8 @@ function reprojectScheduleInterval(
     }
   }
 
+  syncPrivateOccupations(state, oldMin, newMin, false);
+  syncPrivateDoors(state);
   return events;
 }
 
@@ -980,6 +1014,11 @@ function calendarAtProjectionTick(
 
 function projectionBoundaryTicks(state: GameState, oldTick: number, newTick: number): number[] {
   const boundaries = new Set<number>([newTick]);
+  for (const plan of Object.values(state.personalPlans?.pending ?? {})) {
+    for (const tick of [plan.depart, plan.start, plan.end]) {
+      if (tick > oldTick && tick < newTick) boundaries.add(tick);
+    }
+  }
 
   // Non-shrine ambient roaming is an hourly deterministic snapshot. Crossing
   // each hour lets natural drift observe the room the NPC was actually in,
@@ -1070,7 +1109,14 @@ export function reprojectSchedules(
   }
 
   try {
-    for (const boundary of projectionBoundaryTicks(state, oldMin, newMin)) {
+    const boundaries = projectionBoundaryTicks(state, oldMin, newMin);
+    for (let index = 0; index < boundaries.length; index++) {
+      const scheduledBoundary = boundaries[index]!;
+      const occupationEnd = nextPrivateOccupationEnd(state, cursor, scheduledBoundary);
+      // A window may have started at a previous internal boundary. Only add
+      // a world slice for a real expiry to avoid extra unrelated free-action rolls.
+      if (occupationEnd !== undefined) boundaries.splice(index, 0, occupationEnd);
+      const boundary = boundaries[index]!;
       const calendar = calendarAtProjectionTick(finalTime, boundary);
       state.time.tickValue = boundary;
       state.time.hourOfDay = Math.floor((((boundary % 1440) + 1440) % 1440) / 60);
@@ -1097,7 +1143,7 @@ export function reprojectSchedules(
     state.time.season = finalTime.season;
     state.time.date = finalTime.date;
   }
-
+  advanceChildActivities(state);
   return events;
 }
 

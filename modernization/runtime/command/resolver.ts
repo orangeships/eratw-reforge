@@ -58,6 +58,10 @@ import type {
 } from "../../schemas/types.js";
 import type { GameState } from "../state/index.js";
 import { cloneGameState } from "../state/game-state.js";
+import { roomExitLocation } from "../world/room-edges.js";
+import { needsPrivateDoor } from "../world/private-door-state.js";
+import { approachPrivateDoor } from "../world/private-door.js";
+import { hasPoolWalkingBurden } from "../state/pool.js";
 import { beginKojoExecutionFrame, beginTurnContext } from "../state/tflag.js";
 import {
   detectDomainTransitions,
@@ -82,15 +86,18 @@ import {
   prepareHInsertionReleaseBeforeSettlement,
   withTrainingSessionLifecycle,
 } from "./training-session.js";
+import { settleCollectionEncounter } from "./command-end-encounter.js";
 import { runEventComEnd2 } from "./handlers/event-com-end.js";
 import { prepareHCommandStimulus, withHCommandEjaculation } from "./h-ejaculation.js";
 import { hasHInteractionProjection, prepareHInteraction } from "./h-interaction.js";
 import { attachHSettlementReceipt } from "./h-settlement-receipt.js";
 import { applyDailyBlessingExpBonus } from "../world/daily-event.js";
+import { withActivityTarget } from "./activity-target.js";
+import { commandDecision, declineDecision, stopsBeforeSettlement } from "./personal-success.js";
 import { collectCommandKojo } from "./command-kojo.js";
 import { applyKojoEffects, resolveEventKojoAndApply } from "../kojo/effects.js";
 import { collectCommandPalamCng } from "../kojo/palam-dispatch.js";
-import { finalizeTrainingMarkAcquisitionChecks } from "./source-check.js";
+import { finalizeTrainingMarkAcquisitionChecks, settleAmbientScent, settleVisibleMarkObservers } from "./source-check.js";
 import { withEventCounter } from "./counter/with-counter.js";
 import { resolveDomainTransitionDialogue } from "../kojo/domain-transition-dialogue.js";
 import {
@@ -187,6 +194,8 @@ function isSyntheticMigrationNarration(event: ObservationEvent): boolean {
 }
 
 const HANDLER_AUTHORED_MESSAGE_COMMANDS = new Set<number>([
+  // Family interaction uses a verified parent/child pair, never a generic target.
+  337,
   // Cooking/eating handlers already own the dish summary and per-eater prose.
   // The common template lacks EX_DISH_NAME and runs after meal reset.
   413, 414, 415,
@@ -250,7 +259,8 @@ function withCommandKojo(result: CommandResult, ctx: CommandContext): CommandRes
     result.kojoHandled ||
     !ctx.dialogueRouter ||
     ctx.target <= 0 ||
-    result.events.some((event) => event.kind === "DIALOGUE_LINE" || event.kind === "KOJO_HOST_EVENT")
+    // SUIKA / MUSHI_BATTLE responses belong to the match. COMEND still has its own hook.
+    result.events.some((event) => (event.kind === "DIALOGUE_LINE" && event.origin !== "minigame") || event.kind === "KOJO_HOST_EVENT")
   ) {
     return result;
   }
@@ -345,7 +355,7 @@ export function resolveCommand(
   state: Readonly<GameState>,
   deps: ResolverDeps,
 ): CommandResult {
-  const result = resolveCommandInternal(intent, state, deps);
+  const result = resolveCommandInternal(withActivityTarget(intent), state, deps);
   if (!result.failReason || (!state.training && !isHMode(state, intent.target ?? intent.actor))) return result;
   return {
     ...result,
@@ -422,6 +432,33 @@ function resolveCommandInternal(
     };
   }
 
+  // Direct scene exits and the colored-map route must reach the same doorway.
+  // No ordinary command can run behind a pending door interaction.
+  if (state.walkSession?.privateDoor) {
+    const message = "请先处理门前的访问。";
+    return { state: state as GameState, events: [{ kind: "STATUS_MESSAGE", timestamp: now(), source: "system", text: message }],
+      outcome: "blocked", failReason: { kind: "precondition", message }, transitions: [] };
+  }
+  if (state.privateAccess?.enabled && intent.commandNo === 400) {
+    const message = "请选择地图上的实际目的地。";
+    return { state: state as GameState, events: [{ kind: "STATUS_MESSAGE", timestamp: now(), source: "system", text: message }],
+      outcome: "blocked", failReason: { kind: "precondition", message }, transitions: [] };
+  }
+  const doorExit = intent.actor === state.master.charaNum && intent.commandNo >= 10000
+    ? roomExitLocation(state.master.location, intent.commandNo) : undefined;
+  if (doorExit && needsPrivateDoor(state, doorExit)) {
+    const next = cloneGameState(state);
+    const visit = !next.training && !next.sleepSession && !next.walkSession && !next.master.state.CFLAG[CFLAG_ID.睡眠]
+      ? approachPrivateDoor(next, doorExit, hasPoolWalkingBurden(next) ? 2 : 1) : undefined;
+    if (!visit) {
+      const message = "目前无法到达这扇门前。";
+      return { state: state as GameState, events: [{ kind: "STATUS_MESSAGE", timestamp: now(), source: "system", text: message }],
+        outcome: "blocked", failReason: { kind: "precondition", message }, transitions: [] };
+    }
+    return { state: next, events: [{ kind: "NARRATION", timestamp: now(), text: visit.feedback }],
+      outcome: "ok", kojoHandled: true, transitions: [] };
+  }
+
   // Build the context. `target` carries the intent's focused chara for
   // target-directed COMF commands (5D); absent ⇒ actor is the implicit
   // target (e.g. 移動 acts on the player). See header note.
@@ -446,6 +483,7 @@ function resolveCommandInternal(
     narrativeHookGeneration: deps.narrativeHookGeneration,
     // Phase 7 Wave 2c: forward the B9 prompt answer (absent for non-B9
     // commands or when the UI skipped the picker).
+    netCast: intent.netCast,
     promptAnswer: intent.promptAnswer,
   };
   const blessingExpBefore = { ...commandState.master.state.EXP };
@@ -575,7 +613,17 @@ function resolveCommandInternal(
 
   prepareHCommandStimulus(ctx);
 
-  const handlerResult = entry.handler(ctx);
+  const preCommand = commandDecision(ctx);
+  const beforeDecision = ctx.state;
+  if (preCommand) ctx = { ...ctx, state: preCommand.state };
+  const declined = preCommand && stopsBeforeSettlement(ctx.commandNo, preCommand.code);
+  let handlerResult = preCommand && declined ? declineDecision(ctx, preCommand) : entry.handler(ctx);
+  if (preCommand && !declined && handlerResult.outcome !== "ok") {
+    // A cancelled picker, blocked command or prior refusal cannot advance
+    // an author's counters or consume any of their items.
+    ctx = { ...ctx, state: beforeDecision };
+    handlerResult = { ...handlerResult, state: cloneGameState(beforeDecision) };
+  }
   const handled = handlerResult.outcome === "ok" && insertionReleaseMessages.length > 0
     ? { ...handlerResult, events: [...insertionReleaseMessages.map((text) => ({
         kind: "NARRATION" as const, timestamp: ctx.now(), text,
@@ -597,6 +645,31 @@ function resolveCommandInternal(
     ),
     ctx,
   );
+  if (settled.outcome === "ok" && preCommand?.events.length) {
+    // Keep the later command route eligible even when SUCCESS had a preface.
+    settled = { ...settled, events: [...preCommand.events, ...settled.events] };
+  }
+  if (settled.outcome === "ok") {
+    // Normal handlers already own a deep copy. Preserve the defensive copy
+    // for handlers that return shared slots, without recopying the entire
+    // save/history before the all-character EVENTCOMEND2 bookkeeping.
+    const ownsSlotState = (slot: typeof settled.state.master, original: typeof slot | undefined) =>
+      !original || (slot.state !== original.state && Object.entries(slot.state).every(([key, value]) =>
+        value === null || typeof value !== "object"
+        || value !== (original.state as unknown as Record<string, unknown>)[key],
+      ));
+    const ownsCharacterState = ownsSlotState(settled.state.master, state.master)
+      && Object.entries(settled.state.charas).every(([id, slot]) =>
+        ownsSlotState(slot, state.charas[Number(id)]),
+      );
+    if (!ownsCharacterState || settled.state.flagStore === state.flagStore ||
+        (state.pantsTemp && settled.state.pantsTemp === state.pantsTemp)) {
+      settled = { ...settled, state: cloneGameState(settled.state) };
+    }
+    const markEvents = settleVisibleMarkObservers(settled.state, now, ctx.rng);
+    settleAmbientScent(state, settled.state, ctx.rng);
+    if (markEvents.length > 0) settled = { ...settled, events: [...settled.events, ...markEvents] };
+  }
   const commandTimeEvents = flushCommandTimeBatch(settled.state, now);
   if (commandTimeEvents.length > 0) {
     settled = { ...settled, events: [...settled.events, ...commandTimeEvents] };
@@ -605,25 +678,12 @@ function resolveCommandInternal(
     // Upstream FirstMeetToday records a same-room interaction for EVENT 31.
     const target = settled.state.charas[ctx.target];
     if (target && target.location === settled.state.master.location) {
-      // Normal handlers already own a deep copy. Preserve the defensive copy
-      // for handlers that return shared slots, without recopying the entire
-      // save/history before the all-character EVENTCOMEND2 bookkeeping.
-      const ownsSlotState = (slot: typeof settled.state.master, original: typeof slot | undefined) =>
-        !original || (slot.state !== original.state && Object.entries(slot.state).every(([key, value]) =>
-          value === null || typeof value !== "object"
-          || value !== (original.state as unknown as Record<string, unknown>)[key],
-        ));
-      const ownsCharacterState = ownsSlotState(settled.state.master, state.master)
-        && Object.entries(settled.state.charas).every(([id, slot]) =>
-          ownsSlotState(slot, state.charas[Number(id)]),
-        );
-      if (!ownsCharacterState) {
-        settled = { ...settled, state: cloneGameState(settled.state) };
-      }
       const met = settled.state.charas[ctx.target]!;
       met.state.CFLAG[CFLAG_ID.最后见面的日子] = settled.state.time.dayIndex;
       met.state.TCVAR[TCVAR_ID.今天有否见面] = 1;
     }
+    const collectionEvents = settleCollectionEncounter(settled.state, ctx);
+    if (collectionEvents.length) settled = { ...settled, events: [...settled.events, ...collectionEvents] };
     // EVENTCOMEND2 is an authoritative post-command hook, not a UI-only
     // afterthought. Run its silent per-character bookkeeping for resolver
     // callers too (the elapsed-time finalizer may run the same hook later

@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+<title id="title">博丽神社 P11 庭：生活后院空间草图</title><desc id="desc">从庭中斜看住宅缘侧，左侧木屋和障子，中间白色晾巾，右侧树木框景，石路、水桶、扫帚与盆栽构成生活后院。</desc>
+<defs><style>text{font-family:'Microsoft YaHei',sans-serif;fill:#35433b}.outline{stroke:#65755f;stroke-width:.42;stroke-linejoin:round;fill-rule:evenodd}.fine{stroke:#87957a;stroke-width:.25;fill:none}.leader{stroke:#397d91;stroke-width:1.5;fill:none;stroke-dasharray:5 5}.body{font-size:16px;fill:#667469}.title{font-size:20px;font-weight:600}</style><clipPath id="crop"><rect x="50" y="150" width="1100" height="700" rx="5"/></clipPath></defs>
+<rect width="1600" height="1000" fill="#f7f5ee"/><text x="50" y="58" font-size="29" font-weight="700">博丽神社 · 庭</text><text x="50" y="94" font-size="18">11 / P11　空间草图 02　｜　站在生活后院，斜看住宅与晾衣竿</text>
+<rect x="50" y="150" width="1100" height="700" fill="#e6e9de" stroke="#bac5b6"/><rect x="1180" y="150" width="370" height="700" rx="5" fill="white" opacity=".7"/>
+<g id="scene" clip-path="url(#crop)"><g transform="translate(50 150) scale(3.6666667 6.4814815)">
+<g id="distant-garden">
+ <rect width="300" height="108" fill="#e6e9de"/>
+ <path d="M0 39 Q40 29 73 37 Q105 25 145 34 Q179 28 210 38 Q257 30 300 39 V56 H0Z" fill="#bcccb9"/>
+ <path d="M0 55 Q71 49 127 55 Q211 49 300 53 V108 H0Z" fill="#dfd4b7"/>
+</g>
+<g id="rear-building">
+ <path d="M158 38 L206 36 L226 44 L170 47Z" fill="#9aab9a" class="outline"/>
+ <path d="M170 47 L218 44 L218 59 L170 62Z" fill="#bfa784" class="outline"/>
+ <path d="M185 47 V60 M202 46 V60" class="fine"/>
+</g>
+<g id="residence">
+<polygon points="12,95 183,78 180,82 12,99" fill="#9aa48b" class="outline"/>
+<polygon points="12,91 183,74 183,78 12,95" fill="#846d51" class="outline"/>
+<polygon points="14,78 29,75 176,67 183,74 12,91" fill="#c5a16f" class="outline"/>
+<polygon points="14,39 29,38 29,75 14,78" fill="#9c815a" class="outline"/>
+<polygon points="29,38 176,44 176,67 29,75" fill="#c4ad89" class="outline"/>
+<polygon points="39,40.4112 70,41.676 70,70.772 39,72.4584" fill="#f7f0d4" class="outline"/>
+<path d="M49.3333 40.8328 V71.8963" class="fine"/>
+<path d="M59.6667 41.2544 V71.3341" class="fine"/>
+<path d="M39 51.0936 L70 51.3747" class="fine"/>
+<path d="M39 61.776 L70 61.0733" class="fine"/>
+<polygon points="78,42.0024 108,43.2264 108,68.7048 78,70.3368" fill="#f7f0d4" class="outline"/>
+<path d="M88 42.4104 V69.7928" class="fine"/>
+<path d="M98 42.8184 V69.2488" class="fine"/>
+<path d="M78 51.4472 L108 51.7192" class="fine"/>
+<path d="M78 60.892 L108 60.212" class="fine"/>
+<polygon points="116,43.5528 149,44.8992 149,66.4744 116,68.2696" fill="#f7f0d4" class="outline"/>
+<path d="M127 44.0016 V67.6712" class="fine"/>
+<path d="M138 44.4504 V67.0728" class="fine"/>
+<path d="M116 51.7917 L149 52.0909" class="fine"/>
+<path d="M116 60.0307 L149 59.2827" class="fine"/>
+<path d="M29 38.0032 V75.0024" class="outline"/>
+<path d="M74 39.8392 V72.5544" class="outline"/>
+<path d="M112 41.3896 V70.4872" class="outline"/>
+<path d="M154 43.1032 V68.2024" class="outline"/>
+<path d="M176 44.0008 V67.0056" class="outline"/>
+<path d="M32 74.8392 L44 87.8264" class="fine"/>
+<path d="M57 73.4792 L69 85.3414" class="fine"/>
+<path d="M82 72.1192 L94 82.8564" class="fine"/>
+<path d="M107 70.7592 L119 80.3714" class="fine"/>
+<path d="M132 69.3992 L144 77.8864" class="fine"/>
+<path d="M157 68.0392 L169 75.4014" class="fine"/>
+<polygon points="7,28 29,21 158,27 186,39 20,33" fill="#96a995" class="outline"/>
+<polygon points="7,28 29,21 20,33" fill="#869c87" class="outline"/>
+<polygon points="7,28 20,33 24,37 10,33" fill="#967955" class="outline"/>
+<polygon points="10,33 24,37 14,39" fill="#967955" class="outline"/>
+<polygon points="20,33 186,39 182,43 24,37" fill="#967955" class="outline"/>
+<path d="M29 21 L158 27 M24 37 V90 M181 43 V74" class="outline"/>
+</g>
+<g id="stepping-path">
+<polygon points="194,79 211,80 214,82 192,82" fill="#abb4a3" class="outline"/>
+<polygon points="203,87 225,89 228,93 199,91" fill="#abb4a3" class="outline"/>
+<polygon points="216,98 245,100 248,105 211,103" fill="#abb4a3" class="outline"/>
+</g>
+<g id="laundry">
+<path d="M191 46 V77 M255 48 V78 M191 45 L216 47 L260 47" class="outline"/>
+<path d="M193 47 L210 48 L208 63 L191 61Z M219 48 L243 48 L241 66 L216 64Z" fill="#fff9e0" class="outline"/>
+<path d="M196 50 L194 60 M206 50 L204 61 M221 51 L219 63 M240 51 L237 65" class="fine"/>
+</g>
+<g id="daily-props">
+<path d="M126 68 L138 68 L138 73 L126 73Z M126 68 L130 64 L134 64 L138 68 M31 63 L36 80 M32 78 L31 81 L39 81 L38 78" fill="#aa946e" class="outline"/>
+<path d="M157 66 L165 66 L163 69 H159Z" fill="#ba8062" class="outline"/>
+<path d="M161 66 L157 61 M161 66 L166 60 M161 66 V59" class="outline"/>
+</g>
+<g id="near-tree">
+ <path d="M278 110 Q267 82 281 53 L285 27 L291 27 L288 56 Q274 86 286 110Z" fill="#8b9271" class="outline"/>
+ <path d="M283 46 L258 26 M286 34 L296 14 M280 57 L250 44" class="outline"/>
+ <path d="M223 15 Q217 4 234 2 Q251 -6 267 3 Q286 -5 302 9 Q310 28 291 33 Q268 39 254 31 Q232 38 223 25Z" fill="#a2bc83" class="outline"/>
+ <path d="M257 42 Q245 32 257 29 Q269 26 276 37 Q274 49 257 42Z" fill="#9db779" class="outline"/>
+</g>
+<g id="ground-and-plants">
+ <path d="M243 76 Q265 66 300 70 M250 87 Q274 78 300 85 M30 99 Q70 91 111 97" class="fine"/>
+ <path d="M246 98 l-5 -6 m5 6 l3 -8 m17 8 l-4 -6 m4 6 l4 -9 M63 103 l-4 -6 m4 6 l2 -9" class="outline"/>
+ <path d="M253 82 Q256 77 265 79 L270 83 L255 86Z M263 88 Q268 82 278 86 L283 91 L267 93Z" fill="#94a381" class="outline"/>
+</g></g></g>
+<g id="perspective-guide" opacity=".45"><path d="M50 735 L673 422 L1150 850 M50 429 H1150" class="leader"/><circle cx="673" cy="422" r="5" fill="#397d91"/></g>
+<g id="annotations">
+<path d="M510 451 L1170 220" class="leader"/><path d="M831 514 L1170 357" class="leader"/><path d="M543 620 L1170 496" class="leader"/><path d="M1090 270 L1170 630" class="leader"/>
+<text x="1202" y="211" class="title">01　住宅侧立面与缘侧</text><text x="1202" y="246" class="body">屋檐、三组障子与木缘侧。</text><text x="1202" y="272" class="body">斜向展开，留出庭中活动空地。</text>
+<text x="1202" y="349" class="title">02　晾衣竿与白色布巾</text><text x="1202" y="383" class="body">保留现有地文的地点识别物。</text><text x="1202" y="409" class="body">独立剪影，避免被树冠切碎。</text>
+<text x="1202" y="490" class="title">03　生活器物与地面层次</text><text x="1202" y="524" class="body">水桶、扫帚、盆栽靠近缘侧。</text><text x="1202" y="550" class="body">踏步石、砂砾、苔草有远近变化。</text>
+<text x="1202" y="630" class="title">04　近树框景与室外范围</text><text x="1202" y="665" class="body">树冠在右上，树干收住近景。</text><text x="1202" y="691" class="body">全幅室外视角，前景降水覆盖全画。</text>
+<text x="1202" y="762" class="title">设计取向</text><text x="1202" y="794" class="body">生活后院 / 暖木与青绿 / 留白</text>
+</g><text x="50" y="899" font-size="17">ASCII 规划：300 × 108　｜　地平线 43　｜　消失点 (170,42)　｜　布巾透光、叶光、少量飘叶</text><text x="50" y="936" font-size="16" fill="#708078">草图只规定空间与物件；颜色与细纹在第二阶段制作。隐藏 annotations 与 perspective-guide 可查看净构图。</text></svg>

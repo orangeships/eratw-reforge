@@ -1,0 +1,13 @@
+{
+  "id": "reiten-jasen",
+  "location": "霊廟:邪仙楼",
+  "displayName": "霊廟 邪仙楼",
+  "intro": "邪仙樓，充滿了詭異的氣息，是寺內最神祕的建築。",
+  "exits": [
+    {
+      "commandNo": 11082,
+      "toLocation": "霊廟:霊廟広場",
+      "label": "前往 霊廟広場"
+    }
+  ]
+}

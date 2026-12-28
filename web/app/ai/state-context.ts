@@ -18,7 +18,17 @@ export const STATE_CONTEXT_GUIDANCE = "semantic_state 是按角色可见性筛�
 
 /** Freeze only small permitted projections. Never capture mutable state in a deferred query. */
 export function attachStateContext(request: AiCompletionRequest, input: StateContextInput, allowQuery = false): AiCompletionRequest {
+  return attachResolved(request, input, allowQuery, resolveStateContext(input));
+}
+
+/** Let L1 plan from exactly the projection that will be sent, including its budget. */
+export function preloadL1StateContext(input: StateContextInput & { route: "l1" }) {
   const initial = resolveStateContext(input);
+  return { facts: initial.facts, attach: (request: AiCompletionRequest) => attachResolved(request, input, false, initial) };
+}
+
+function attachResolved(request: AiCompletionRequest, input: StateContextInput, allowQuery: boolean,
+  initial: ReturnType<typeof resolveStateContext>): AiCompletionRequest {
   const initialPromptFacts = promptFacts(initial.facts, input.route);
   const answers = allowQuery
     ? new Map<string, PromptStateFact[]>(initial.topics.map((t): [string, PromptStateFact[]] =>

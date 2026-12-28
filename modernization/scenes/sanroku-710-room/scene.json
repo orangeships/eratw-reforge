@@ -1,0 +1,23 @@
+{
+  "id": "sanroku-710-room",
+  "location": "妖怪之山・山麓:猫之里",
+  "displayName": "妖怪之山・山麓 猫之里",
+  "intro": "妖怪之山・山麓:猫之里。",
+  "exits": [
+    {
+      "commandNo": 70037,
+      "toLocation": "妖怪之山・山麓:山道・分岐点",
+      "label": "前往 山道・分岐点"
+    },
+    {
+      "commandNo": 70038,
+      "toLocation": "妖怪之山・山麓:厄神的家",
+      "label": "前往 厄神的家"
+    },
+    {
+      "commandNo": 70039,
+      "toLocation": "妖怪之山・山麓:招财猫的家",
+      "label": "前往 招财猫的家"
+    }
+  ]
+}

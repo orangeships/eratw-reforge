@@ -16,49 +16,8 @@
 
 import type { CharaSlot } from "./game-state.js";
 import { CFLAG_ID, EXP_ID, TALENT_ID } from "./settlement.js";
-
-export const HISTORY_CATEGORY_COUNT = 34; // 上游 `Qol_Info_Dates_Size` (L7)
-
-export const Qol_Dates = {
-  Meet: 0,
-  Yearn: 1,
-  Love: 2,
-  GF: 3,
-  SFriend: 4,
-  Lust: 5,
-  Orgasm: 6,
-  Ejac: 7,
-  Semen: 8,
-  Creampie: 9,
-  ACreampie: 10,
-  Bj: 11,
-  Lactation: 12,
-  DeflowerOrgasm: 13,
-  LewdLips: 14,
-  Masturb: 15,
-  LewdCervix: 16,
-  Musicality: 17,
-  Sound: 18,
-  Mixing: 19,
-  Finger: 20,
-  Tongue: 21,
-  LewdChest: 22,
-  LewdVagina: 23,
-  LewdAnus: 24,
-  Quad: 25,
-  Quint: 26,
-  FirstPeriod: 27,
-  LoveSemen: 28,
-  SexKnow: 29,
-  Mirada: 30,
-  DeepLove: 31,
-  Engagement: 32,
-  Marriage: 33,
-  Concubine: 34, // 上游注释说 size=34，实际 0..33，所以 34 实际是 out-of-range — 但若上游用到也保留。
-} as const;
-
-export type QolDatesKey = keyof typeof Qol_Dates;
-export type QolDatesId = (typeof Qol_Dates)[QolDatesKey];
+import { Qol_Dates } from "./personal-history-record.js";
+export { Qol_Dates, HISTORY_CATEGORY_COUNT, emptyHistoryArray, type QolDatesKey, type QolDatesId } from "./personal-history-record.js";
 
 /** 中文 label — 短句。给玩家在 BASIC_STATE 头部下方显示"何时第一..."。 */
 export const HISTORY_LABEL: Readonly<Record<number, string>> = {
@@ -144,11 +103,10 @@ export const HISTORY_LOCK: Readonly<Record<number, LockValidator>> = {
   [Qol_Dates.FirstPeriod]: talent(TALENT_ID.初潮),
   [Qol_Dates.LoveSemen]: talent(TALENT_ID.精愛味覚),
   [Qol_Dates.SexKnow]: (slot) => (slot.state.TALENT[TALENT_ID.無知] ?? 0) === 0,
+  [Qol_Dates.DeepLove]: (slot) => (slot.state.TALENT[TALENT_ID.恋慕] ?? 0) > 1,
+  [Qol_Dates.Engagement]: (slot) => (slot.state.TALENT[TALENT_ID.妻] ?? 0) > 0,
+  [Qol_Dates.Marriage]: (slot) => (slot.state.TALENT[TALENT_ID.妻] ?? 0) > 1,
 };
-
-/** Qol_Dates_DeepLove/Engagement/Marriage/Concubine — 不在 `Qol_Info_Reset` 范围里，
- *  改用更直接的 Talent 检测（与上游 `EVENTTURNEND.ERB:174` 注释保持一致）。 */
-HISTORY_LOCK; // (TS6133 静默)
 
 /** DeflowerOrgasm / Quad / Quint / Mirada — 命令路径显式写，
  *  lockValidator 在这里显式 false（必须命令钩子写，不自动）。
@@ -170,7 +128,3 @@ export function lockHolds(stateLike: CharaSlot, category: number): boolean {
   return validator(stateLike);
 }
 
-/** 空数组（全 -1 = 未记录哨兵；见文件头 dayIndex 0-based 说明）。 */
-export function emptyHistoryArray(): number[] {
-  return Array.from({ length: HISTORY_CATEGORY_COUNT }, () => -1);
-}

@@ -36,6 +36,10 @@ export interface PromptOption {
   detail?: string;
   /** Present + true ⇒ shown greyed, not selectable (ERA `PRINTLC … disabled`). */
   disabled?: boolean;
+  /** Searchable name, independent of navigation/action IDs and previous picks. */
+  rosterName?: string;
+  /** Only toggleable members carry pressed state. */
+  selected?: boolean;
 }
 
 /** A prompt the UI must answer before the command settles. */
@@ -45,6 +49,9 @@ export interface PromptSpec {
   options: PromptOption[];
   /** Presentation hint for the Web/Tauri adapter; settlement never reads it. */
   surface?: "shop" | "commission" | "unique";
+  /** Speaker-aware rendering of the same question for guided activities.
+   * The plain question remains complete for text clients and replays. */
+  guidance?: { summary: string; lines: { speaker: string; text: string }[] };
 }
 
 /**

@@ -2,6 +2,7 @@ import { usePreGameStore } from "../../state/pre-game-store.js";
 import {
   PLAYER_TALENT,
   anataTalentSelectable,
+  playerTraitNote,
   talentLevelLabel,
 } from "./newgame-talent.js";
 
@@ -39,6 +40,7 @@ export default function PlayerTalentSetup() {
                     className={`talent-chip${current === value ? " talent-chip--active" : ""}`}
                     data-testid="talent-chip"
                     data-value={value}
+                    title={playerTraitNote(talentLevelLabel(talent, value), draft.gender)}
                     aria-pressed={current === value}
                     onClick={() => setTalent(talent.id, value)}
                   >
@@ -62,6 +64,7 @@ export default function PlayerTalentSetup() {
               data-testid="talent-toggle"
               data-talent={talent.id}
               aria-pressed={active}
+              title={playerTraitNote(talentLevelLabel(talent, 1), draft.gender)}
               onClick={() => setTalent(talent.id, active ? 0 : 1)}
             >
               {talentLevelLabel(talent, 1)}

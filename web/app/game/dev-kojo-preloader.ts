@@ -36,7 +36,7 @@ export class DevKojoPreloader {
     const tasks = collectInteractiveKojoPreparations(cache.getIndex(), state, targets);
     const signature = JSON.stringify([cache.preparationRevision, tasks.map((task) => [
       task.key, task.location.filePath, task.location.lineStart,
-      task.location.lineEnd, task.location.contentFingerprint,
+      task.location.lineEnd, task.location.contentFingerprint, task.location.callLinks,
     ])]);
     // Clock/AI/UI updates with the same routes must not restart background parsing.
     if (this.cache === cache && this.signature === signature) return this.pending;

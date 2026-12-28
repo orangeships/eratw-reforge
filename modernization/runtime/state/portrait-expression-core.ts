@@ -9,10 +9,8 @@
  * through to the next candidate (never guessed).
  *
  * **Important boundary**: this module reports the *candidate* expression the
- * state implies. Whether the sprite sheet actually contains that expression
- * is a resource question — the web adapter (`portraitForExpression`) does the
- * fail-closed degradation (missing variant → normal portrait). The core does
- * not inspect the bundle.
+ * state implies. The web adapter can pass the current sheet's availability
+ * predicate to apply CHECK_FACE_EXIST without importing a resource bundle.
  *
  * Layers mapped (QOL_IMAGE.ERB):
  *   - L0  base emotion: 心情/ブチギレ → 憤怒; 心情==1/情緒≥70%/烂醉 → 笑顔; else 通常
@@ -100,6 +98,7 @@ function currentTarget(state: GameState): number {
 export function calcExpressionCore(
   state: GameState,
   charaNum: number,
+  available: (expression: CoreExpression) => boolean = () => true,
 ): ExpressionCoreResult {
   const slot = charaNum === 0 ? state.master : state.charas[charaNum];
   // No slot → safe default (normal), never a guess.
@@ -159,20 +158,26 @@ export function calcExpressionCore(
   const endureHigh =
     computeConsentJudgement(slot, charaNum === 0 ? slot : state.master, state) > 550 &&
     (B[BASE_ID.理性] ?? 0) <= 350;
-  if ((endureHigh || (TV[TCVAR_ID.発情] ?? 0) !== 0) && lustFaceAvailable()) {
+  // QOL_IMAGE:1447-1476 uses successive IFs. A missing override keeps
+  // the previous available expression, and later valid overrides take priority.
+  if (!available(exBase)) exBase = "normal";
+  if (!available(exHover)) exHover = "normal";
+  if ((endureHigh || (TV[TCVAR_ID.発情] ?? 0) !== 0) && available("lust")) {
     exBase = "lust";
     exHover = "lust";
-  } else if ((C[CFLAG_ID.睡眠] ?? 0) !== 0 && sleepFaceAvailable()) {
+  }
+  if ((C[CFLAG_ID.睡眠] ?? 0) !== 0 && available("sleep")) {
     exBase = "sleep";
     exHover = "sleep";
-  } else if (
+  }
+  if (
     (C[CFLAG_ID.诶嘿嘿] ?? 0) !== 0 &&
-    palamLevel(P[PALAM_ID.欲情] ?? 0, 10) >= 7
+    palamLevel(P[PALAM_ID.欲情] ?? 0, 10) >= 7 && available("aroused")
   ) {
     // QOL_IMAGE checks NOWEX:TotalEX after selecting トロ顔. The resource
     // adapter applies the same fallback when a crop is missing: イキ顔 → トロ顔 → base.
     const totalEx = state.turnContext?.frame?.nowExByChara[charaNum]?.[EX_ID.TotalEX] ?? 0;
-    exBase = totalEx >= 5 ? "climax" : "aroused";
+    exBase = totalEx >= 5 && available("climax") ? "climax" : "aroused";
     exHover = exBase;
   }
 
@@ -186,17 +191,6 @@ export function calcExpressionCore(
   return { base: exBase, hover: exHover, degradedBase: false };
 }
 
-// ---------------------------------------------------------------------------
-// Resource availability belongs to the rendering adapter. Upstream coverage
-// varies by character, clothing, portrait package and expression.
-// ---------------------------------------------------------------------------
-
-function lustFaceAvailable(): boolean {
-  return true; // 発情 face is present for most characters (upstream 161/161 服).
-}
-function sleepFaceAvailable(): boolean {
-  return true; // 睡眠 face exists for ~30 chars; bundle omits when absent.
-}
 // Re-export the flag id so the web layer can flip the kind without importing
 // settlement directly (forbidden-names guard).
 export { FLAG_ID };

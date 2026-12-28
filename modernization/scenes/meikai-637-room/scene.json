@@ -1,0 +1,13 @@
+{
+  "id": "meikai-637-room",
+  "location": "八云邸:八雲邸廚房",
+  "displayName": "八云邸 八雲邸廚房",
+  "intro": "八云邸:八雲邸廚房。",
+  "exits": [
+    {
+      "commandNo": 60098,
+      "toLocation": "八云邸:八雲邸廊下",
+      "label": "前往 八雲邸廊下"
+    }
+  ]
+}

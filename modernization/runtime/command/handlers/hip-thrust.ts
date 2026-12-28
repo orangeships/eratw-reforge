@@ -51,6 +51,7 @@ import {
   applyOneMinuteHCommandTimeCorrection,
   settleSourcePalam,
 } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import {
   applyHSourceCheck,
   applyHInsertionPoseEffects,
@@ -244,8 +245,7 @@ function buildThrustHandler(variant: ThrustVariant): HandlerEntry {
 
       // ----- Awake normal branch (ERB ELSE arm) -----
       // DOWNBASE master: 体力 50, 気力 80.
-      setMasterBase(next, BASE_ID.体力, (getMasterBase(next, BASE_ID.体力) ?? 0) - 50);
-      setMasterBase(next, BASE_ID.気力, (getMasterBase(next, BASE_ID.気力) ?? 0) - 80);
+      const masterCosts = payBaseCosts(master, { [BASE_ID.体力]: 50, [BASE_ID.気力]: 80 });
 
       // Master 快Ｃ SOURCE (settleSourcePalam master-as-target).
       const masterSources: Record<number, number> = {
@@ -316,7 +316,7 @@ function buildThrustHandler(variant: ThrustVariant): HandlerEntry {
       advanceTimeTicks(next, timeCost);
 
       // Settle: master 快Ｃ (master-as-target), target full set.
-      settleSourcePalam(next, master, master, masterSources);
+      settleSourcePalam(next, master, master, masterSources, { prepaid: { master: masterCosts } });
       const settled = applyHSourceCheck(next, ctx.target, targetSources, variant.channel, 0);
       target.state.EXP[variant.channelExp] = (target.state.EXP[variant.channelExp] ?? 0) + 1;
 

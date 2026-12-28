@@ -1,0 +1,38 @@
+{
+  "id": "koumakan-garden",
+  "location": "紅魔館:庭",
+  "displayName": "紅魔館 庭",
+  "intro": "红魔馆前的庭院，修剪整齐的灌木和鲜花组成精美的图案。",
+  "exits": [
+    {
+      "commandNo": 13005,
+      "toLocation": "紅魔館",
+      "label": "前往 正門"
+    },
+    {
+      "commandNo": 13009,
+      "toLocation": "紅魔館:守衛小屋",
+      "label": "前往 守衛小屋"
+    },
+    {
+      "commandNo": 13010,
+      "toLocation": "紅魔館:後院",
+      "label": "前往 後院"
+    },
+    {
+      "commandNo": 13011,
+      "toLocation": "紅魔館:東陽台",
+      "label": "前往 東陽台"
+    },
+    {
+      "commandNo": 13012,
+      "toLocation": "紅魔館:西陽台",
+      "label": "前往 西陽台"
+    },
+    {
+      "commandNo": 13013,
+      "toLocation": "紅魔館:大廳",
+      "label": "前往 大廳"
+    }
+  ]
+}

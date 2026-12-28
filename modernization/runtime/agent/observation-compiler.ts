@@ -1,7 +1,7 @@
 import type { GameState } from "../state/game-state.js";
 import type { AgentObservation } from "./types.js";
 import { ensureAgentRuntime, ensureCognitiveState, COGNITIVE_CAPS } from "./init.js";
-import { getVisibleExperiences } from "../experience.js";
+import { getVisibleExperiences, observationOrigin, observedActionPayload, reportedObservationPayload } from "../experience.js";
 
 /** Max new observations per character per projection pass. */
 const MAX_NEW_PER_PROJECTION = 24;
@@ -46,8 +46,11 @@ export function compileObservations(
 
   // Accepted Experience is projected first. Observation.tick is the time the
   // observer learns the fact; Experience retains the event's start/end ticks.
-  for (const experience of getVisibleExperiences(state.acceptedExperiences ?? [], charaNum)) {
+  for (const experience of getVisibleExperiences((state.acceptedExperiences ?? []).filter(entry => entry.endTick <= tick), charaNum)) {
     if (newObs.length >= MAX_NEW_PER_PROJECTION) break;
+    const origin = observationOrigin(experience);
+    const anonymous = observedActionPayload(experience)?.detailGrade === "anonymous";
+    const sentReport = reportedObservationPayload(experience)?.tellerId === charaNum;
     append({
       tick,
       dayIndex,
@@ -56,8 +59,11 @@ export function compileObservations(
       participants: [...experience.participantIds],
       location: experience.locationIds[0] ?? location,
       witnessCharaNums: [charaNum],
-      factTags: ["accepted-experience", experience.factClass, experience.kind],
-      sourceEventIds: [`experience:${experience.id}`, ...experience.sourceIds],
+      factTags: ["accepted-experience", experience.factClass, experience.kind,
+        ...(experience.kind === "reported-observation" ? [sentReport ? "transmitted-news" : "reported-speech"] : anonymous ? ["anonymous-sighting"] : []),
+        ...(origin ? [`origin:${origin}`] : [])],
+      sourceEventIds: [`experience:${experience.id}`, ...experience.sourceIds,
+        ...(origin && !sentReport ? [`knowledge-origin:${origin}:${anonymous ? "anonymous" : "identified"}`] : [])],
       baseImportance: experience.factClass === "runtime-hard" ? 7 : 4,
     }, `obs-experience:${charaNum}:${experience.id}`);
   }
@@ -68,7 +74,7 @@ export function compileObservations(
   // receiving only the generic `dialogue` engagement signal.  The episode is
   // still not a world fact and never grants knowledge to another observer.
   for (const episode of (cog.pendingEpisodes ?? [])
-    .filter((entry) => entry.dayIndex <= dayIndex)
+    .filter((entry) => entry.dayIndex <= dayIndex && entry.updatedTick <= tick)
     .slice(-12)) {
     if (newObs.length >= MAX_NEW_PER_PROJECTION) break;
     const text = episode.lines

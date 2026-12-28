@@ -1,0 +1,58 @@
+{
+  "id": "village-plaza",
+  "location": "人間之里:中央広場",
+  "displayName": "人間之里 中央広場",
+  "intro": "人来人往的中央广场，喷泉边坐着歇脚的村民，四面街道由此延伸。",
+  "exits": [
+    {
+      "commandNo": 12003,
+      "toLocation": "人間之里:南大街",
+      "label": "前往 南大街"
+    },
+    {
+      "commandNo": 12005,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    },
+    {
+      "commandNo": 12007,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    },
+    {
+      "commandNo": 12009,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    },
+    {
+      "commandNo": 12011,
+      "toLocation": "人間之里:龍神像",
+      "label": "前往 龍神像"
+    },
+    {
+      "commandNo": 12013,
+      "toLocation": "人間之里:花屋",
+      "label": "前往 花屋"
+    },
+    {
+      "commandNo": 12015,
+      "toLocation": "人間之里:食料品店",
+      "label": "前往 食料品店"
+    },
+    {
+      "commandNo": 12017,
+      "toLocation": "人間之里:瞭望樓",
+      "label": "前往 瞭望樓"
+    },
+    {
+      "commandNo": 12019,
+      "toLocation": "人間之里:八百屋",
+      "label": "前往 八百屋"
+    },
+    {
+      "commandNo": 12021,
+      "toLocation": "人間之里:警察署",
+      "label": "前往 警察署"
+    }
+  ]
+}

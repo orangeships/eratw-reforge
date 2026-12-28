@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">博丽神社 P10 走廊：空间构型与批注草图</title>
+  <desc id="desc">视角位于木走廊一端，视线沿走廊纵深延伸。左侧为房间与推拉门，右侧廊柱之间向庭院敞开，上方为屋檐，下方为木地板。右侧编号批注解释构图选择。</desc>
+  <defs>
+    <style>
+      text { font-family: 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; fill: #353b3d; }
+      .outline { stroke: #5c625e; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+      .fine { fill: none; stroke: #92948b; stroke-width: 1.5; }
+      .annotation-line { fill: none; stroke: #397d91; stroke-width: 1.6; stroke-dasharray: 5 5; }
+      .note-title { font-size: 20px; font-weight: 600; }
+      .note-body { font-size: 16px; fill: #626b6d; }
+      .badge { fill: #f8fbfc; stroke: #397d91; stroke-width: 2; }
+      .badge-text { font-size: 17px; font-weight: 700; fill: #397d91; text-anchor: middle; dominant-baseline: central; }
+    </style>
+    <clipPath id="scene-clip"><rect x="50" y="150" width="1100" height="700" rx="5"/></clipPath>
+    <clipPath id="floor-clip"><polygon points="180,805 820,805 774,419 666,419"/></clipPath>
+  </defs>
+
+  <g id="sheet">
+    <rect width="1600" height="1000" fill="#f7f5ee"/>
+    <text x="50" y="58" font-size="29" font-weight="700">博丽神社 · 走廊</text>
+    <text x="50" y="94" font-size="18" fill="#626b6d">10 / P10　空间草图 01　｜　站在走廊一端，沿廊道望向远处</text>
+    <text x="1545" y="57" text-anchor="end" font-size="15" fill="#7c8585">构图 / 结构 / 标志元素</text>
+    <rect x="50" y="150" width="1100" height="700" rx="5" fill="#f2f1e9" stroke="#c3c7bd"/>
+    <rect x="1180" y="150" width="370" height="700" rx="5" fill="#ffffff" fill-opacity=".65" stroke="#d6d9cf"/>
+  </g>
+
+  <g id="scene" clip-path="url(#scene-clip)">
+    <!-- 右侧庭院只建立室外方向与高差，不绘制完整地图。 -->
+    <g id="garden">
+      <path d="M770 350 H1150 V850 H825 Z" fill="#e2e7d8"/>
+      <path d="M815 470 Q890 460 950 475 T1150 475" class="fine"/>
+      <path d="M868 444 Q847 396 871 371 Q861 337 891 320 Q920 321 929 349 Q955 359 945 391 Q967 420 940 445 Z" fill="#ced8c4" stroke="#98a68e" stroke-width="1.5"/>
+      <path d="M907 462 V390 M907 423 L884 400 M907 412 L928 384" fill="none" stroke="#98a68e" stroke-width="2"/>
+      <path d="M972 461 Q982 421 1019 431 Q1040 409 1062 436 Q1098 430 1105 466" fill="#d4ddca" stroke="#a2af97" stroke-width="1.5"/>
+      <path d="M849 563 Q941 533 1110 557 M878 672 Q991 640 1122 672" class="fine" stroke-dasharray="4 7"/>
+      <path d="M970 768 l20 -6 24 4 M1043 588 l13 -4 16 3" class="fine"/>
+    </g>
+
+    <g id="structure">
+      <!-- 房间侧墙面与廊顶，在远端同一截面收束。 -->
+      <polygon points="50,170 180,220 666,320 666,419 180,805 50,850" fill="#e9e5dc" class="outline"/>
+      <polygon points="180,220 820,210 774,318 666,320" fill="#d9d6ca" class="outline"/>
+      <path d="M350 217 L695 320 M570 214 L733 319" class="fine"/>
+      <path d="M467 215 L792 276 M590 246 L782 300" class="fine"/>
+      <polygon points="666,320 774,318 774,419 666,419" fill="#c7c8bb" class="outline"/>
+      <path d="M680 419 V335 H760 V419" class="fine"/>
+
+      <!-- 地板：长向板缝强化纵深。 -->
+      <polygon points="180,805 820,805 774,419 666,419" fill="#e4d6bd" class="outline"/>
+      <g id="floorboards" clip-path="url(#floor-clip)">
+        <path d="M275 805 L682 419 M382 805 L700 419 M490 805 L718 419 M598 805 L737 419 M706 805 L755 419" class="fine"/>
+        <path d="M180 686 H820 M180 581 H820 M180 508 H820 M180 455 H820" class="fine" opacity=".4"/>
+        <!-- 柱影表示侧向采光；不绑定游戏时刻。 -->
+        <polygon points="820,798 791,798 458,622 477,616" fill="#798977" opacity=".16"/>
+        <polygon points="795,594 779,594 593,495 605,491" fill="#798977" opacity=".16"/>
+        <polygon points="782,478 772,478 670,440 677,438" fill="#798977" opacity=".16"/>
+      </g>
+
+      <!-- 仅画三组门，表示多房间连接，不给门指定游戏地点。 -->
+      <g id="room-doors">
+        <polygon points="227,277 385,294 385,642 227,768" fill="#f6f3e9" class="outline"/>
+        <path d="M306 286 V705 M227 370 L385 363 M227 464 L385 432 M227 560 L385 501 M266 282 V737 M345 290 V674" class="fine"/>
+        <path d="M316 487 l0 24" stroke="#737971" stroke-width="3"/>
+        <polygon points="472,307 560,317 560,503 472,573" fill="#f6f3e9" class="outline"/>
+        <path d="M516 312 V538 M472 376 L560 366 M472 445 L560 414" class="fine"/>
+        <polygon points="590,316 654,322 654,429 590,479" fill="#f6f3e9" class="outline"/>
+        <path d="M622 319 V454 M590 366 L654 363 M590 416 L654 399" class="fine"/>
+      </g>
+
+      <!-- 庭院侧没有高栏杆，以柱列与地板边界建立半室外空间。 -->
+      <g id="eaves-and-posts">
+        <polygon points="808,197 837,201 783,320 770,320" fill="#b3b3a3" class="outline"/>
+        <polygon points="813,212 830,211 830,811 813,801" fill="#b9b59f" class="outline"/>
+        <polygon points="790,269 801,267 801,600 790,592" fill="#b9b59f" class="outline"/>
+        <polygon points="778,302 786,300 786,484 778,477" fill="#b9b59f" class="outline"/>
+        <path d="M774 319 V420" stroke="#686e63" stroke-width="4"/>
+        <polygon points="820,805 841,817 781,427 774,419" fill="#bcb7a7" class="outline"/>
+        <polygon points="841,817 874,830 794,435 781,427" fill="#d5d2c5" class="outline"/>
+        <path d="M842 718 L865 723 M827 622 L850 628" class="fine"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- 构图辅助线可在矢量编辑器中单独隐藏。 -->
+  <g id="perspective-guide" opacity=".65">
+    <path d="M180 805 L765 340 M820 805 L765 340 M180 220 L765 340" fill="none" stroke="#b48750" stroke-width="1.3" stroke-dasharray="7 8"/>
+    <path d="M755 340 H775 M765 330 V350" fill="none" stroke="#b48750" stroke-width="1.5"/>
+    <circle cx="765" cy="340" r="6" fill="none" stroke="#b48750" stroke-width="1.5"/>
+  </g>
+
+  <g id="annotations">
+    <path d="M685 352 L747 361" class="annotation-line"/>
+    <circle cx="669" cy="349" r="17" class="badge"/><text x="669" y="349" class="badge-text">A</text>
+    <path d="M197 420 L274 426" class="annotation-line"/>
+    <circle cx="180" cy="419" r="17" class="badge"/><text x="180" y="419" class="badge-text">B</text>
+    <path d="M980 628 L860 607" class="annotation-line"/>
+    <circle cx="997" cy="631" r="17" class="badge"/><text x="997" y="631" class="badge-text">C</text>
+    <path d="M563 752 L601 711" class="annotation-line"/>
+    <circle cx="551" cy="765" r="17" class="badge"/><text x="551" y="765" class="badge-text">D</text>
+    <path d="M898 232 L833 251" class="annotation-line"/>
+    <circle cx="915" cy="227" r="17" class="badge"/><text x="915" y="227" class="badge-text">E</text>
+    <path d="M1013 548 L942 444" class="annotation-line"/>
+    <circle cx="1022" cy="563" r="17" class="badge"/><text x="1022" y="563" class="badge-text">F</text>
+
+    <text x="1205" y="190" font-size="20" font-weight="700">画面批注</text>
+
+    <text x="1205" y="236" class="note-title">A　视角与纵深</text>
+    <text x="1205" y="264" class="note-body"><tspan x="1205">站在廊道一端，约成人平视高度。</tspan><tspan x="1205" dy="25">单点透视，消失点偏右；远端留暗，</tspan><tspan x="1205" dy="25">让视线顺着地板进入走廊。</tspan></text>
+
+    <text x="1205" y="360" class="note-title">B　房间一侧</text>
+    <text x="1205" y="388" class="note-body"><tspan x="1205">连续墙面 + 三组示意推拉门。</tspan><tspan x="1205" dy="25">只表达“连接多个房间”；房门数量、</tspan><tspan x="1205" dy="25">样式与排列为本次构图选择。</tspan></text>
+
+    <text x="1205" y="484" class="note-title">C　向庭院敞开的边界</text>
+    <text x="1205" y="512" class="note-body"><tspan x="1205">柱间保持敞开，木廊略高于地面。</tspan><tspan x="1205" dy="25">侧向自然光进入；保留地板边缘，</tspan><tspan x="1205" dy="25">区分室内行走面与室外庭院。</tspan></text>
+
+    <text x="1205" y="608" class="note-title">D　木地板与光影</text>
+    <text x="1205" y="636" class="note-body"><tspan x="1205">长向板缝强化纵深，少量横缝分段。</tspan><tspan x="1205" dy="25">淡色柱影落在地板上，提示光影；</tspan><tspan x="1205" dy="25">旧木光泽与细纹留待后续细化。</tspan></text>
+
+    <text x="1205" y="732" class="note-title">E　廊柱与屋檐</text>
+    <text x="1205" y="760" class="note-body"><tspan x="1205">近、中、远柱列随距离缩小。</tspan><tspan x="1205" dy="25">上方连续木梁与廊顶围合空间，</tspan><tspan x="1205" dy="25">建立日式木构走廊的识别特征。</tspan></text>
+
+    <text x="50" y="897" class="note-title">F　庭院背景</text>
+    <text x="50" y="925" class="note-body">只放一棵树、低矮灌木与地面线，帮助识别“沿庭走廊”；庭院细节不抢占主体。</text>
+    <text x="50" y="963" font-size="15" fill="#7c8585">设计依据：P10 场景介绍与地点环境表。左右布局为创作选择，非原版建筑平面复原。蓝色为批注，赭色虚线为透视辅助。</text>
+  </g>
+</svg>

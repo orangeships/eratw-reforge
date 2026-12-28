@@ -11,11 +11,14 @@ import { endOdekakeIfReturningHome } from "../../world/odekake.js";
 import { leaveOdekake } from "../../world/odekake.js";
 import { runOutingReturnEvents } from "../../world/outing-events.js";
 import { pitfallArrivalEvents } from "../../world/free-activity-events.js";
+import { lunarJourneyMinutes } from "../../world/date-travel-time.js";
+import { mapIdOfLocation } from "../../world/location-predicates.js";
 
 export const moveToHomeHandlerEntry: HandlerEntry = {
   commandNo: 10703,
   handler: (ctx) => {
     const next = cloneGameState(ctx.state);
+    const lunarTravel = lunarJourneyMinutes(next, mapIdOfLocation(next.master.location) ?? 0, mapIdOfLocation(next.homeLocation ?? next.master.homeLocation ?? "神社") ?? 0);
     const outingReturn = next.outing && !next.dateSession
       ? runOutingReturnEvents(next, ctx.rng)
       : undefined;
@@ -28,7 +31,7 @@ export const moveToHomeHandlerEntry: HandlerEntry = {
     const endedDate = endOdekakeIfReturningHome(next, homeLocation);
     next.master.homeLocation = homeLocation;
     setSlotLocation(next.master, homeLocation);
-    advanceTimeTicks(next, 5);
+    advanceTimeTicks(next, 5 + lunarTravel);
     followCompanions(next, 5);
     const activityEvents = pitfallArrivalEvents(next, homeLocation, ctx.now());
     const tail = endedDate ? " 约会结束了。" : "";

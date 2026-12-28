@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-clinic",
+  "location": "永遠亭:診察室",
+  "displayName": "永遠亭 診察室",
+  "intro": "永远亭的诊察室，永琳在此为患者看诊。",
+  "exits": [
+    {
+      "commandNo": 14009,
+      "toLocation": "永遠亭:待合室",
+      "label": "前往 待合室"
+    },
+    {
+      "commandNo": 14010,
+      "toLocation": "永遠亭:配药室",
+      "label": "前往 配药室"
+    }
+  ]
+}

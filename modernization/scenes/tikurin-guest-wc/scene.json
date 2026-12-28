@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-guest-wc",
+  "location": "永遠亭:来客用廁所",
+  "displayName": "永遠亭 来客用廁所",
+  "intro": "供来客使用的厕所，打扫得干净整洁。",
+  "exits": [
+    {
+      "commandNo": 14015,
+      "toLocation": "永遠亭:待合室",
+      "label": "前往 待合室"
+    }
+  ]
+}

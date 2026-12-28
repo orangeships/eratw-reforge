@@ -80,7 +80,6 @@ export const DEFAULT_MASTER_WAKE_MINUTE = 480;
 /** 快眠係数 base term (`480`) before 回復速度/安眠補正 adjustments. */
 const KAIMIN_BASE = 480;
 const ITEM_SWEET_SLEEP_PILLOW = 404;
-const ITEM_KIRI_BED = 903;
 const MINUTES_PER_DAY = 1440;
 
 /** Faithful `快眠係数 = 480 - 60*回復速度 - 安眠補正` (`BEFORETRAIN.ERB:339`).
@@ -247,7 +246,7 @@ function clearSleepTransient(slot: GameState["master"]["state"]): void {
 function sleepSoundly(
   state: GameState,
   rng: Rng,
-  opts: { interrupted: boolean; allNighter: boolean },
+  opts: { interrupted: boolean; allNighter: boolean; soundproofed: boolean },
   now: () => number,
 ): { bonus: number; events: ObservationEvent[] } {
   if (
@@ -280,13 +279,22 @@ function sleepSoundly(
     }
   }
 
-  const bedTier = Math.min(3, Math.max(0, itemCount(state, ITEM_KIRI_BED)));
+  const bedTier = Math.min(3, Math.max(0, itemCount(state, ITEM_ID.桐木床)));
   if (bedTier === 1) {
     bonus += 10 + rng.int(11) + rng.int(21);
   } else if (bedTier === 2) {
     bonus += 15 + rng.int(16) + rng.int(31);
   } else if (bedTier >= 3) {
     bonus += 20 + rng.int(21) + rng.int(41);
+  }
+
+  if (opts.soundproofed) {
+    // An unwired original furnishing: in the modern home, supplement the
+    // existing ordinary bedroom comfort bonus without creating a new stat.
+    const recovery = state.master.state.TALENT[TALENT_ID.回復速度] ?? 0;
+    const extra = Math.min(30, Math.max(0, kaiminCoeff(recovery, bonus) - 1));
+    bonus += extra;
+    if (extra > 0) events.push({ kind: "NARRATION", timestamp: now(), text: "防音墙隔开了外面的动静，昨晚休息得更安稳。" });
   }
 
   return { bonus, events };
@@ -343,10 +351,13 @@ export function finishPlayerSleep(
 ): SleepSettlementEvents {
   const session = state.sleepSession;
   if (!session) return createSleepSettlementEvents();
+  const soundproofed = hasSoundproofBedroom(state);
   // A DAILYEVENT prompt is a continuation boundary, not a partially-complete
   // settlement. Preserve the caller's state so direct runtime consumers have
   // the same transactional contract as the Zustand adapter.
   const rollbackSnapshot = dailyEvent ? cloneGameState(state) : null;
+  // Also accept an in-flight collapse from before EVENTCOMEND closed H.
+  if (session.forced) endTrainingForSleep(state);
   // Night-settlement daily report — compute BEFORE any mutation (overnight
   // recovery / day-end resets) so the diff reflects the day's training. Faithful
   // to eraTW's per-command 好感度/能力/経験 display, aggregated. See daily-report.ts.
@@ -383,14 +394,16 @@ export function finishPlayerSleep(
   // 否则禁欲块永远读不到「今天射过」,射精次日消失会失效。夜里的梦遗/自慰
   // 在 advanceClock 之后仍会置位,禁欲块里再 OR 一次。
   const ejaculatedBeforeClock = (getTflag(state, TFLAG_ID.一日一回) & (1 << 8)) !== 0;
-  // Conception owns the pre-cleanup donor/EX snapshot. The modern morning
-  // initializer clears day-scoped EX, so this must precede advanceClock and
-  // runInitializeBeforeTrain even though its narration is displayed later.
+  // AFTERTRA:57/92/272/363/539/542. Preserve the AI path's previous order
+  // and a paused night's RNG order even if its settings change before replay.
+  // A saved continuation from before this split used the previous order.
   const settlementDay = Math.max(
     state.time.dayIndex,
     Math.floor((state.time.tickValue + sleepMinutes) / MINUTES_PER_DAY),
   );
-  const pregnancyEvents: ObservationEvent[] = rng && settlementDay > oldDayIndex
+  const originalNight = settlementDay > oldDayIndex && (state.dailyEventSession
+    ? state.dailyEventSession.originalNight === true : allowOriginalEffects(state));
+  const pregnancyEvents: ObservationEvent[] = !originalNight && rng && settlementDay > oldDayIndex
     ? runPregnancySettlement(state, { now, rng, settlementDay })
     : [];
   const { events: clockEvents } = advanceClock(state, sleepMinutes, now, { runDayEnd: true });
@@ -440,11 +453,16 @@ export function finishPlayerSleep(
     runInitializeBeforeTrain(state);
   }
   if (router && rng) {
+    if (state.turnContext) delete state.turnContext.dayEvent;
     const sel = selectDayEvent(state, "night", rng, router);
     if (sel) {
       nightEvents.push(...executeDayEvent(state, sel, router, rng, now));
     }
   }
+
+  const earlyResidue = originalNight ? runSemenResidueSettlement(state, { now, deferCleanup: true }) : undefined;
+  const earlyMonologues = originalNight
+    ? runTsubuyaki(state, { now, router, rng, settlementDayIndex: oldDayIndex }) : undefined;
 
   // Upstream AFTERTRA calls DAILYEVENT only when MASTER is at the initial
   // residence, after DAYEVENT and before YASAI/@酒造. A pending gameplay
@@ -453,6 +471,16 @@ export function finishPlayerSleep(
   const home = state.homeLocation ?? state.master.homeLocation;
   const atInitialResidence = typeof home === "string" && state.master.location === home;
   if (rng && dailyEvent && (atInitialResidence || state.dailyEventSession)) {
+    // A loaded world may have newly initialized NPC schedules, consuming a
+    // different number of draws before DAILYEVENT. Restart just this phase at
+    // its recorded draw, then let the rest of the night consume that stream.
+    const previous = state.dailyEventSession;
+    const savedDraw = previous?.dailyEventDraw;
+    if (previous?.sleepSeed === dailyEvent.sleepSeed && savedDraw !== undefined &&
+        Number.isSafeInteger(savedDraw) && (savedDraw | 0) === savedDraw && rng.checkpoint?.() !== savedDraw) {
+      rng = createRng(savedDraw);
+    }
+    const dailyEventDraw = rng.checkpoint?.();
     const resolved = runDailyEventTick(state, rng, {
       sleepSeed: dailyEvent.sleepSeed,
       now,
@@ -467,7 +495,13 @@ export function finishPlayerSleep(
         Object.assign(mutableState, rollbackSnapshot);
       }
       const paused = createSleepSettlementEvents();
-      paused.pendingDailyEvent = resolved.pending;
+      paused.pendingDailyEvent = {
+        ...resolved.pending,
+        session: {
+          ...resolved.pending.session, originalNight,
+          ...(dailyEventDraw === undefined ? {} : { dailyEventDraw }),
+        },
+      };
       if (dailyEventDiagnostics.length > 0) paused.dailyEventDiagnostics = dailyEventDiagnostics;
       return paused;
     }
@@ -512,7 +546,11 @@ export function finishPlayerSleep(
   // 升级 + 精愛味覚 + 膣射/肛射中毒 + 射精 flag 清理。必须跑在下方禁欲块（清 MASTER
   // 濃厚精液）之前：SEMEN_POISON_PLUS 双倍检测要读到捐赠者当夜尚未被清的 trait。
   // 不依赖 rng（上游该块无 RAND 分支）。
-  const semenResidueEvents: ObservationEvent[] = runSemenResidueSettlement(state, { now });
+  const semenResidueEvents: ObservationEvent[] = earlyResidue ?? runSemenResidueSettlement(state, { now });
+  if (originalNight) {
+    if (rng) pregnancyEvents.push(...runPregnancySettlement(state, { now, rng, settlementDay }));
+    clearNightResidue(state);
+  }
 
   // 禁欲 + 浓厚精液 (AFTERTRA.ERB — MASTER 有阴茎)。浓厚精液的核心机制:
   // 「禁欲3日获得、射精次日消失」。上游(精力 == MAX && !GETBIT(一日一回,8)):
@@ -573,7 +611,7 @@ export function finishPlayerSleep(
   // (AFTERTRA.ERB:267-273). The day-end monologue for every 面識 character,
   // tagged with charaNum so the night screen folds it into that character's
   // block as the leading `▼〜的呢喃` section. No-op without router/rng.
-  const tsubuyakiEvents: ObservationEvent[] = runTsubuyaki(state, { now, router, rng, settlementDayIndex: oldDayIndex });
+  const tsubuyakiEvents: ObservationEvent[] = earlyMonologues ?? runTsubuyaki(state, { now, router, rng, settlementDayIndex: oldDayIndex });
 
   // CHARA_DIARY_AFTERTRAIN (AFTERTRA.ERB:650) — nightly diary render. The
   // modern runtime models the upstream per-chara loop: BEFORE_CHECK iterates
@@ -633,7 +671,7 @@ export function finishPlayerSleep(
   });
 
   const recovery = recoverySleepMinutes(state, sleepMinutes, session, now);
-  const soundly = sleepSoundly(state, rng ?? stubRng(), recovery, now);
+  const soundly = sleepSoundly(state, rng ?? stubRng(), { ...recovery, soundproofed }, now);
   recoverFromSleep(state, recovery.minutes, soundly.bonus);
   recoverNpcsOvernight(state, oldTick, state.time.tickValue);
   setMasterCflag(state, CFLAG_ID.睡眠, 0);
@@ -743,7 +781,7 @@ export function finishPlayerSleep(
  *
  * The collapse routes into the normal wake-recovery path, with the modern UX
  * addition requested by the user: forced sleep cannot wake until 体力 is full.
- * This hook only sets the session + emits the fainting narration; the duration
+ * This hook closes training, sets the sleep session and emits the fainting narration. The duration
  * floor is applied by `finishPlayerSleep`.
  *
  * Mutates `state` in place. Returns the fatigue/faint NARRATION when it fires,
@@ -758,6 +796,16 @@ export function forceSleepFromExhaustion(state: GameState, now: () => number): O
   const stamina = state.master.state.BASE?.[BASE_ID.体力] ?? 0;
   if (stamina > 500) return [];
   if ((state.flagStore[FLAG_ID.時間停止] ?? 0) !== 0) return [];
+  // EVENTCOMEND checks the feather before its exhaustion / forced-sleep arm.
+  if (itemCount(state, ITEM_ID.リバースフェザー) > 0) {
+    recoverPermil(state.master, BASE_ID.体力, 300);
+    recoverPermil(state.master, BASE_ID.気力, 200);
+    removeItem(state, ITEM_ID.リバースフェザー, 1);
+    return [{ kind: "NARRATION", timestamp: now(), text: "不死鸟之羽发出光辉，燃烧殆尽。恢复了体力与气力。" }];
+  }
+  // EVENTCOMEND.ERB:151 calls ENDUFUFU_ALL before BEGIN AFTERTRAIN.
+  // A feather rescue above must leave the current interaction intact.
+  endTrainingForSleep(state);
   // 就寝時間 = 1440*DAY+TIME = tickValue (absolute minute). Old
   // `dayIndex*1440 + tickValue` double-counted the day (see comf302 / oracle 9912).
   setMasterCflag(state, CFLAG_ID.就寝時間, state.time.tickValue);
@@ -782,20 +830,31 @@ export function forceSleepFromExhaustion(state: GameState, now: () => number): O
   ];
 }
 
+function endTrainingForSleep(state: GameState): void {
+  if (!state.training && !state.master.state.CFLAG[CFLAG_ID.诶嘿嘿]) return;
+  finishTrainingSession(state, "exhaustion");
+  clearTflag(state, TFLAG_ID.抱住模式);
+  clearTflag(state, TFLAG_ID.套套内);
+  clearTflag(state, TFLAG_ID.妄想中);
+}
+
+import { finishTrainingSession } from "../training-session.js";
 import type { HandlerEntry } from "../types.js";
 import type { PromptAnswer } from "../prompt.js";
 import type { DialogueRouter } from "../../kojo/types.js";
 import type { Rng } from "../rng.js";
 import { cloneGameState, type GameState } from "../../state/game-state.js";
 import { buildDailySettlementReport } from "../../state/daily-report.js";
-import { BASE_ID, CFLAG_ID, FLAG_ID, TALENT_ID, TCVAR_ID, setMasterCflag } from "../../state/settlement.js";
+import { BASE_ID, CFLAG_ID, FLAG_ID, TALENT_ID, TCVAR_ID, recoverPermil, setMasterCflag } from "../../state/settlement.js";
 import { nemuke } from "../../state/nemuke.js";
-import { itemCount } from "../../state/items.js";
+import { ITEM_ID, itemCount, removeItem } from "../../state/items.js";
+import { hasSoundproofBedroom } from "../../world/room-furnishings.js";
 import { advanceClock } from "../../world/clock.js";
 import { reprojectSchedules } from "../../world/scheduler.js";
 import { selectDayEvent, executeDayEvent } from "../../world/dayevent.js";
 import { runOnanism } from "../../world/onanism.js";
-import { runSemenResidueSettlement } from "../../world/semen-residue.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { clearNightResidue, runSemenResidueSettlement } from "../../world/semen-residue.js";
 import { runPregnancySettlement } from "../../world/pregnancy.js";
 import { runJuelCheckNarrated } from "../../world/juel-check-flow.js";
 import { runAblupAutoSelect } from "../../world/ablup.js";
@@ -827,7 +886,7 @@ import { setSleep } from "../../world/set-sleep.js";
 import { prepareMobGirlDayEnd } from "../../world/dynamic-characters.js";
 import type { ObservationEvent } from "../../../schemas/types.js";
 import { resolveEventKojoAndApply } from "../../kojo/effects.js";
-import { TFLAG_ID, getTflag, setTflag } from "../../state/tflag.js";
+import { TFLAG_ID, clearTflag, getTflag, setTflag } from "../../state/tflag.js";
 
 export type SleepSettlementEvents = ObservationEvent[] & {
   /** Events owned by the dedicated night-report surface only. */

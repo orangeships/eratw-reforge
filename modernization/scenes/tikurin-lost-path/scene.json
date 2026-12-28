@@ -1,0 +1,43 @@
+{
+  "id": "tikurin-lost-path",
+  "location": "迷途竹林:迷失的小道",
+  "displayName": "迷途竹林 迷失的小道",
+  "intro": "迷途竹林中错综的小道，一不留神便会迷失方向。",
+  "exits": [
+    {
+      "commandNo": 14088,
+      "toLocation": "迷途竹林:斜角的竹林",
+      "label": "前往 斜角的竹林"
+    },
+    {
+      "commandNo": 14089,
+      "toLocation": "迷途竹林:井戸",
+      "label": "前往 井戸"
+    },
+    {
+      "commandNo": 14090,
+      "toLocation": "迷途竹林:廃屋",
+      "label": "前往 廃屋"
+    },
+    {
+      "commandNo": 14091,
+      "toLocation": "迷途竹林:温泉",
+      "label": "前往 温泉"
+    },
+    {
+      "commandNo": 14092,
+      "toLocation": "迷途竹林:妹紅的家",
+      "label": "前往 妹紅的家"
+    },
+    {
+      "commandNo": 14093,
+      "toLocation": "迷途竹林:祠",
+      "label": "前往 祠"
+    },
+    {
+      "commandNo": 14094,
+      "toLocation": "迷途竹林",
+      "label": "前往 竹林入口"
+    }
+  ]
+}

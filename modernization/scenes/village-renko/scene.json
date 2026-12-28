@@ -1,0 +1,18 @@
+{
+  "id": "village-renko",
+  "location": "人間之里:蓮子的房間",
+  "displayName": "人間之里 蓮子的房間",
+  "intro": "长屋中莲子的房间，墙上贴着星图。",
+  "exits": [
+    {
+      "commandNo": 12094,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12123,
+      "toLocation": "人間之里:梅莉的房間",
+      "label": "前往 梅莉的房間"
+    }
+  ]
+}

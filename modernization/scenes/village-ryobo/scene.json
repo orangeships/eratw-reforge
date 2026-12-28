@@ -1,0 +1,18 @@
+{
+  "id": "village-ryobo",
+  "location": "人間之里:瞭望樓",
+  "displayName": "人間之里 瞭望樓",
+  "intro": "高耸的瞭望楼，登顶可俯瞰整个村子与远方的博麗神社。",
+  "exits": [
+    {
+      "commandNo": 12018,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12072,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    }
+  ]
+}

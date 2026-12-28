@@ -1,0 +1,13 @@
+{
+  "id": "meikai-607-room",
+  "location": "彼岸:残無の家",
+  "displayName": "彼岸 残無の家",
+  "intro": "彼岸:残無の家。",
+  "exits": [
+    {
+      "commandNo": 60023,
+      "toLocation": "彼岸:地獄",
+      "label": "前往 地獄"
+    }
+  ]
+}

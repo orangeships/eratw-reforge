@@ -71,7 +71,7 @@
  *     去掉蔬菜 (rare veg-dislike corner), the DLC 料理相关 block. Basic
  *     freshness decay is already owned by state/dish-freshness.ts.
  *   - おまかせ/搜索/委托一览/たかり — UI arms.
- *   - STAIN / 精液 resets (ERB 304-308), 保温壺 鮮度 ×1.5 — H/QoL detail.
+ *   - STAIN / 精液 resets (ERB 304-308).
  */
 
 import type { GameState } from "../../state/game-state.js";
@@ -93,6 +93,7 @@ import {
   allDishes,
   assembleDishTaste,
   computeBonusPoints,
+  blenderToolBonus,
   currentMonth,
   dishByNo,
   exDishNamePrefix,
@@ -136,6 +137,7 @@ import { TFLAG_ID, setTflag } from "../../state/tflag.js";
 const DISH_ITEM_ID = {
   銀杏案板: 904, // 道具力 (ERB 572)
   調理指南書: 102, // EXP +1 bonus (ERB 300)
+  保温壺: 35,
 } as const;
 
 /** 仕込み(下药) catalog (SHIKOMI, QOL_COM_STUFF.ERH) — id/name, stable order. */
@@ -584,6 +586,49 @@ function decodeStagedCook(state: GameState, answer: PromptAnswer | undefined, ta
   };
 }
 
+export function cookingSelection(state: GameState, target: number, values: readonly (number | string)[]) {
+  const dish = dishByNo(selectedNumber(values, "dish:") ?? -1);
+  const ingredient = dish?.ingredients.find(entry => entry.id === selectedNumber(values, "ingredient:"));
+  const helper = validCookHelper(state, target) ? charaName(state, target) : "";
+  const drug = SHIKOMI_DRUGS.find(d => d.id === selectedNumber(values, "drug:"));
+  const additive = TENKABUTSU.find(d => d.id === selectedNumber(values, "additive:"));
+  return { dish, ingredient, helper, drug: drug?.name, additive: additive?.name,
+    cost: dish && cookCost(dish.type), skill: masterCookingSkill(state) };
+}
+
+/** Per-recipe timing, shared by the optional manual station and settlement. */
+export function cookTechnique(dish: DishEntry) {
+  const name = dish.name;
+  const method = /沙拉|色拉|涼拌|凉拌|漬物$|泡菜|刺身|拼盘|冷盘|生鱼|冷奴/.test(name) ? "salad"
+    : /寿司|壽司|飯団|饭团|河童卷/.test(name) ? "roll"
+    : /奶茶|果汁|汽水|饮料|冰沙|奶昔/.test(name) ? "drink"
+    : /麺|麵|面条|拉面|面食|意面|拌面|炒面/.test(name) ? "noodle"
+    : /汤|湯|鍋|锅|粥|炖|燉|煲|咖喱|雑炊|关东煮|羹$/.test(name) ? "soup"
+    : /饭|飯|米粉/.test(name) ? "rice"
+    : /鱼|魚|鳗|鰻/.test(name) ? "fish"
+    : /幼虫|蝗|虫|肉|烤|炸|鸡|焼|揚|牛排/.test(name) ? "grill"
+    : /蛋巻|蛋卷|鸡蛋|煎蛋/.test(name) ? "egg"
+    : /面包|吐司|漢堡|三明治|热狗|披萨/.test(name) ? "bread"
+    : dish.type === "甜点" ? "sweet" : "pan";
+  const cold = ["roll", "salad", "drink"].includes(method) || /冰|布丁|果冻|果凍|凉|冷|切好|雪糕|酸奶|梅干|納豆/.test(name);
+  const steps = cold ? (method === "roll" ? ["整形", "切分"] : ["调配", "装盘"])
+    : method === "soup" || method === "noodle" ? ["搅拌", "盛出"]
+    : method === "sweet" || method === "bread" ? ["定型", "取出"] : ["翻面", "出锅"];
+  const targets = [40 + dish.no * 17 % 31, 46 + dish.no * 23 % 34];
+  return { method, cold, steps, targets, radius: Math.max(6, 12 - Math.floor(dish.skillLv / 2)) };
+}
+
+export function judgeCooking(dish: DishEntry, marks: readonly number[]) {
+  if (marks.length !== 2 || marks.some(v => !Number.isInteger(v) || v < 0 || v > 100)) return null;
+  const { targets, radius } = cookTechnique(dish);
+  const scores = marks.map((v, i) => {
+    const delta = Math.abs(v - targets[i]!);
+    return delta <= radius ? 1 : delta <= radius * 2 ? 0 : -1;
+  });
+  const adjustment = scores[0]! + scores[1]!;
+  return { adjustment, grade: ["失手", "欠佳", "家常", "上等", "绝品"][adjustment + 2]! };
+}
+
 export const cookHandlerEntry: HandlerEntry = {
   commandNo: 413,
   prompt: cookPrompt,
@@ -612,6 +657,14 @@ export const cookHandlerEntry: HandlerEntry = {
     const { dish, ingId, ingName, rank, helperNum, isPractice, drg, drg2 } = chosen;
     const type = dish.type;
 
+    const timing = stagedSelections(ctx.promptAnswer).filter(v => typeof v === "string" && v.startsWith("heat:"));
+    const technique = timing.length === 1 && /^heat:\d{1,3}:\d{1,3}$/.test(String(timing[0]))
+      ? judgeCooking(dish, String(timing[0]).slice(5).split(":").map(Number)) : null;
+    if (timing.length && !technique) {
+      const message = "掌勺记录无效，材料未消耗。";
+      return { state: next, events: [{ kind: "NARRATION", timestamp: ctx.now(), text: message }],
+        outcome: "blocked", failReason: { kind: "precondition", message } };
+    }
     const masterSkill = masterCookingSkill(next);
     const helperSkill = helperNum ? next.charas[helperNum]!.state.ABL[ABL_ID.料理技能] ?? 0 : 0;
 
@@ -628,16 +681,18 @@ export const cookHandlerEntry: HandlerEntry = {
     });
     // Basepoint: skillSum + rank + 道具力(銀杏案板) + BONUS − 減点(0). skillSum is
     // 料理技能*2 solo (ERB 629) or master+helper (ERB 619).
-    const tool = itemCount(next, DISH_ITEM_ID.銀杏案板);
+    const tool = itemCount(next, DISH_ITEM_ID.銀杏案板) + blenderToolBonus(next, dish.no);
     // 減点/BONUS: 仕込み → 減点+1 (ERB 595); 添加物 → GET_ADDITIVE_BONUS split
     // into BONUS点(>0) vs 減点(<0) (ERB 609-614).
     const addBonus = drg2 ? additiveBonus(drg2) : 0;
     const bonus = computeBonusPoints(taste) + Math.max(addBonus, 0);
     const penalty = (drg ? 1 : 0) + Math.max(-addBonus, 0);
     const skillSum = helperNum ? masterSkill + helperSkill : masterSkill * 2;
-    const basepoint = computeBasepointFromSkillSum(skillSum, rank, tool, bonus, penalty);
+    const basepoint = computeBasepointFromSkillSum(skillSum, rank, tool, bonus + (technique?.adjustment ?? 0), penalty);
 
     // Seed the current dish (DISH_LIMIT = DISH_MAXLIMIT + DISH_TIME, ERB 474).
+    const baseLimit = dish.maxLimit || 120;
+    const maxLimit = itemCount(next, DISH_ITEM_ID.保温壺) > 0 ? Math.trunc(baseLimit * 1.5) : baseLimit;
     setDish(
       next,
       seedDish({
@@ -647,8 +702,8 @@ export const cookHandlerEntry: HandlerEntry = {
         basepoint,
         time: dish.time,
         assi: helperNum,
-        maxLimit: dish.maxLimit,
-        limit: dish.maxLimit + dish.time,
+        maxLimit,
+        limit: maxLimit + dish.time,
         drg, // 仕込み — the eat path (dish.ts) stamps the drug TCVAR (ERB 683).
         drg2, // 添加物 — 栄養強化剤 ×1.1 回復率 on eat (ERB 657).
       }),
@@ -685,7 +740,11 @@ export const cookHandlerEntry: HandlerEntry = {
     if (helperNum) applyHelperEffects(next, helperNum, dish, basepoint, ctx.rng);
 
     const events: ObservationEvent[] = [];
+    if (technique) events.push({
+      kind: "NARRATION", timestamp: ctx.now(), text: `亲手制作「${dish.name}」 · ${technique.grade} · 品质 ${basepoint}`,
+    });
     const withWhom = helperNum ? `和${charaName(next, helperNum)}一起` : "";
+    const commandResult = { commandNo: 413 as const, helperId: helperNum, dish: dish.name, quality: basepoint, practice: isPractice };
 
     // 練習モード (DISH_COOKING 642-662): master EXP +1 (ERB 302), LEARNED_MENU
     // gain, and 固有料理 unlock at ≥100 (@LEARNING_SP_DISH → 100+DAY).
@@ -698,6 +757,7 @@ export const cookHandlerEntry: HandlerEntry = {
       events.push({
         kind: "NARRATION" as const,
         timestamp: ctx.now(),
+        commandResult,
         text: `${withWhom}练习制作了【${dish.name}】。（熟练度 ${Math.min(after, 100)}/100）`,
       });
       if (after >= 100) {
@@ -715,6 +775,7 @@ export const cookHandlerEntry: HandlerEntry = {
       events.push({
         kind: "NARRATION" as const,
         timestamp: ctx.now(),
+        commandResult,
         text: `${withWhom}用${ingName}做好了【${exName}】（品质 ${basepoint}）。（经过 ${dish.time} 分钟）`,
       });
     }

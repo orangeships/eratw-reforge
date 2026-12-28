@@ -1,0 +1,13 @@
+{
+  "id": "reiten-koubou",
+  "location": "命蓮寺:庫房",
+  "displayName": "命蓮寺 庫房",
+  "intro": "堆滿雜物的庫房，經卷和日常用品整齊堆放。",
+  "exits": [
+    {
+      "commandNo": 11024,
+      "toLocation": "命蓮寺:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

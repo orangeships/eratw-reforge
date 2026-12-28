@@ -1,0 +1,123 @@
+.kojo-text { overflow-wrap: anywhere; }
+.kojo-art {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  overflow-x: auto;
+  user-select: text;
+}
+/* Keep the picture on a fixed grid even when the modal and scene inherit
+   the player's proportional prose face and text size. */
+.kojo-art pre,
+.ascii-ui .game-client :is(.interaction-box, .scene-dialogue__content) .kojo-art pre {
+  width: max-content;
+  margin: .5em auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  letter-spacing: 0;
+  font: .75em/1 var(--era-mono, monospace);
+  font-size: clamp(5px, min(calc(94cqi / var(--art-width)), calc(var(--art-height, 53vh) / var(--art-rows))), 1em);
+}
+.kojo-text[data-mood="轻快"], .kojo-text[data-mood="得意"] { color: #ffe7af; }
+.kojo-text[data-mood="苦恼"], .kojo-text[data-mood="低落"] { color: #ccd6e8; }
+.kojo-text[data-mood="紧张"], .kojo-text[data-mood="惊讶"] { color: #e7d9ff; }
+.kojo-text[data-mood="生气"] { color: #ffb5a4; font-weight: 600; }
+.kojo-text[data-mood="害羞"] { color: #ffc6d5; }
+.kojo-stress { font-size: 1.2em; font-weight: 800; color: #ffaf91; letter-spacing: .055em; }
+.kojo-shine { color: var(--era-gold); font-size: 1.15em; font-weight: 700; text-shadow: 0 0 .55em #ffd78288; }
+.kojo-soft { font-size: max(12px, .85em); color: #ecc5dc; font-style: italic; }
+.kojo-hesitate { letter-spacing: .12em; font-style: italic; color: #dec7f0; }
+.kojo-fall { position: relative; top: .14em; color: #a4bbd7; font-size: max(12px, .88em); }
+.kojo-rush { letter-spacing: -.035em; font-style: italic; }
+.kojo-shake { color: #e6cdff; letter-spacing: .07em; font-weight: 700; }
+.kojo-bounce { color: var(--era-green); font-size: 1.14em; font-weight: 700; }
+.kojo-samples { display: flex; gap: .35em; flex-wrap: wrap; }
+.kojo-samples button[aria-pressed="true"] { color: var(--era-gold); text-decoration: underline; text-underline-offset: .24em; }
+.kojo-samples button:last-child { margin-left: auto; }
+.kojo-lead {
+  color: var(--era-gold);
+  font-size: 1.18em;
+  font-weight: 800;
+  letter-spacing: .045em;
+}
+.kojo-focus {
+  color: var(--era-cyan);
+  font-weight: 700;
+  text-decoration: underline .08em;
+  text-underline-offset: .18em;
+}
+.kojo-revision {
+  font-style: italic;
+  text-decoration: line-through;
+  text-decoration-color: var(--era-gold);
+  opacity: .8;
+}
+.kojo-hush { letter-spacing: .12em; opacity: .77; }
+.kojo-lift { color: var(--era-gold); font-weight: 700; }
+.kojo-aside {
+  display: block;
+  text-align: right;
+  margin: .24em .45em 0 auto;
+  color: var(--era-blue);
+  font-style: italic;
+  font-size: max(.84em, 12px);
+  letter-spacing: .04em;
+}
+.game-client.game-client--scene-dialogue .scene-dialogue [data-scene-dialogue-line]:has(.kojo-aside) {
+  width: 100%;
+}
+.kojo-preview {
+  margin: .35em 0;
+  padding: .65em .85em;
+  min-height: 5em;
+  background: var(--era-bg);
+  border-left: 2px solid var(--era-line);
+  color: var(--era-text);
+  line-height: var(--ui-line-height, 1.5);
+}
+@keyframes kojo-ink {
+  from { opacity: .12; }
+  to { opacity: 1; }
+}
+@keyframes kojo-hop {
+  0% { opacity: .25; top: .23em; }
+  45% { opacity: 1; top: -.16em; }
+  100% { top: 0; }
+}
+@keyframes kojo-flash {
+  from { opacity: .4; color: var(--era-text); text-shadow: 0 0 .5em var(--era-gold); }
+  to { opacity: 1; }
+}
+@keyframes kojo-tremble {
+  0%, 50% { left: -.09em; top: .06em; }
+  25%, 75% { left: .09em; top: -.06em; }
+  100% { left: 0; top: 0; }
+}
+@keyframes kojo-settle {
+  from { opacity: .2; top: -.35em; }
+  to { opacity: 1; top: 0; }
+}
+@keyframes kojo-impact {
+  from { top: -.24em; text-shadow: 0 0 .6em currentColor; }
+  55% { top: .09em; }
+  to { top: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene-view__portrait-dialogue-line .kojo-text { animation: kojo-ink .18s ease-out; }
+  .kojo-letter { animation: kojo-ink .15s ease-out; }
+  .kojo-hush .kojo-letter { animation-duration: .32s; }
+  /* Only while the cursor is directly behind the burst. Later streamed
+     chunks can resume typing without flashing the opening again. */
+  .kojo-lead:has(+ .ascii-type-head) { animation: kojo-flash .14s ease-out; }
+  :is(.kojo-lift, .kojo-aside, .kojo-focus, .kojo-shine, .kojo-bounce) .kojo-letter {
+    position: relative;
+    animation: kojo-hop .21s ease-out;
+  }
+  .kojo-shake .kojo-letter { position: relative; animation: kojo-tremble .28s ease-out; }
+  .kojo-stress .kojo-letter { position: relative; animation: kojo-impact .22s ease-out; }
+  .kojo-fall .kojo-letter { position: relative; animation: kojo-settle .32s ease-out; }
+  .kojo-soft .kojo-letter, .kojo-hesitate .kojo-letter { animation-duration: .29s; }
+}

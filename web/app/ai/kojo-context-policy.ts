@@ -2,10 +2,12 @@ import type { GameState } from "../../../modernization/runtime/state/game-state.
 import type { ObservationEvent } from "../../../modernization/schemas/types.js";
 import { getCharacterCognition } from "../../../modernization/runtime/agent/context.js";
 import { formatExperiencesForL1, selectRelevantExperiencesForL1 } from "../../../modernization/runtime/experience.js";
+import { worldMemoryGroup } from "../../../modernization/runtime/agent/world-memory.js";
 import type { L1SceneMode } from "../../../modernization/runtime/ai-state/h-scene-context.js";
 import type { AiCharacterCard } from "./character-card.js";
 import type { AiPromptSlotId } from "./prompt-catalog.js";
 import type { AiInteractionHistoryEntry } from "./types.js";
+import { rotationIndex } from "./kojo-writing.js";
 
 export type L1InteractionKind = "open-conversation" | "player-response" | "settled-action" | "counter-initiative" | "event-invitation" | "time-stopped";
 
@@ -71,9 +73,9 @@ export const H_SCENE_CONTEXT_GUIDANCE =
 // 不是可编辑 slot。见 `h-scene-writing.ts`。
 
 export const L1_TASK_GUIDANCE: Record<L1InteractionKind, string> = {
-  "open-conversation": "本轮语义是「交流」：一场任何一方都可能发起、接话或转题的双向日常互动。指令只是交互引子，不是玩家已说完的具体台词，也不是玩家有事相求的正式谈话。角色同样可以开启或主导话题，从自己的兴趣、眼下的状态或未完话题自然生发一段互动，让这成为一次真实的交流而不是问询或接待；除非当前关系或摩擦确实支持，不要写出「有话快说」式的公事化打发。已展示的公共起手地文无需复述或接写，保持场景连续即可。",
-  "player-response": "本轮优先回应玩家明确说的话或选定的意思，让玩家认得出你接住了什么。角色可以有自己的理解、态度和话题延伸，不必逐句作答；可选背景不能把玩家的问题挤走。",
-  "settled-action": "command 的结果已确定。可写行为过程、角色的即时参与或由此展开的交流，不必先复述玩家动作再配一句反应。未指定的过程细节按人物、关系与现场自然补足，不必每轮点明部位；公共地文已有的具体事实须保留。不得把成功写成未遂、撤销或重做结算，也不得替玩家追加行动。新的提议可说出口，涉及移动、物品归属或其他规则状态的结果须由 Runtime 执行后才成立。",
+  "open-conversation": "「交流」只是交互引子，玩家没有指定台词。公共起手地文已经展示。她可以自己开口，接着刚才没完的事说，或只顾手边的事。若上次是她在等答复，别替玩家接上。没话聊时，她也有自己的收场方式。",
+  "player-response": "本轮优先回应玩家明确说的话或选定的意思。她可以挑最在意的一个词接下去，也可以直说自己的看法。明确的问题要顾到，不知道就照她的口气说不知道。分清谁说的、哪一天、东西在不在跟前。玩家还没说、没做的部分留给玩家。",
+  "settled-action": "command 的结果已确定。保留公共地文中的事实，写她亲自参与或能察觉的那一点。只知道事情做过，就别替它评出好坏。她可以只应一声，也可以由此谈起自己在意的事。不用复述整套动作，接触时不必每轮点明部位。不得把成功写成未遂、撤销或重做结算，也不得替玩家追加行动。新提议可以说出口，移动、物品归属或其他规则变化须由 Runtime 执行后才成立。",
   "counter-initiative": "本轮由 character_card 指定的角色主动发起。runtime.preceding_player_command 是刚结束的玩家行动，提供当前情境的前因；runtime.counter_action 是角色自行做出、已经结算的本轮动作。以角色此刻的选择、动作、开口及现场交流为重心。她可以顺势承接刚才的互动，也可以从自己的兴趣和状态自然带出话题。依据 counter_action 与 visible_events 呈现动作的过程和余韵，保持已确定的事实。新的提议可以说出口；移动、物品归属及其他规则结果由 Runtime 后续执行。",
   "event-invitation": "本轮表达 runtime.date_invitation 中已确定的邀请。地点与时间服从唯一提案，角色自由选择邀请的措辞、理由和表达方式。",
   "time-stopped": "special.time_stopped=true 时只描写可观察的时停画面，所有行 form=PRINTFORMDL。时停中目标不能说话、思考、选择或主动行动，不得推进关系、选择或后续事件。",
@@ -88,10 +90,10 @@ export function selectL1FactEvents(events: readonly ObservationEvent[], openConv
 
 /** The full cached author card remains intact; L1 receives its active lens.
  * User-authored lore and voice overrides are never silently clipped. */
-export function projectL1CharacterCard(card: AiCharacterCard, gradient: string | undefined, angry: boolean) {
+export function projectL1CharacterCard(card: AiCharacterCard, gradient: string | undefined, angry: boolean, keepIntro = false) {
   return {
     ...card,
-    intro: card.core_traits.length > 0 ? [] : card.intro,
+    intro: keepIntro || !card.core_traits.length ? card.intro : [],
     relationship_gradients: Object.fromEntries(Object.entries(card.relationship_gradients)
       .filter(([key]) => key === gradient || (angry && key === "angry"))),
   };
@@ -151,6 +153,7 @@ export function selectL1Background(state: Readonly<GameState>, target: number, i
   openConversation: boolean;
   recentText: string;
   rotation: number;
+  representedSessions?: ReadonlySet<string>;
 }): { innerWorld: string[]; experiences: string[] } {
   const cog = getCharacterCognition(state, target);
   const candidates: { text: string; rendered: string; kind: "mind" | "experience"; tick: number }[] = [];
@@ -172,12 +175,14 @@ export function selectL1Background(state: Readonly<GameState>, target: number, i
     for (const memory of cog.memories.slice(-16)) add(memory.text, "最近记忆", memory.createdTick);
     // Pending exchanges are useful after a scene change removes local history.
     for (const episode of cog.pendingEpisodes?.slice(-2) ?? []) {
+      if (input.representedSessions?.has(episode.sessionId)) continue;
       add(episode.lines.map((line) => `${line.speaker === "player" ? "玩家" : "角色"}：${line.text}`).join(" / "), "先前对话", episode.createdTick);
     }
   }
   for (const experience of selectRelevantExperiencesForL1(state, {
     observerIds: [target], relatedCharacterIds: [state.master.charaNum, target], locationId: state.master.location,
   })) {
+    if (input.representedSessions?.has(worldMemoryGroup(experience, target))) continue;
     candidates.push({ text: experience.payload.summary, rendered: formatExperiencesForL1([experience])[0]!, kind: "experience", tick: experience.endTick });
   }
   const cue = cueTerms(input.cue);
@@ -191,7 +196,7 @@ export function selectL1Background(state: Readonly<GameState>, target: number, i
     .sort((a, b) => b.relevance - a.relevance || Number(a.repeated) - Number(b.repeated) || b.tick - a.tick);
   // Rotate only unsolicited topics; explicit questions always get the best match.
   const eligible = ranked[0]?.relevance || !input.openConversation ? ranked.slice(0, 1) : ranked.slice(0, 3);
-  const chosen = eligible[(input.rotation >>> 0) % Math.max(1, eligible.length)];
+  const chosen = eligible[rotationIndex(input.rotation, eligible.length)];
   return {
     innerWorld: chosen?.kind === "mind" ? [chosen.rendered] : [],
     experiences: chosen?.kind === "experience" ? [chosen.rendered] : [],

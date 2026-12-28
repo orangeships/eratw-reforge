@@ -15,6 +15,7 @@
  * ⚠️ 本文件在 `web/app/game/` 下，受 forbidden-names 守卫 — 不允许拼写 legacy namespace tokens.
  */
 
+import { StatMeter } from "./ascii/AsciiEffects.js";
 import { useMemo, useState, type ReactNode } from "react";
 import type { GameState } from "../../../modernization/runtime/state/game-state.js";
 import {
@@ -281,15 +282,6 @@ function IntroView({ paragraphs, workInfo }: { paragraphs: string[]; workInfo: s
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function Bar({ value, max }: { value: number; max: number }) {
-  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  return (
-    <span className="ci-panel__bar" role="progressbar" aria-valuenow={value} aria-valuemax={max}>
-      <span className="ci-panel__barfill" style={{ width: `${pct}%` }} />
-    </span>
-  );
-}
-
 function BasicHeaderView({ header, callName, charaNum }: { header: BasicHeader; callName: string; charaNum: number }) {
   const fel = felLabel(header.hModeChip);
   return (
@@ -339,11 +331,7 @@ function BasicHeaderView({ header, callName, charaNum }: { header: BasicHeader; 
 
       <div className="ci-panel__bars">
         {header.named.map((n) => (
-          <div key={n.key} className="ci-panel__statline">
-            <span className="ci-panel__statlabel">{n.key}</span>
-            <Bar value={n.value} max={n.max} />
-            <span className="ci-panel__statnum">{n.value}/{n.max}</span>
-          </div>
+          <StatMeter key={n.key} label={n.key} value={n.value} max={n.max} cells={40} />
         ))}
       </div>
 
@@ -882,10 +870,10 @@ export default function CharacterInfoPopup({ state, charaNum, onClose }: Props) 
   if (!snap) {
     return (
       <div className="ci-panel__scrim" data-testid="character-info-panel" onClick={onClose}>
-        <div className="ci-panel" role="dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="ci-panel" role="dialog" aria-label="角色情报" onClick={(e) => e.stopPropagation()}>
           <div className="ci-panel__head">
             <span className="ci-panel__title">角色情报 — 未选择</span>
-            <button type="button" className="ci-panel__close" data-testid="ci-panel-close" onClick={onClose}>✕</button>
+            <button type="button" className="ci-panel__close" data-testid="ci-panel-close" onClick={onClose} aria-label="关闭角色情报">[关闭]</button>
           </div>
         </div>
       </div>
@@ -908,7 +896,7 @@ export default function CharacterInfoPopup({ state, charaNum, onClose }: Props) 
             <span className="ci-panel__title-name">{snap.callName}</span>
             <span className="ci-panel__title-role">{isMaster ? "主角" : "NPC"}</span>
           </span>
-          <button type="button" className="ci-panel__close" data-testid="ci-panel-close" onClick={onClose}>✕</button>
+          <button type="button" className="ci-panel__close" data-testid="ci-panel-close" onClick={onClose} aria-label="关闭角色情报">[关闭]</button>
         </div>
 
         <div className="ci-panel__bodywrap">
@@ -922,6 +910,7 @@ export default function CharacterInfoPopup({ state, charaNum, onClose }: Props) 
                   type="button"
                   className={`ci-panel__tab${page === idx ? " ci-panel__tab--active" : ""}`}
                   data-testid={`ci-tab-${idx}`}
+                  aria-pressed={page === idx}
                   onClick={() => setPage(idx)}
                 >{label}</button>
               );
@@ -932,6 +921,7 @@ export default function CharacterInfoPopup({ state, charaNum, onClose }: Props) 
                 type="button"
                 className={`ci-panel__tab${page === 6 ? " ci-panel__tab--active" : ""}`}
                 data-testid="ci-tab-6"
+                aria-pressed={page === 6}
                 onClick={() => setPage(6)}
               >剧本设置</button>
             )}
@@ -941,6 +931,7 @@ export default function CharacterInfoPopup({ state, charaNum, onClose }: Props) 
                 type="button"
                 className={`ci-panel__tab${page === 7 ? " ci-panel__tab--active" : ""}`}
                 data-testid="ci-tab-7"
+                aria-pressed={page === 7}
                 onClick={() => setPage(7)}
               >智能体</button>
             )}

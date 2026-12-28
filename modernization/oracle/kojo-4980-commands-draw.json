@@ -1,0 +1,95 @@
+{
+  "cases": [
+    {
+      "id": "count10",
+      "draws": [
+        {
+          "line": 599,
+          "max": 5,
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "event7.0",
+      "draws": [
+        {
+          "line": 599,
+          "max": 5,
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "event7.1",
+      "draws": [
+        {
+          "line": 599,
+          "max": 5,
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "count5",
+      "draws": [
+        {
+          "line": 991,
+          "max": 4,
+          "value": 3
+        },
+        {
+          "line": 1011,
+          "max": 3,
+          "value": 2
+        },
+        {
+          "line": 1026,
+          "max": 4,
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "event8.0",
+      "draws": [
+        {
+          "line": 991,
+          "max": 4,
+          "value": 3
+        },
+        {
+          "line": 1011,
+          "max": 3,
+          "value": 2
+        },
+        {
+          "line": 1026,
+          "max": 4,
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": "event8.1",
+      "draws": [
+        {
+          "line": 991,
+          "max": 4,
+          "value": 3
+        },
+        {
+          "line": 1011,
+          "max": 3,
+          "value": 2
+        },
+        {
+          "line": 1026,
+          "max": 4,
+          "value": 2
+        }
+      ]
+    }
+  ],
+  "unmodifiedSnapshot": "b83bdd7f03cc1d340e8920f1c86d65eb25da9ad365b513863ddd26f05b7483c9"
+}

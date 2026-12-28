@@ -1,0 +1,13 @@
+{
+  "id": "village-sakaya",
+  "location": "人間之里:酒屋",
+  "displayName": "人間之里 酒屋",
+  "intro": "南大街的酒屋，酒坛排列到天花板，空气中弥漫着酒香。",
+  "exits": [
+    {
+      "commandNo": 12026,
+      "toLocation": "人間之里:南大街",
+      "label": "前往 南大街"
+    }
+  ]
+}

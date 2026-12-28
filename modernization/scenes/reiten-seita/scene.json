@@ -1,0 +1,48 @@
+{
+  "id": "reiten-seita",
+  "location": "命蓮寺:境内",
+  "displayName": "命蓮寺 境内",
+  "intro": "寬廣的寺內庭院，鐘聲遠播，修行者往來其中。",
+  "exits": [
+    {
+      "commandNo": 11002,
+      "toLocation": "命蓮寺",
+      "label": "前往 山門"
+    },
+    {
+      "commandNo": 11005,
+      "toLocation": "命蓮寺:講堂",
+      "label": "前往 講堂"
+    },
+    {
+      "commandNo": 11007,
+      "toLocation": "命蓮寺:経蔵",
+      "label": "前往 経蔵"
+    },
+    {
+      "commandNo": 11009,
+      "toLocation": "命蓮寺:土間",
+      "label": "前往 土間"
+    },
+    {
+      "commandNo": 11011,
+      "toLocation": "命蓮寺:別屋",
+      "label": "前往 別屋"
+    },
+    {
+      "commandNo": 11013,
+      "toLocation": "命蓮寺:墓地",
+      "label": "前往 墓地"
+    },
+    {
+      "commandNo": 11015,
+      "toLocation": "命蓮寺:梵鐘楼",
+      "label": "前往 梵鐘楼"
+    },
+    {
+      "commandNo": 11017,
+      "toLocation": "命蓮寺:猯藏の棲家",
+      "label": "前往 猯藏の棲家"
+    }
+  ]
+}

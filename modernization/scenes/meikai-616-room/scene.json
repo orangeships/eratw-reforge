@@ -1,0 +1,13 @@
+{
+  "id": "meikai-616-room",
+  "location": "是非曲直厅:小町的房間",
+  "displayName": "是非曲直厅 小町的房間",
+  "intro": "是非曲直厅:小町的房間。",
+  "exits": [
+    {
+      "commandNo": 60040,
+      "toLocation": "是非曲直厅:是非曲直庁廊下",
+      "label": "前往 是非曲直庁廊下"
+    }
+  ]
+}

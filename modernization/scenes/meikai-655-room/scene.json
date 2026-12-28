@@ -1,0 +1,13 @@
+{
+  "id": "meikai-655-room",
+  "location": "畜生界:尤魔宅の風呂",
+  "displayName": "畜生界 尤魔宅の風呂",
+  "intro": "畜生界:尤魔宅の風呂。",
+  "exits": [
+    {
+      "commandNo": 60133,
+      "toLocation": "畜生界:尤魔宅の生活間",
+      "label": "前往 尤魔宅の生活間"
+    }
+  ]
+}

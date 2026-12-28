@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-eientei-2f",
+  "location": "永遠亭:二階廊下",
+  "displayName": "永遠亭 二階廊下",
+  "intro": "永远亭二层的廊道。",
+  "exits": [
+    {
+      "commandNo": 14073,
+      "toLocation": "永遠亭:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 14074,
+      "toLocation": "永遠亭:倉庫",
+      "label": "前往 倉庫"
+    },
+    {
+      "commandNo": 14075,
+      "toLocation": "永遠亭:二階空的部屋",
+      "label": "前往 二階空的部屋"
+    }
+  ]
+}

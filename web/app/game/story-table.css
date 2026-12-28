@@ -1,0 +1,221 @@
+.story-table__launch { color: var(--era-muted); padding: 0; }
+.story-table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .3em;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--era-text);
+  font: inherit;
+  line-height: 1.45;
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+}
+.story-table__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .2em .5em;
+  padding: 0 .4em;
+  font-size: .94em;
+}
+.story-table .story-table__line button, .story-table__launch button {
+  color: var(--era-cyan);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font: inherit;
+  padding: .4em .25em;
+  cursor: pointer;
+}
+.story-table .story-table__line button:is(:hover,:focus-visible,[aria-pressed="true"]),
+.story-table__launch button, .story-table .story-table__line .story-table__accept { color: var(--era-gold); }
+.story-table .story-table__line .story-table__accept { margin-inline-start: auto; }
+.story-table__tools {
+  max-height: min(7.3em, 25dvh);
+  overflow-y: auto;
+  border-bottom: 1px solid var(--era-line);
+}
+.story-table .story-table__dice { margin-inline-start: 0; }
+.story-table__dice small { flex: 0 0 100%; }
+.story-table button:disabled { cursor: default; opacity: .5; }
+.interaction-box__chat-tools, .dialogue-recall__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .2em .8em;
+}
+.interaction-box__ai-chat-input [role="alert"] {
+  grid-column: 1 / -1;
+  color: var(--era-gold);
+}
+.dialogue-recall, .dialogue-recall__entry {
+  flex: none;
+  color: var(--era-text);
+  font: inherit;
+  overflow-wrap: anywhere;
+  padding: .25em 0;
+  pointer-events: auto;
+}
+.dialogue-recall__actions { font-size: .92em; }
+.dialogue-recall__actions input { max-width: 10em; font: inherit; }
+.dialogue-recall__entry .interaction-box__line-name { color: var(--era-cyan); }
+.dialogue-recall__entry small { color: var(--era-muted); }
+.interaction-box__chat-tools button, .dialogue-recall__actions button {
+  pointer-events: auto;
+  background: transparent;
+  color: var(--era-cyan);
+  border: 0;
+  box-shadow: none;
+  font: inherit;
+  padding: .28em .35em;
+  cursor: pointer;
+}
+.dialogue-recall__actions button:disabled { opacity: .55; }
+.interaction-box__chat-tools button:focus-visible, .dialogue-recall__actions button:focus-visible {
+  outline: 1px solid var(--era-gold);
+}
+.interaction-box--flow .interaction-box__portrait:has(.interaction-box__portrait-fallback):not(:has(img,canvas)) { display: none; }
+.interaction-box--flow .interaction-box__line { overflow-wrap: anywhere; flex: none; }
+.interaction-box--flow .interaction-box__line:not([data-table-check]):has(> :is(.interaction-box__line-name,.scene-dialogue__name)) {
+  display: grid;
+  grid-template-columns: 3.65em minmax(0,1fr);
+  align-items: baseline;
+}
+.interaction-box--flow .interaction-box__line[data-table-check], .story-table__dice, .story-journal [data-table-check] {
+  align-self: flex-end;
+  margin-inline-start: auto;
+  text-align: right;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.interaction-box--flow .interaction-box__line[data-table-check] {
+  max-width: 100%;
+  width: fit-content;
+  color: var(--era-gold);
+}
+.game-client.game-client--scene-dialogue .scene-dialogue .scene-dialogue__line[data-table-check],
+.h-session-view__narrative .scene-view__line[data-table-check] {
+  margin-inline-start: auto;
+  text-align: right;
+  justify-content: flex-end;
+  color: var(--era-gold);
+}
+.interaction-box--flow [data-table-check] > :first-child, .scene-dialogue__line[data-table-check] > :first-child {
+  min-width: 0;
+  margin-inline-end: .55em;
+}
+.story-journal [data-table-check] { display: block; color: var(--era-gold); }
+.interaction-box--flow .interaction-box__line-name { margin-inline-end: .35em; }
+.interaction-box--flow .interaction-box__ai-chat-input:has(.interaction-box__chat-tools) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+.interaction-box--flow .interaction-box__ai-chat-input textarea {
+  min-width: 0;
+  min-height: 3.1em;
+  padding: .45em .55em;
+}
+.interaction-box--flow .interaction-box__ai-chat-input--joined:has(.interaction-box__chat-tools) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .1em .45em;
+  padding: .2em .4em;
+}
+.interaction-box__ai-chat-input--joined .interaction-box__chat-tools {
+  grid-area: 1 / 1 / 3 / 2;
+  flex-direction: column;
+  gap: .1em;
+}
+.interaction-box__ai-chat-input--joined:has(.interaction-box__chat-tools) textarea {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: stretch;
+}
+.interaction-box__ai-chat-input--joined:has(.interaction-box__chat-tools) > button {
+  grid-column: 3;
+  min-height: 2.2em;
+  padding: .25em .45em;
+}
+.game-client__scene-slot--dialogue > .scene-dialogue:has(.interaction-box--table, .interaction-box__ai-chat-input--joined) {
+  max-height: min(55%, 20em);
+}
+/* Leave room for the roll above up to three response lines. Drop back to
+   the ordinary chat height as soon as the conversation moves on. */
+.game-client__scene-slot--dialogue > .scene-dialogue:has(.interaction-box__ai-chat-input--joined):has([data-table-check]:nth-last-child(-n+4)) {
+  max-height: min(80%, 22em);
+}
+/* Keep the inciting lines in view while the player weighs the options.
+   The scene is still one scrollable transcript, even on a short screen. */
+.game-client__scene-slot--dialogue > .scene-dialogue:has(.interaction-box--flow .story-replies) {
+  max-height: min(92%, 24em);
+}
+.game-client__scene-slot--dialogue > .scene-dialogue:has(.interaction-box--flow :is(.story-replies,.story-table,.interaction-box__ai-chat-input)) {
+  background: linear-gradient(transparent, rgb(0 0 0 / 83%) 1.1em, rgb(0 0 0 / 95%));
+  padding-top: 1.1em;
+}
+.scene-dialogue .interaction-box--flow .story-replies { background: transparent; }
+.story-replies > button:has(.story-replies__check) {
+  grid-template-columns: 2em minmax(0, 1fr) max-content;
+}
+.story-replies__check {
+  color: var(--era-gold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.game-client .scene-dialogue .interaction-box--flow .story-replies > button {
+  color: var(--era-cyan);
+  padding-block: .24em;
+  min-height: 2.4em;
+  align-items: center;
+}
+.game-client .scene-dialogue .interaction-box--flow .story-replies__write { padding-block: .18em; }
+@media (max-width: 520px) and (min-height: 700px) {
+  .ascii-ui .game-client__scene-slot--dialogue:has(.interaction-box--flow .story-replies) .scene-view__portraits,
+  .ascii-ui .game-client__scene-slot--dialogue:has(.interaction-box__ai-chat-input--joined):has([data-table-check]:nth-last-child(-n+4)) .scene-view__portraits {
+    padding-bottom: 20dvh;
+  }
+}
+@media (max-height: 650px) {
+  /* The inactive command grid can give the current turn two more lines.
+     Keep the grid scrollable and restore its size as soon as play resumes. */
+  .ascii-ui .game-client.game-client--scene-dialogue:has(.scene-dialogue .interaction-box--flow) .game-controls {
+    max-height: 12dvh;
+  }
+  .game-client__scene-slot--dialogue > .scene-dialogue:has(.interaction-box__ai-chat-input--joined):has([data-table-check]:nth-last-child(-n+4)),
+  .game-client__scene-slot--dialogue > .scene-dialogue:has(.interaction-box--flow :is(.story-replies,.story-table,.interaction-box__ai-chat-input)) {
+    max-height: 96%;
+  }
+}
+.scene-dialogue__transcript:has(.story-table) { overflow-anchor: none; }
+.scene-dialogue__transcript:has(.interaction-box--flow) {
+  overflow-anchor: none;
+  mask-image: linear-gradient(transparent, #000 .8em);
+  padding-top: .8em;
+}
+@media (min-width: 900px) and (min-height: 700px) {
+  :where(.ascii-ui .game-client__scene-slot--dialogue:has(.interaction-box--flow .story-replies)) .scene-view__portraits {
+    translate: 0 -12%;
+  }
+}
+.interaction-box--table .story-table { padding: .3em .6em; flex: none; }
+.story-table [role="alert"] { color: var(--era-gold); }
+.scene-dialogue .story-table, .scene-dialogue .dialogue-recall {
+  background: color-mix(in srgb, var(--era-bg) 78%, transparent);
+}
+@media (max-width: 520px) {
+  .interaction-box__chat-tools button, .dialogue-recall__actions button { min-height: 36px; }
+  .interaction-box--table .story-table { padding: .2em .3em; }
+}
+.story-table .story-replies__write { padding: .2em .35em; gap: .35em; border: 0; }
+.story-table .story-replies__write button { padding-inline: .45em; }
+.story-table small { color: var(--era-muted); }
+.story-table :focus-visible, .story-table__launch button:focus-visible { outline: 1px solid var(--era-gold); outline-offset: -1px; }
+@media (max-width: 520px) {
+  .story-table .story-replies__write { gap: .2em; padding-inline: 0; }
+  .story-table .story-replies__write button, .story-table .story-replies__write input { padding-inline: .32em; }
+  .story-table .story-replies__write button, .story-table .story-table__line button { min-height: 36px; }
+  .story-table__line { column-gap: .32em; }
+  .story-table .story-table__line { padding-inline: 0; }
+  .story-table .story-table__line button { padding-inline: .16em; }
+}

@@ -1,0 +1,38 @@
+{
+  "id": "forest",
+  "location": "魔法之森",
+  "displayName": "魔法之森入口",
+  "intro": "魔法之森。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 50001,
+      "toLocation": "魔法之森:岔道",
+      "label": "前往 岔道"
+    },
+    {
+      "commandNo": 50002,
+      "toLocation": "魔法之森:香霖堂",
+      "label": "前往 香霖堂"
+    },
+    {
+      "commandNo": 50003,
+      "toLocation": "轻飘飘艾伦的店:轻飘飘的艾伦魔法商店",
+      "label": "前往 轻飘飘的艾伦魔法商店"
+    }
+  ]
+}

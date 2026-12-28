@@ -45,6 +45,7 @@ import {
 } from "../../state/shop.js";
 import { CFLAG_ID, FLAG_ID, advanceTimeTicks } from "../../state/settlement.js";
 import { itemCount, removeItem } from "../../state/items.js";
+import { alcoholName, alcoholPrice, drinkableAlcoholIds } from "../../state/alcohol.js";
 
 /** TIME cost per shop (`@COM6xx` tail: 614 += 30; 618/622 += 10). */
 function shopTimeCost(commandNo: number): number {
@@ -66,13 +67,14 @@ function shopPrompt(shop: VillageShop, state?: Readonly<GameState>): PromptSpec 
     const rateByTier = [10, 15, 20, 30] as const;
     const tier = Math.max(0, Math.min(3, Math.trunc(state.flagStore[864] ?? 0)));
     const rate = rateByTier[tier]! + ((state.flagStore[FLAG_ID.酒屋買取強化] ?? 0) > 0 ? 20 : 0);
-    for (const id of shop.itemIds) {
+    for (const id of drinkableAlcoholIds(state as GameState)) {
       const count = itemCount(state as GameState, id);
-      const entry = catalogEntry(id);
-      if (!entry || count <= 0) continue;
-      const unit = Math.trunc(entry.price * rate / 100);
-      options.push({ id: `sell:${id}:1`, label: `出售1个${entry.name}`, detail: `+${unit} 円` });
-      if (count > 1) options.push({ id: `sell:${id}:${count}`, label: `出售全部${entry.name}（${count}）`, detail: `+${unit * count} 円` });
+      const price = alcoholPrice(id);
+      if (price === undefined || count <= 0) continue;
+      const unit = Math.trunc(price * rate / 100);
+      const name = alcoholName(id);
+      options.push({ id: `sell:${id}:1`, label: `出售1个${name}`, detail: `+${unit} 円` });
+      if (count > 1) options.push({ id: `sell:${id}:${count}`, label: `出售全部${name}（${count}）`, detail: `+${unit * count} 円` });
     }
   }
   return pickOne(`${shop.name}：买什么？`, options);
@@ -133,8 +135,8 @@ function makeVillageShopHandler(shop: VillageShop): HandlerEntry {
         const itemId = Number(rawId);
         const requested = Number(rawCount);
         const held = itemCount(next, itemId);
-        const entry = catalogEntry(itemId);
-        if (!entry || !shop.itemIds.includes(itemId) || !Number.isInteger(requested) || requested <= 0 || requested > held) {
+        const price = alcoholPrice(itemId);
+        if (price === undefined || !Number.isInteger(requested) || requested <= 0 || requested > held) {
           return {
             state: next,
             events: [{ kind: "NARRATION" as const, timestamp: ctx.now(), text: "没有足够的酒可以出售。" }],
@@ -144,18 +146,18 @@ function makeVillageShopHandler(shop: VillageShop): HandlerEntry {
         const rateByTier = [10, 15, 20, 30] as const;
         const tier = Math.max(0, Math.min(3, Math.trunc(next.flagStore[864] ?? 0)));
         const rate = rateByTier[tier]! + ((next.flagStore[FLAG_ID.酒屋買取強化] ?? 0) > 0 ? 20 : 0);
-        const unit = Math.trunc(entry.price * rate / 100);
+        const unit = Math.trunc(price * rate / 100);
         const total = unit * requested;
         removeItem(next, itemId, requested);
         next.money += total;
         next.itemSales ??= {};
         next.itemSales[itemId] = (next.itemSales[itemId] ?? 0) + requested;
-        next.flagStore[863] = (next.flagStore[863] ?? 0) + Math.trunc(entry.price * (80 - rate) / 100) * requested;
+        next.flagStore[863] = (next.flagStore[863] ?? 0) + Math.trunc(price * (80 - rate) / 100) * requested;
         next.flagStore[FLAG_ID.最後に酒屋に訪れた日] = Math.max(1, next.time.dayIndex + 1);
         advanceTimeTicks(next, 10);
         return {
           state: next,
-          events: [{ kind: "NARRATION" as const, timestamp: ctx.now(), text: `以 ${total} 円卖掉了${requested}个${entry.name}。` }],
+          events: [{ kind: "NARRATION" as const, timestamp: ctx.now(), text: `以 ${total} 円卖掉了${requested}个${alcoholName(itemId)}。` }],
           outcome: "ok" as const,
         };
       }

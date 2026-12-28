@@ -13,14 +13,13 @@
  * B9 picker auto-returns, note deferred). Re-picking the held book extends the
  * loan (pay again, deadline→8). TFLAG:成功分岐(193)=1 on a fresh borrow.
  *
- * **Faithful DEFER:** no auto-decrement / overdue auto-return (base game has no
- * writer for `借书返还期限` — the loan holds until you borrow another); the
- * CHARISMA chip-payment mode (魔界 currency); the nested「先归还当前书吗?」ASK
- * (auto-returned here); 紙芝居 (index 6) 借阅-skip quirk in `@BOOKLEND`.
+ * Daily availability and overdue returns are settled by `BOOKLEND` at day end.
+ * CHARISMA chip-payment and the nested confirmation remain deferred.
  */
 
 import type { GameState } from "./game-state.js";
-import { FLAG_ID } from "./settlement.js";
+import { createRng, type Rng } from "../command/rng.js";
+import { FLAG_ID } from "./settlement-ids.js";
 import { itemCount, addItem, removeItem } from "./items.js";
 import { canAfford, pay } from "./money.js";
 import { TFLAG_ID, setTflag } from "./tflag.js";
@@ -72,6 +71,29 @@ export function heldBookIndex(state: GameState): number | null {
 function setBookBit(state: GameState, index: number, on: boolean): void {
   const bits = state.flagStore[FLAG_ID.借书借出] ?? 0;
   state.flagStore[FLAG_ID.借书借出] = on ? bits | (1 << index) : bits & ~(1 << index);
+}
+
+/** AFTERTRA calls BOOKLEND once per day. Clear expired player checkout bits
+ * as well as the books so 紙芝居 (excluded from NPC circulation) can be rented again. */
+export function progressBookRentals(state: GameState, rng: Pick<Rng, "int"> = createRng((state.time.dayIndex * 524287 + 620) | 0)): string[] {
+  for (const index of bookIndexes()) {
+    if (index !== 6 && itemCount(state, bookItemId(index)) === 0 && rng.int(3) === 0) {
+      setBookBit(state, index, !isBookOut(state, index));
+    }
+  }
+  const deadline = state.flagStore[FLAG_ID.借书返还期限] ?? 0;
+  if (deadline <= 0) return [];
+  state.flagStore[FLAG_ID.借书返还期限] = deadline - 1;
+  if (deadline - 1 > 1) return [];
+  const returned: string[] = [];
+  for (const index of bookIndexes()) {
+    const count = itemCount(state, bookItemId(index));
+    if (count === 0) continue;
+    removeItem(state, bookItemId(index), count);
+    setBookBit(state, index, false);
+    returned.push(BOOK_NAMES[index]!);
+  }
+  return returned;
 }
 
 /** Return the master's currently-held book (`ITEM=0` + CLEARBIT). No-op if none. */

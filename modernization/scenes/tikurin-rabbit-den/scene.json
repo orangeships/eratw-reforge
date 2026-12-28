@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-rabbit-den",
+  "location": "迷途竹林:兎的洞穴",
+  "displayName": "迷途竹林 兎的洞穴",
+  "intro": "竹林中兔子们聚居的洞穴，铺着柔软的干草。",
+  "exits": [
+    {
+      "commandNo": 14079,
+      "toLocation": "迷途竹林:斜角的竹林",
+      "label": "前往 斜角的竹林"
+    }
+  ]
+}

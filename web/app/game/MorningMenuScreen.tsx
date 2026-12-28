@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode, type CSSProperties } from "react";
+import { StatMeter } from "./ascii/AsciiEffects.js";
+import { useEffect, useState, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { GameState } from "../../../modernization/runtime/state/index.js";
 import { SAVE_SLOTS, type SaveSlot, type SlotInfo } from "../ipc/tauri-bridge.js";
@@ -14,11 +15,21 @@ import {
 } from "../../../modernization/runtime";
 import {
   SHOP_CATALOG,
+  ITEM_STOCK_CODE,
   catalogEntry,
+  maxShopBuyQuantity,
+  quoteShopBuy,
+  shopStockQuantity,
+  shopUnitPrice,
+  type ItemStockCode,
+  type ShopBatchResult,
   type ShopBuyResult,
   type ShopCatalogEntry,
+  type ShopOrderLine,
 } from "../../../modernization/runtime/state/shop.js";
 import { ITEM_ID, itemCount } from "../../../modernization/runtime/state/items.js";
+import { TUTORIAL_TOPICS, tutorialProgress, type TutorialReadResult } from "../../../modernization/runtime/state/tutorial.js";
+import { MUSIC_SERIES, MUSIC_SCORES, musicScoreSource, ownsMusicScore } from "../../../modernization/runtime/state/music-scores.js";
 import {
   formatTemperature,
   currentTimezone,
@@ -36,24 +47,27 @@ import ExComPanel, { CalendarDetails } from "./ExComPanel.js";
 import { RESIDENCE_OPTIONS, type ResidenceOption } from "./pre/newgame-draft.js";
 import { regionByMapName } from "./pre/residence-data.js";
 import ResidencePicker from "./pre/ResidencePicker.js";
-import { usePresentationMode } from "../state/presentation-mode.js";
-import { getCharaCflag, CFLAG_ID, FLAG_ID, TALENT_ID } from "../../../modernization/runtime/state/settlement.js";
+import { getCharaCflag, getMasterAbl, ABL_ID, CFLAG_ID, FLAG_ID, TALENT_ID } from "../../../modernization/runtime/state/settlement.js";
 import { OMANEKI_PLACE } from "../../../modernization/runtime/world/omaneki.js";
 import { buildGiftHistory, type GiftHistoryRow } from "../../../modernization/runtime/state/gifts.js";
 import { getMasterCflag } from "../../../modernization/runtime/state/settlement.js";
 import OptionsDialog from "./OptionsDialog.js";
 import { BUG_CATALOG, MUSHI_MAX_CAGE } from "../../../modernization/runtime/state/bug-catching.js";
+import { rankPercent, toBattleBug } from "../../../modernization/runtime/state/bug-battle.js";
 import { FISH_CATALOG } from "../../../modernization/runtime/state/fishing.js";
 import {
   listPantyCollection,
   listPantyCollectionBonuses,
   pantyPieceName,
 } from "../../../modernization/runtime/state/panty-collection.js";
-import { GATHERING_SPOT_1_ITEMS, gatheringPower } from "../../../modernization/runtime/state/gathering.js";
-import { usableMasterConsumables } from "../../../modernization/runtime/command/handlers/item-use.js";
-import itemsBundle from "./items.bundle.json";
+import { gatheringDifficulty, gatheringItemInSeason, gatheringLandBenefit, gatheringLocations, gatheringPower, gatheringSpot } from "../../../modernization/runtime/state/gathering.js";
+import { HUNTING_CRITTERS, HUNTING_MEAT_NAMES, HUNTING_TRAP_TYPES } from "../../../modernization/runtime/state/hunting.js";
+import InventoryPanel from "./InventoryPanel.js";
+import { ItemIllustration } from "./ItemIllustration.js";
+import { itemCategoryName, itemDisplayName, itemGuide } from "./item-guide.js";
 import dishesBundle from "./dishes.bundle.json";
 import PortraitVariantPicker from "./PortraitVariantPicker.js";
+import { portraitOwner, useLocalPortraits } from "./local-portraits.js";
 import { useGameStateStore } from "../state/game-state-store.js";
 import type { AgentNightCharaProgress } from "../ai/agent-night.js";
 import ManualNarrativePanel from "../ai/ManualNarrativePanel.js";
@@ -65,9 +79,11 @@ type PanelKind =
   | "gap-shop"
   | "inventory"
   | "collection"
+  | "music-scores"
   | "special-dishes"
   | "gathering-list"
   | "fishing-list"
+  | "hunting-list"
   | "bug-list"
   | "save"
   | "calendar"
@@ -78,6 +94,7 @@ type PanelKind =
   | "portrait-update"
   | "option"
   | "manual-narrative"
+  | "tutorial"
   | "l3-status";
 
 interface Props {
@@ -91,6 +108,7 @@ interface Props {
   onRefreshSlots?: () => void | Promise<void>;
   saveSlots?: SlotInfo[] | null;
   onBuyCatalogItem?: (itemId: number, qty?: number) => ShopBuyResult;
+  onBuyCatalogBatch?: (lines: readonly ShopOrderLine[]) => ShopBatchResult;
   onUseInventoryItem?: (itemId: number) => { ok: boolean; message: string };
   onSetWakeMinute?: (minute: number) => void;
   onSetHomeLocation?: (homeLocation: string) => void;
@@ -107,6 +125,7 @@ interface Props {
   onTogglePantyGapAuto?: () => void;
   /** Claim one earned SHOP/BONUS2 panty collection milestone. */
   onClaimPantyCollectionBonus?: (id: number) => boolean;
+  onReadTutorialTopic?: (id: number) => TutorialReadResult | null;
   /** Sell duplicate permanent panties, retaining one of each species. */
   onSellPantyDuplicates?: () => number;
   /** 手动触发 L3 叙事导演，可选玩家自定义意图 */
@@ -145,35 +164,6 @@ function minuteText(minute: number): string {
   const hh = String(Math.floor(normalized / 60)).padStart(2, "0");
   const mm = String(normalized % 60).padStart(2, "0");
   return `${hh}:${mm}`;
-}
-
-function StatLine({
-  state,
-  label,
-}: {
-  state: GameState["master"]["state"];
-  label: string;
-}) {
-  const { value, max } = getNamedStat(state, label);
-  const fill = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  return (
-    <div className="morning-menu__statline">
-      <span className="morning-menu__statlabel">{label}</span>
-      <span
-        className="morning-menu__bar"
-        role="progressbar"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(0, max)}
-        aria-valuenow={Math.max(0, value)}
-      >
-        <span className="morning-menu__bar-fill" style={{ width: `${fill}%` }} />
-      </span>
-      <span className="morning-menu__statnum">
-        （{value} / {max}）
-      </span>
-    </div>
-  );
 }
 
 function CommandButton({ command }: { command: MenuCommand }) {
@@ -226,7 +216,7 @@ function CommandSection({
 //
 // While the background night cycle (character reflections/diaries/plans) is
 // still running, day-break waits. The block shows what the system is doing
-// per character plus the classic generic loading line; after NIGHT_SKIP_DELAY_MS
+// per character plus the generic loading line; after NIGHT_SKIP_DELAY_MS
 // a 「不再等待」 escape hatch appears (per failure fallback decision).
 
 const NIGHT_STATUS_DOT_FRAMES = 4;
@@ -299,7 +289,7 @@ function PanelShell({
   onClose,
 }: {
   title: string;
-  variant?: "calendar";
+  variant?: "calendar" | "shop";
   children: ReactNode;
   onClose: () => void;
 }) {
@@ -314,7 +304,7 @@ function PanelShell({
   return createPortal(
     <div className="morning-menu__modal-scrim" data-testid="morning-menu-panel" onClick={onClose}>
       <div
-        className={`morning-menu__modal${variant === "calendar" ? " morning-menu__modal--calendar" : ""}`}
+        className={`morning-menu__modal${variant ? ` morning-menu__modal--${variant}` : ""}`}
         role="dialog"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
@@ -563,149 +553,158 @@ function ResidencePanel({
   );
 }
 
-function buyDisabledReason(state: GameState, entry: ShopCatalogEntry): string | null {
-  const owned = itemCount(state, entry.id);
-  if (owned >= 999) return "已达所持上限";
-  if (entry.sales === "unique" && owned > 0) return "已拥有";
-  if (entry.sales === "limited") {
-    const stock = state.itemSales?.[entry.id] ?? 0;
-    if (stock <= 0) return "今日未入荷（补货流程未接）";
+function shopFailure(code: ItemStockCode, entry?: ShopCatalogEntry): string {
+  switch (code) {
+    case ITEM_STOCK_CODE.NO_MONEY: return "所持金不足";
+    case ITEM_STOCK_CODE.AT_CAP: return "达到所持上限";
+    case ITEM_STOCK_CODE.SEALED: return entry?.exchangeItemId !== undefined ? "空瓶不足" : "条件未满足";
+    case ITEM_STOCK_CODE.SOLD_OUT:
+      if (entry?.sales === "unique") return "已拥有或不可购买";
+      return entry?.sales === "infinite" ? "每次限购 99 个" : "库存不足";
+    default: return "无法购买";
   }
-  if (state.money < entry.price) return "所持金不足";
-  return null;
 }
 
 function stockText(state: GameState, entry: ShopCatalogEntry): string {
+  if (entry.exchangeItemId !== undefined) return `可灌装 ${itemCount(state, entry.exchangeItemId)} 瓶`;
   if (entry.sales === "infinite") return "常备";
+  if (entry.sales === "service") return "购买即生效";
   if (entry.sales === "unique") return itemCount(state, entry.id) > 0 ? "已拥有" : "一次限购";
-  const stock = state.itemSales?.[entry.id] ?? 0;
+  const stock = shopStockQuantity(state, entry.id);
   return stock > 0 ? `库存 ${stock}` : "未入荷";
 }
 
+// One row per inventory id, using the same entry as runtime settlement.
+const gapShopEntries = [...new Set(SHOP_CATALOG.map(entry => entry.id))].map(id => catalogEntry(id)!);
+const shopCategories = ["全部", ...new Set(gapShopEntries.map(entry => entry.category || "其他"))];
+
 function GapShopPanel({
-  state,
-  onBuyCatalogItem,
-}: {
-  state: GameState;
-  onBuyCatalogItem?: (itemId: number, qty?: number) => ShopBuyResult;
-}) {
-  const [message, setMessage] = useState("通信贩卖目录已接入一部分；DLC/特殊商店暂不显示。");
-  const entries = SHOP_CATALOG
-    // The shared catalog may expose the same inventory item through several
-    // upstream shop categories. The gap-shop screen is item-centric, so one
-    // row per item avoids duplicate React identities and duplicate purchases.
-    .filter((entry, index, all) => all.findIndex((candidate) => candidate.id === entry.id) === index);
-  const categories = ["全部", ...new Set(entries.map((entry) => entry.category || "其他"))];
-  const [category, setCategory] = useState(categories[0]!);
-  const visibleEntries = category === "全部"
-    ? entries
-    : entries.filter((entry) => (entry.category || "其他") === category);
-  const buyOne = (entry: ShopCatalogEntry): void => {
-    if (!onBuyCatalogItem) return;
-    const result = onBuyCatalogItem(entry.id, 1);
-    if (result.ok) {
-      setMessage(`购买成功：${entry.name} ×1，花费 ${result.total.toLocaleString()} 円。`);
+  state, onBuyCatalogItem, onBuyCatalogBatch,
+}: Pick<Props, "state" | "onBuyCatalogItem" | "onBuyCatalogBatch">) {
+  const [message, setMessage] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [category, setCategory] = useState("全部");
+  const [order, setOrder] = useState<ShopOrderLine[]>([]);
+  const [review, setReview] = useState(false);
+  const selected = new Map(order.map(line => [line.itemId, line.qty]));
+  const total = order.reduce((sum, line) =>
+    sum + shopUnitPrice(state, catalogEntry(line.itemId)!) * line.qty, 0);
+  const overBudget = total > state.money;
+  const invalid = quantity !== "all" && (!/^\d+$/.test(quantity) || Number(quantity) < 1 || Number(quantity) > 999);
+  const visibleEntries = review
+    ? order.map(line => catalogEntry(line.itemId)!)
+    : gapShopEntries.filter(entry => category === "全部" || (entry.category || "其他") === category);
+  const changeQuantity = (value: string) => {
+    setQuantity(value);
+    setMessage("");
+  };
+  const toggle = (itemId: number, qty: number) => {
+    setMessage("");
+    if (selected.has(itemId)) {
+      setOrder(order.filter(line => line.itemId !== itemId));
+      if (order.length === 1) setReview(false);
     } else {
-      setMessage(`无法购买：${entry.name}。`);
+      setOrder([...order, { itemId, qty }]);
+    }
+  };
+  const clearOrder = () => {
+    setOrder([]);
+    setReview(false);
+  };
+  const buy = (entry: ShopCatalogEntry, qty: number) => {
+    if (!onBuyCatalogItem) return;
+    const result = onBuyCatalogItem(entry.id, qty);
+    setMessage(result.ok
+      ? `购买成功：${itemDisplayName(entry.id)} ×${result.qty}，花费 ${result.total.toLocaleString()} 円。`
+      : `${itemDisplayName(entry.id)} · ${shopFailure(result.code, entry)}`);
+  };
+  const checkout = () => {
+    if (!onBuyCatalogBatch || !order.length) return;
+    const result = onBuyCatalogBatch(order);
+    if (result.ok) {
+      setMessage(`购买成功：${order.length} 种，共 ${result.qty} 件，花费 ${result.total.toLocaleString()} 円。`);
+      clearOrder();
+    } else {
+      const entry = result.itemId === undefined ? undefined : catalogEntry(result.itemId);
+      setMessage(`${entry ? itemDisplayName(entry.id) + " · " : ""}${shopFailure(result.code, entry)}，整单未扣款。`);
     }
   };
   return (
     <div className="morning-menu__shop" data-testid="morning-gap-shop">
-      <p className="morning-menu__message">{message}</p>
       <div className="morning-menu__shop-tabs" role="tablist" aria-label="商品分类">
-        {categories.map((label) => (
-          <button
-            key={label}
-            type="button"
-            role="tab"
-            aria-selected={category === label}
-            className={category === label ? "is-active" : undefined}
-            onClick={() => setCategory(label)}
-          >
-            {label}
+        {shopCategories.map(label => (
+          <button key={label} type="button" role="tab"
+            aria-selected={!review && category === label}
+            onClick={() => { setReview(false); setCategory(label); }}>
+            {itemCategoryName(label)}
           </button>
         ))}
       </div>
-      <div className="morning-menu__shop-list">
-        {visibleEntries.map((entry) => {
-          const reason = buyDisabledReason(state, entry);
+      <div className="morning-menu__shop-quantity" role="group" aria-label="购买数量设置">
+        <label>数量
+          <input type="number" aria-label="购买数量" inputMode="numeric" min={1} max={999} step={1}
+            value={quantity === "all" ? "" : quantity} placeholder="最多" aria-invalid={invalid}
+            onChange={event => changeQuantity(event.target.value)} />
+        </label>
+        {["1", "5", "10", "20", "50", "all"].map(value => (
+          <button key={value} type="button" aria-pressed={quantity === value}
+            onClick={() => changeQuantity(value)}>{value === "all" ? "最多" : value}</button>
+        ))}
+      </div>
+      <p className="morning-menu__message" role="status">
+        {message || (review ? "取消勾选可移出商品。点击已选或分类返回。" :
+          invalid ? "请输入 1 到 999 的整数。" :
+          quantity === "all" ? "按余额、库存与持有上限，购买单项最多可买的数量。" :
+          "点击购买直接入手，或勾选多种商品后批量购买。")}
+      </p>
+      <div key={review ? "review" : category} className="morning-menu__shop-list" aria-label="商品列表" tabIndex={0}>
+        {visibleEntries.map(entry => {
+          const chosen = selected.get(entry.id);
+          const single = entry.sales === "unique" || entry.sales === "service";
+          const qty = chosen ?? (single ? 1 : quantity === "all"
+            ? Math.max(1, maxShopBuyQuantity(state, entry.id)) : invalid ? 0 : Number(quantity));
+          const quote = quoteShopBuy(state, entry.id, qty);
+          const reason = !qty ? "数量无效" : !quote.ok ? shopFailure(quote.code, entry) : null;
+          const guide = itemGuide(state, entry.id);
           return (
-            <div key={entry.id} className="morning-menu__shop-row">
-              <span className="morning-menu__shop-name">{entry.name}</span>
-              <span className="morning-menu__shop-meta">{entry.category}</span>
-              <span className="morning-menu__shop-meta">{stockText(state, entry)}</span>
-              <span className="morning-menu__shop-price">{entry.price.toLocaleString()}円</span>
-              <button
-                type="button"
-                data-testid="morning-shop-buy"
-                disabled={!!reason || !onBuyCatalogItem}
-                title={reason ?? undefined}
-                onClick={() => buyOne(entry)}
-              >
-                购买1个
-              </button>
+            <div key={entry.id} className="morning-menu__shop-row" data-selected={!!chosen}>
+              <ItemIllustration id={entry.id} explanation={guide.explanation}>
+                <div className="item-inventory__heading">
+                  <span className="morning-menu__shop-name" title={guide.purposes.join("\n")}>{guide.name}</span>
+                  <span className="morning-menu__shop-meta">{itemCategoryName(entry.category)}</span>
+                </div>
+              </ItemIllustration>
+              <span className="morning-menu__shop-meta">
+                {stockText(state, entry)}
+                {!single && <span>持有 {itemCount(state, entry.id)}</span>}
+              </span>
+              <span className="morning-menu__shop-price">
+                {shopUnitPrice(state, entry).toLocaleString()}円
+                {qty > 1 && <span>共 {(quote.unitPrice * qty).toLocaleString()}円</span>}
+              </span>
+              <div className="morning-menu__shop-actions">
+                <button type="button" data-testid="morning-shop-buy" title={reason ?? undefined}
+                  disabled={!!chosen || !!reason || !onBuyCatalogItem} onClick={() => buy(entry, qty)}>
+                  {chosen ? `已选${qty}个` : reason ?? `购买${qty}个`}
+                </button>
+                {onBuyCatalogBatch && <label>
+                  <input type="checkbox" aria-label={`选购${guide.name}`} checked={!!chosen}
+                    disabled={!chosen && !!reason} onChange={() => toggle(entry.id, qty)} />
+                </label>}
+              </div>
             </div>
           );
         })}
       </div>
-    </div>
-  );
-}
-
-function InventoryPanel({
-  state,
-  onUseItem,
-}: {
-  state: GameState;
-  onUseItem?: (itemId: number) => { ok: boolean; message: string };
-}) {
-  const [message, setMessage] = useState("");
-  const usableIds = useMemo(() => new Set(usableMasterConsumables(state).map((item) => item.id)), [state]);
-  const owned = useMemo(
-    () =>
-      Object.entries(state.items ?? {})
-        .map(([id, count]) => ({ id: Number(id), count }))
-        .filter((entry) => entry.count > 0)
-        .sort((a, b) => a.id - b.id),
-    [state.items],
-  );
-  return (
-    <div className="morning-menu__inventory" data-testid="morning-inventory">
-      {owned.length === 0 ? (
-        <p className="morning-menu__note">当前没有持有道具。</p>
-      ) : (
-        owned.map(({ id, count }) => {
-          // 三级 fallback: SHOP_CATALOG(可买物) → items.bundle.csv 全表 → #N
-          const bundle = itemsBundle as { byId: Record<string, { name?: string } | undefined> };
-          const name =
-            catalogEntry(id)?.name ??
-            bundle.byId[String(id)]?.name ??
-            `未命名道具 #${id}`;
-          return (
-            <div key={id} className="morning-menu__list-row">
-              <span>{name}</span>
-              <span>×{count}</span>
-              {usableIds.has(id) && (
-                <button
-                  type="button"
-                  data-testid="morning-inventory-use"
-                  disabled={!onUseItem}
-                  onClick={() => {
-                    const result = onUseItem?.(id);
-                    if (result) setMessage(result.message);
-                  }}
-                >
-                  使用
-                </button>
-              )}
-            </div>
-          );
-        })
-      )}
-      <p className="morning-menu__note">
-        ※ 「使用」只会出现在 COMF490 效果已确定的道具旁；其他道具保留但不会被误消费。
-      </p>
-      {message && <p className="morning-menu__message" data-testid="morning-inventory-message">{message}</p>}
+      {onBuyCatalogBatch && <div className="morning-menu__shop-checkout">
+        <span>所持 {state.money.toLocaleString()}円</span>
+        <span data-over-budget={overBudget}>合计 {total.toLocaleString()}円{overBudget && " · 余额不足"}</span>
+        <button type="button" aria-pressed={review} disabled={!order.length} onClick={() => setReview(!review)}>
+          已选 {order.length} 种
+        </button>
+        <button type="button" disabled={!order.length} onClick={() => { clearOrder(); setMessage(""); }}>清空</button>
+        <button type="button" disabled={!order.length || overBudget} onClick={checkout}>批量购买</button>
+      </div>}
     </div>
   );
 }
@@ -780,6 +779,79 @@ function CollectionPanel({
 }
 
 /** SHOP [111] SHOW_SP_DISH_LIST — learned/practice progress backed by LEARNED_MENU. */
+function TutorialPanel({ state, onRead }: { state: GameState; onRead?: (id: number) => TutorialReadResult | null }) {
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [message, setMessage] = useState("");
+  const progress = tutorialProgress(state);
+  const selected = TUTORIAL_TOPICS.find(topic => topic.id === selectedId);
+  const finishReading = () => {
+    if (!selected || !onRead) return;
+    const result = onRead(selected.id);
+    if (!result) return;
+    setMessage(result.reward?.quantity ? `获得${result.reward.name} ×${result.reward.quantity}。` : `累计研读 ${result.count}。`);
+    setSelectedId(null);
+  };
+  return (
+    <div data-testid="morning-tutorial">
+      <p className="morning-menu__note">累计研读 {progress.count}　·　已领取 {progress.tier}/9 项奖励</p>
+      {progress.next && <p className="morning-menu__note">下次奖励 {progress.next.name} ×{progress.next.quantity}（研读达到 {progress.next.threshold}）</p>}
+      {message && <p role="status" className="morning-menu__message" data-testid="morning-tutorial-message">{message}</p>}
+      {selected ? <section>
+        <h3>{selected.title}</h3>
+        <p>{selected.text}</p>
+        <div className="morning-menu__choice-row">
+          <button type="button" className="morning-menu__choice" disabled={!onRead} onClick={finishReading}>读完，返回目录</button>
+          <button type="button" className="morning-menu__choice" onClick={() => setSelectedId(null)}>返回</button>
+        </div>
+      </section> : <>
+        {[{ start: 100, label: "生活与关系" }, { start: 200, label: "技能与经营" }].map(group => <section key={group.start}>
+          <h3>{group.label}</h3>
+          <div className="morning-menu__choice-row">
+            {TUTORIAL_TOPICS.filter(topic => topic.id >= group.start && topic.id < group.start + 100).map(topic => (
+              <button type="button" key={topic.id} className="morning-menu__choice" onClick={() => { setMessage(""); setSelectedId(topic.id); }}>{topic.title}</button>
+            ))}
+          </div>
+        </section>)}
+      </>}
+    </div>
+  );
+}
+
+function MusicScorePanel({ state }: { state: GameState }) {
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [ownedOnly, setOwnedOnly] = useState(false);
+  const series = MUSIC_SERIES.find(entry => entry.id === selectedId);
+  const count = (scores: readonly { id: number }[]) => scores.filter(score => ownsMusicScore(state, score.id)).length;
+  const completed = MUSIC_SERIES.filter(entry => count(entry.scores) === entry.scores.length).length;
+  return (
+    <div className="morning-menu__inventory" data-testid="morning-music-scores">
+      <p>已收藏 {count(MUSIC_SCORES)}/{MUSIC_SCORES.length} 首 · 完成系列 {completed}/{MUSIC_SERIES.length}</p>
+      {series ? <>
+        <div className="morning-menu__choice-row">
+          <button type="button" className="morning-menu__choice" onClick={() => setSelectedId(null)}>返回系列目录</button>
+          <button type="button" className="morning-menu__choice" aria-pressed={ownedOnly} onClick={() => setOwnedOnly(value => !value)}>{ownedOnly ? "显示全部" : "只看已收藏"}</button>
+        </div>
+        <h3>{series.name}（{count(series.scores)}/{series.scores.length}）</h3>
+        {series.scores.filter(score => !ownedOnly || ownsMusicScore(state, score.id)).map(score => {
+          const owned = ownsMusicScore(state, score.id);
+          return <div key={score.id} className="morning-menu__list-row">
+            <span>{owned ? "✓ " + score.name : "？ 未收藏"}<br /><small>{musicScoreSource(state, score)}</small></span>
+            <span>{owned ? "已取得" : "未取得"}</span>
+          </div>;
+        })}
+        {ownedOnly && count(series.scores) === 0 && <p className="morning-menu__note">这个系列还没有取得乐谱。</p>}
+      </> : <>
+        <p className="morning-menu__note">乐谱是永久收藏。选择系列查看取得条件与曲目进度。</p>
+        <div className="morning-menu__choice-row">
+          {MUSIC_SERIES.map(entry => <button key={entry.id} type="button" className="morning-menu__choice" onClick={() => { setSelectedId(entry.id); setOwnedOnly(false); }}>
+            {entry.name}（{count(entry.scores)}/{entry.scores.length}）
+          </button>)}
+        </div>
+      </>}
+    </div>
+  );
+}
+
 function SpecialDishPanel({ state }: { state: GameState }) {
   const dishes = (dishesBundle as { dishes: Record<string, { name: string; spChara?: number }> }).dishes;
   const rows = Object.values(state.charas)
@@ -802,22 +874,32 @@ function SpecialDishPanel({ state }: { state: GameState }) {
   );
 }
 
-/** SHOP [410] — the currently implemented GATHERING_PRODUCT spot. */
+/** SHOP [410] — the source-derived region and seasonal material pools. */
 function GatheringListPanel({ state }: { state: GameState }) {
-  const power = gatheringPower(state);
+  const groups = gatheringLocations();
+  const [spot, setSpot] = useState(gatheringSpot(state.master.location) || 1);
+  const group = groups.find((entry) => entry.spot === spot) ?? groups[0];
+  const power = gatheringPower(state) + gatheringLandBenefit(state);
   return (
     <div className="morning-menu__inventory" data-testid="morning-gathering-list">
-      <p>采集点 1：镇守之森／妖精的大树　当前采集力 {power}</p>
-      {GATHERING_SPOT_1_ITEMS.map((item) => {
-        const need = Math.floor(Math.sqrt(item.price + 1000));
+      <p>当前采集力（含土地运势）{power}</p>
+      <label className="item-inventory__filters">选择采集地点
+        <select aria-label="采集地点" value={group?.spot ?? 1} onChange={(event) => setSpot(Number(event.target.value))}>
+          {groups.map((entry) => <option value={entry.spot} key={entry.spot}>{entry.locations[0]}{entry.locations.length > 1 ? ` 等 ${entry.locations.length} 处` : ""}</option>)}
+        </select>
+      </label>
+      <p className="morning-menu__note">{group?.locations.join("、")}</p>
+      {group?.items.map((item) => {
+        const need = gatheringDifficulty(state, item);
+        const inSeason = gatheringItemInSeason(state, group.spot, item.id);
         return (
           <div className="morning-menu__list-row" key={item.id}>
             <span>{item.name}</span>
-            <span>{power >= need ? "可发现" : `需要采集力 ${need}`}　持有×{itemCount(state, item.id)}</span>
+            <span>{!inSeason ? "当前季节不可采" : power >= need ? "可发现" : `需要采集力 ${need}`}　持有×{itemCount(state, item.id)}</span>
           </div>
         );
       })}
-      <p className="morning-menu__note">※ 当前仅 spot 1 有完整掉落表；其余地点不会在这里伪造条目。</p>
+      <p className="morning-menu__note">部分地点需满足当地角色的许可条件，稀有素材的难度会受天气影响。</p>
     </div>
   );
 }
@@ -845,6 +927,33 @@ function FishingListPanel({ state }: { state: GameState }) {
   );
 }
 
+/** SHOP [109] — capture records and currently placed traps. */
+function HuntingListPanel({ state }: { state: GameState }) {
+  const captures = state.huntingCaptures ?? {};
+  const traps = state.huntingTraps ?? [];
+  const discovered = HUNTING_CRITTERS.filter(critter => (captures[critter.id] ?? 0) > 0).length;
+  return (
+    <div className="morning-menu__inventory" data-testid="morning-hunting-list">
+      <p>狩猎图鉴：{discovered} / {HUNTING_CRITTERS.length}　已设置陷阱：{traps.length} / 3</p>
+      {traps.length === 0 ? <p>尚未设置狩猎陷阱。</p> : traps.map(trap => (
+        <div className="morning-menu__list-row" key={trap.location}>
+          <span>{trap.location}　{HUNTING_TRAP_TYPES[trap.type].name}</span>
+          <span>{trap.durability <= 0 ? "已损坏" : trap.caughtId !== undefined ? "有猎物上钩" : "等待猎物"}　耐久 {trap.durability}</span>
+        </div>
+      ))}
+      <p className="morning-menu__note">回到设置地点，通过「查看陷阱」收取猎物或回收陷阱。</p>
+      {HUNTING_CRITTERS.map(critter => {
+        const count = captures[critter.id] ?? 0;
+        return <details key={critter.id}>
+          <summary className="morning-menu__list-row"><span>{count > 0 ? critter.name : "？？？"}</span><span>{count > 0 ? `捕获 ×${count}` : "未发现"}</span></summary>
+          {(!count || getMasterAbl(state, ABL_ID.教養) >= 3) && <p>{critter.hint}</p>}
+          {count > 0 && <p>{HUNTING_MEAT_NAMES[critter.meat]} ×{critter.quantity}（基础收获）　{critter.intro}</p>}
+        </details>;
+      })}
+    </div>
+  );
+}
+
 /** SHOP [110] — faithful MUSHI_CAGE / MUSHI_COLLECT read view. */
 function BugListPanel({ state, onRelease, onMaterialize }: { state: GameState; onRelease?: (id: string) => boolean; onMaterialize?: (id: string) => boolean }) {
   const byNum = new Map(BUG_CATALOG.map((bug) => [bug.num, bug]));
@@ -864,14 +973,16 @@ function BugListPanel({ state, onRelease, onMaterialize }: { state: GameState; o
         <ul>
           {cage.map((caught, index) => {
             const bug = byNum.get(caught.bugNum);
-            return <li key={caught.id}>【{index + 1}】{bug?.name ?? `未知虫种 #${caught.bugNum}`}　稀有度{bug?.rarity ?? "?"}　Rank {caught.rank}{caught.gType ? " G型" : ""}{caught.xType ? " X型" : ""}
+            const stats = toBattleBug(caught, 0);
+            return <li key={caught.id}>【{index + 1}】{bug?.name ?? `未知虫种 #${caught.bugNum}`}　稀有度{bug?.rarity ?? "?"}　Lv.{caught.rank} · {rankPercent(caught.rank)}%{caught.gType ? " G型" : ""}{caught.xType ? " X型" : ""}
+              {stats && <span>　体 {stats.maxHp}　攻 {stats.atk}　速 {stats.spd}　</span>}
               {onRelease && <button type="button" onClick={() => onRelease(caught.id)}>放生</button>}
               {onMaterialize && <button type="button" onClick={() => onMaterialize(caught.id)}>做成素材</button>}
             </li>;
           })}
         </ul>
       )}
-      <p>图鉴会在首次捕获时登记；放生/素材化可直接操作。斗虫编队仍将在后续操作页开放。</p>
+      <p>图鉴会在首次捕获时登记。可在这里放生或素材化，选择「斗虫」时可编排出战顺序。</p>
     </div>
   );
 }
@@ -1277,14 +1388,32 @@ function PortraitUpdatePanel({
   state: GameState;
   onSetPortraitVariant?: (charaNum: number, variantId: number) => void;
 }) {
-  const rows = Object.values(state.charas).sort((a, b) => a.charaNum - b.charaNum);
+  const { images } = useLocalPortraits();
+  const [query, setQuery] = useState("");
+  const [importedOnly, setImportedOnly] = useState(false);
+  const search = query.trim().toLowerCase();
+  const imported = (id: number) => {
+    const owner = portraitOwner(state, id);
+    return owner && (images[`${owner}:standing`] || images[`${owner}:face`]);
+  };
+  const rows = Object.values(state.charas)
+    .filter(slot => (!importedOnly || imported(slot.charaNum)) &&
+      [slot.charaNum, slot.name, slot.callName].some(value => String(value ?? "").toLowerCase().includes(search)))
+    .sort((a, b) => a.charaNum - b.charaNum);
   const [selectedChara, setSelectedChara] = useState(rows[0]?.charaNum ?? 0);
   const selected = rows.find((slot) => slot.charaNum === selectedChara) ?? rows[0];
   return (
     <div className="morning-menu__portrait-update" data-testid="morning-portrait-update">
       <p className="morning-menu__message">
-        选择角色后切换其立绘包。选择会保存到角色自身；立绘／颜绘的全局显示类型仍在 OPTION [3] 中切换。
+        内置包随存档保存。点击场景中已选角色，可切换立绘和颜绘。名单头像始终使用颜绘。
       </p>
+      <div className="portrait-library__row">
+        <input type="search" placeholder="角色名或编号" aria-label="搜索立绘角色"
+          value={query} onChange={event => setQuery(event.currentTarget.value)} />
+        <label><input type="checkbox" checked={importedOnly}
+          onChange={event => setImportedOnly(event.currentTarget.checked)} /> 仅已导入</label>
+        <span>{rows.length} 人</span>
+      </div>
       <div className="morning-menu__portrait-update-layout">
         <div className="morning-menu__portrait-roster" role="list" aria-label="立绘更新角色列表">
           {rows.map((slot) => (
@@ -1297,9 +1426,11 @@ function PortraitUpdatePanel({
               }
               data-testid="morning-portrait-character"
               data-chara={slot.charaNum}
+              aria-pressed={slot.charaNum === selected?.charaNum}
               onClick={() => setSelectedChara(slot.charaNum)}
             >
               [{slot.charaNum}] {slot.callName ?? slot.name ?? `角色${slot.charaNum}`}
+              {imported(slot.charaNum) && " · 已导入"}
             </button>
           ))}
         </div>
@@ -1311,7 +1442,7 @@ function PortraitUpdatePanel({
               onSelect={(variantId) => onSetPortraitVariant?.(selected.charaNum, variantId)}
             />
           ) : (
-            <p className="morning-menu__note">当前没有可更新的角色。</p>
+            <p className="morning-menu__note">没有匹配的角色，请调整搜索或筛选条件。</p>
           )}
         </div>
       </div>
@@ -1329,6 +1460,7 @@ export default function MorningMenuScreen({
   onRefreshSlots,
   saveSlots,
   onBuyCatalogItem,
+  onBuyCatalogBatch,
   onUseInventoryItem,
   onSetWakeMinute,
   onSetHomeLocation,
@@ -1341,13 +1473,10 @@ export default function MorningMenuScreen({
   onTogglePantyGapAuto,
   onClaimPantyCollectionBonus,
   onSellPantyDuplicates,
+  onReadTutorialTopic,
   onTriggerManualNarrative,
 }: Props) {
-  // Minimal mode keeps wake/save plus the explicitly requested L3 controls.
-  // The auto-opened initial panel (e.g. gap-shop after night settlement) is
-  // ignored so no shop modal pops up uninvited.
-  const minimal = usePresentationMode() === "minimal";
-  const [panel, setPanel] = useState<PanelKind | null>(() => (minimal ? null : (initialPanel ?? null)));
+  const [panel, setPanel] = useState<PanelKind | null>(() => (initialPanel ?? null));
   const [saveMessage, setSaveMessage] = useState("");
   // 睁眼等待门 — while the background agent-night sidecar (character
   // reflections/diaries) is still running, [100] stays disabled and the
@@ -1419,10 +1548,10 @@ export default function MorningMenuScreen({
         { code: 101, label: "能力显示", onClick: () => setPanel("ability") },
         { code: 104, label: "所持道具一览", onClick: () => setPanel("inventory") },
         { code: 105, label: "收集", onClick: () => setPanel("collection") },
-        { code: 106, label: "入手的乐谱", hidden: true, reason: "乐谱列表尚未接入" },
+        { code: 106, label: "入手的乐谱", onClick: () => setPanel("music-scores") },
         { code: 107, label: "收到的礼物", onClick: () => setPanel("gifts") },
         { code: 108, label: "钓鱼列表", onClick: () => setPanel("fishing-list") },
-        { code: 109, label: "狩猎兽列表", hidden: true, reason: "狩猎列表尚未接入" },
+        { code: 109, label: "狩猎兽列表", onClick: () => setPanel("hunting-list") },
         { code: 110, label: "捕虫列表", onClick: () => setPanel("bug-list") },
         { code: 111, label: "固有料理列表", onClick: () => setPanel("special-dishes") },
         { code: 112, label: "战斗履历列表", hidden: true, reason: "弹幕玩法已接入，但战斗履历尚未持久化" },
@@ -1446,9 +1575,9 @@ export default function MorningMenuScreen({
         { code: 300, label: "档案操作", onClick: () => setPanel("save") },
         { code: 3333, label: "日历", onClick: () => setPanel("calendar") },
         { code: 400, label: "OPTION", onClick: () => setPanel("option") },
-        { code: 420, label: "单独指导", hidden: true, reason: "指导系统尚未接入" },
-        { code: 113, label: "手动触发故事（L3）", onClick: () => setPanel("manual-narrative"), disabled: !l3Available || !onTriggerManualNarrative, reason: !l3Available ? "需要同时开启 AI、L3 叙事导演与 Agent Runtime" : undefined },
-        { code: 114, label: "L3 剧情状态 / 调试", onClick: () => setPanel("l3-status") },
+        { code: 420, label: "单独指导", onClick: () => setPanel("tutorial") },
+        { code: 113, label: "写下故事的开头", onClick: () => setPanel("manual-narrative"), disabled: !l3Available || !onTriggerManualNarrative, reason: !l3Available ? "需要同时开启 AI、L3 叙事导演与 Agent Runtime" : undefined },
+        { code: 114, label: "故事手记", onClick: () => setPanel("l3-status") },
         { code: 600, label: "卖出筹码", hidden: true, reason: "筹码/赌场兑换尚未接入" },
         { code: 666, label: "幻想乡之主", hidden: true, reason: "DLC 暂不做", dlc: true },
       ],
@@ -1463,7 +1592,7 @@ export default function MorningMenuScreen({
           <span>
             第{day}日（{weekday}）　{dateLabel}　{timeText(state)} {tz ? `(${tz})` : ""}
           </span>
-          {!minimal && <span>所持金：￥{state.money.toLocaleString()}</span>}
+          <span>所持金：￥{state.money.toLocaleString()}</span>
         </div>
         <div className="morning-menu__rule" />
 
@@ -1477,19 +1606,9 @@ export default function MorningMenuScreen({
           />
         )}
 
-        {minimal ? (
-          /* Minimal wake-up page: wake/save and L3 generation/diagnostics. */
-          <div className="morning-menu__minimal-actions" data-testid="morning-minimal-actions">
-            <CommandButton command={{ code: 100, label: "睁开眼睛", onClick: onOpenEyes, disabled: nightRunning, reason: nightRunning ? "少女祈祷中，请稍候…" : undefined }} />
-            <CommandButton command={{ code: 300, label: "档案操作", onClick: () => setPanel("save") }} />
-            <CommandButton command={{ code: 113, label: "手动触发故事（L3）", onClick: () => setPanel("manual-narrative"), disabled: !l3Available || !onTriggerManualNarrative, reason: !l3Available ? "需要同时开启 AI、L3 叙事导演与 Agent Runtime" : undefined }} />
-            <CommandButton command={{ code: 114, label: "L3 剧情状态 / 调试", onClick: () => setPanel("l3-status") }} />
-          </div>
-        ) : (
-          <>
         <div className="morning-menu__bars">
           {["体力", "気力", "TSP", "精力"].map((label) => (
-            <StatLine key={label} state={state.master.state} label={label} />
+            <StatMeter key={label} label={label} {...getNamedStat(state.master.state, label)} cells={28} />
           ))}
         </div>
 
@@ -1512,8 +1631,6 @@ export default function MorningMenuScreen({
         {menuSections.map((section) => (
           <CommandSection key={section.title} title={section.title} commands={section.commands} />
         ))}
-          </>
-        )}
         {saveMessage && (
           <p className="morning-menu__save-message" data-testid="morning-save-message">
             {saveMessage}{savedText ? `（上次保存：${savedText}）` : ""}
@@ -1538,14 +1655,17 @@ export default function MorningMenuScreen({
           </PanelShell>
         )}
         {panel === "gap-shop" && (
-          <PanelShell title="隙间商店" onClose={() => setPanel(null)}>
-            <GapShopPanel state={state} onBuyCatalogItem={onBuyCatalogItem} />
+          <PanelShell title="隙间商店" variant="shop" onClose={() => setPanel(null)}>
+            <GapShopPanel state={state} onBuyCatalogItem={onBuyCatalogItem} onBuyCatalogBatch={onBuyCatalogBatch} />
           </PanelShell>
         )}
         {panel === "inventory" && (
           <PanelShell title="所持道具一览" onClose={() => setPanel(null)}>
-            <InventoryPanel state={state} onUseItem={onUseInventoryItem} />
+            <InventoryPanel state={state} onUseItem={onUseInventoryItem} morning />
           </PanelShell>
+        )}
+        {panel === "tutorial" && (
+          <PanelShell title="单独指导" onClose={() => setPanel(null)}><TutorialPanel state={state} onRead={onReadTutorialTopic} /></PanelShell>
         )}
         {panel === "collection" && (
           <PanelShell title="收集" onClose={() => setPanel(null)}>
@@ -1557,6 +1677,9 @@ export default function MorningMenuScreen({
             />
           </PanelShell>
         )}
+        {panel === "music-scores" && (
+          <PanelShell title="入手的乐谱" onClose={() => setPanel(null)}><MusicScorePanel state={state} /></PanelShell>
+        )}
         {panel === "special-dishes" && (
           <PanelShell title="固有料理列表" onClose={() => setPanel(null)}><SpecialDishPanel state={state} /></PanelShell>
         )}
@@ -1566,27 +1689,15 @@ export default function MorningMenuScreen({
         {panel === "fishing-list" && (
           <PanelShell title="钓鱼列表" onClose={() => setPanel(null)}><FishingListPanel state={state} /></PanelShell>
         )}
+        {panel === "hunting-list" && (
+          <PanelShell title="狩猎兽列表" onClose={() => setPanel(null)}><HuntingListPanel state={state} /></PanelShell>
+        )}
         {panel === "bug-list" && (
           <PanelShell title="捕虫列表" onClose={() => setPanel(null)}>
             <BugListPanel state={state} onRelease={onReleaseBug} onMaterialize={onMaterializeBug} />
           </PanelShell>
         )}
-        {panel === "save" && (minimal ? (
-          /* Minimal: the save slots render inline in the page — no modal box. */
-          <div className="morning-menu__inline-save" data-testid="morning-inline-save">
-            <h3 className="morning-menu__field-title">SAVE / LOAD（3 存档位）</h3>
-            <SavePanel
-              currentInfo={formatSaveInfo(state)}
-              slots={saveSlots}
-              onRefresh={onRefreshSlots}
-              onSave={saveToSlot}
-              onLoad={onLoadSlot ? loadFromSlot : undefined}
-            />
-            <button type="button" className="morning-menu__choice" data-testid="morning-inline-save-close" onClick={() => setPanel(null)}>
-              [收起]
-            </button>
-          </div>
-        ) : (
+        {panel === "save" && (
           <PanelShell title="SAVE / LOAD（3 存档位）" onClose={() => setPanel(null)}>
             <SavePanel
               currentInfo={formatSaveInfo(state)}
@@ -1596,7 +1707,7 @@ export default function MorningMenuScreen({
               onLoad={onLoadSlot ? loadFromSlot : undefined}
             />
           </PanelShell>
-        ))}
+        )}
         {panel === "calendar" && (
           <PanelShell title="日历" variant="calendar" onClose={() => setPanel(null)}>
             <CalendarPanel state={state} />
@@ -1643,7 +1754,7 @@ export default function MorningMenuScreen({
           </PanelShell>
         )}
         {panel === "manual-narrative" && (
-          <PanelShell title="手动触发故事（L3 叙事导演）" onClose={() => setPanel(null)}>
+          <PanelShell title="写下故事的开头" onClose={() => setPanel(null)}>
             <ManualNarrativePanel
               state={state}
               onTriggerNarrative={onTriggerManualNarrative ?? (async () => false)}

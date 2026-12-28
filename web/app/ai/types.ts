@@ -19,10 +19,14 @@ export interface AiSettings {
    * authored lines become bounded style reference and AI supplies the visible
    * dialogue. Provider/validation failure restores the authored lines. */
   fullAiKojoEnabled: boolean;
+  /** Opt into single-scene GM presentation for L1 command responses as well. */
+  gmCommandsEnabled?: boolean;
   /** Independent opt-in: free chat can settle bounded favor/trust deltas. */
   relationshipChangesEnabled?: boolean;
   /** Default-off closed accompaniment/invitation decisions after chat or command kojo. */
   dialogueActionsEnabled?: boolean;
+  continuationEnabled?: boolean;
+  personalPlansEnabled?: boolean;
   dialogueActionProvider?: "chat" | "jev";
   /** Shared JEV classification key (diary and optional dialogue actions), never the L1 provider key. */
   dialogueActionApiKey?: string;
@@ -31,6 +35,8 @@ export interface AiSettings {
   stateTopics?: unknown;
   /** Disposable initiative prose shown directly on the current scene. */
   ambientEnabled: boolean;
+  sceneTracesEnabled?: boolean;
+  sceneTraceLimit?: number;
   /** S2 single-character off-screen experience materialization. */
   lazyMaterializationEnabled: boolean;
   /** S5/S6 bounded short-event selection and story-expression route. */
@@ -41,7 +47,7 @@ export interface AiSettings {
   /** Daytime L2 mind reaction. Facts remain synchronous when this is off. */
   daytimeReactionEnabled?: boolean;
   narrativeFrequency: "sparse" | "moderate" | "frequent";
-  /** AI-authored connective prose for the deterministic radio forecast. */
+  /** L1 radio host scripts from public station briefs and weather facts. */
   radioEnabled: boolean;
   /** EVENT_COUNTER action selection by AI (pool-member picks only; the
    *  deterministic weighted draw stays the fallback and the validator). This
@@ -144,6 +150,15 @@ export interface PrepareAiWitnessKojoInput {
 }
 
 export interface AiCompletionRequest {
+  /** Local routing and receipt. Never copied from a model response. */
+  sceneTurn?: import("./scene-narration.js").SceneTurn;
+  sceneCommand?: boolean;
+  gm?: import("./scene-narration.js").GmScene;
+  /** Local menu order for this request. Never accepted from response JSON. */
+  choiceDiagonal?: 0 | 1;
+  choiceEffectLimits?: import("../../../modernization/runtime/state/dialogue-choice.js").ChoiceEffects;
+  /** Local allowlist for short, public replies in the same scene. */
+  sceneSpeakers?: readonly number[];
   stateContext?: {
     canQuery: boolean;
     topics: Array<{ id: string; label: string }>;
@@ -187,16 +202,24 @@ export interface AiProvider {
 }
 
 export interface AiGeneratedLine {
+  /** Validated, client-issued receipt immediately before this paragraph. */
+  gmCheck?: import("../../../modernization/runtime/story/table-checks.js").TableCheck;
+  performance?: import("../../../modernization/schemas/dialogue-performance.js").DialoguePerformance;
+  /** Presentation only. These lines have no authority over the main speaker's receipts. */
+  replies?: { speakerId: number; text: string; performance?: AiGeneratedLine["performance"] }[];
   text: string;
   form: "PRINTFORML" | "PRINTFORMDL";
   /** Optional current responses. Story-bound selections feed narrative
    * evidence; gameplay effects and accepted hook responses remain Runtime-owned. */
   aiChoice?: {
+    diagonal?: 0 | 1;
     /** Optional current Arc; publication binds its Runtime revision. */
     storyArcId?: string;
     options: Array<{
       label: string;
-      lines: Array<{ text: string; form: "PRINTFORML" | "PRINTFORMDL" }>;
+      effects?: import("../../../modernization/runtime/state/dialogue-choice.js").ChoiceEffects;
+      action?: import("../../../modernization/runtime/agent/action-offers.js").AgentActionProposalV1;
+      lines: Array<Pick<AiGeneratedLine, "text" | "form" | "performance">>;
     }>;
   };
 }
@@ -216,10 +239,14 @@ interface AiInteractionHistoryBase {
   participantIds: number[];
   witnessIds: number[];
   visibleLines: string[];
+  everydayBeat?: number;
+  everydaySource?: string;
 }
 
 export interface AiCommandHistoryEntry extends AiInteractionHistoryBase {
   source: "command";
+  /** Local presence only. Does not grant access to the command transcript. */
+  everydayObserver?: number;
   target: number;
   targetName: string;
   commandNo: number;
@@ -227,12 +254,16 @@ export interface AiCommandHistoryEntry extends AiInteractionHistoryBase {
   outcome: "ok" | "blocked" | "noop";
   visibleEvents: string[];
   aiLines: string[];
+  /** Ephemeral display forms aligned to visibleLines, never to unselected choices. */
+  visibleForms?: (AiGeneratedLine["form"] | undefined)[];
+  /** Owner-bound dialogue archive session, when one was prepared for this turn. */
+  memorySessionId?: string;
 }
 
 export interface AiAmbientHistoryEntry extends AiInteractionHistoryBase {
   source: "ambient";
   mode: AmbientInitiativeMode;
-  trigger: AmbientInitiativeTrigger;
+  trigger: AmbientInitiativeTrigger | ArrivalTrigger;
   initiativeKind: AmbientInitiativeKind;
 }
 
@@ -247,7 +278,7 @@ export interface AiDebugEntry {
   dialogueActionResult?: unknown;
   requestId: string;
   createdAt: number;
-  feature: "command-kojo" | "counter-kojo" | "ai-chat" | "witness-kojo" | "ambient-initiative" | "agent-materialization" | "agent-daytime" | "agent-diary" | "narrative-director";
+  feature: "command-kojo" | "counter-kojo" | "ai-chat" | "witness-kojo" | "ambient-initiative" | "scene-traces" | "continuation" | "agent-materialization" | "agent-daytime" | "agent-diary" | "narrative-director" | "local-play";
   target?: number;
   commandNo?: number;
   participants?: number[];
@@ -272,6 +303,11 @@ export interface AiDebugEntry {
 }
 
 export interface PreparedAiKojoRequest {
+  /** Local, one-shot authority. Never serialized into the provider request. */
+  playerEffects?: import("../../../modernization/runtime/ai-state/player-effects.js").PlayerEffectGrant;
+  everyday?: "conversation" | "woven" | "after";
+  everydaySpeaker?: string;
+  everydayPlan?: import("./everyday-scene.js").EverydayPlan;
   storyGrants?: import("../../../modernization/runtime/story/interaction-progress.js").StoryInteractionGrantV1[];
   storyEvidenceOrigin?: { tick: number; location: string };
   preparationMs?: number;
@@ -305,14 +341,17 @@ export interface PreparedAiKojoRequest {
 export type SceneAmbientForm = "speech" | "action";
 
 export interface SceneAmbientLine {
+  performance?: AiGeneratedLine["performance"];
   participantId: number;
   form: SceneAmbientForm;
   text: string;
 }
 
+export type ArrivalTrigger = "player-arrived" | "npc-entered";
+
 export interface SceneAmbientEntry {
   requestId: string;
-  trigger: AmbientInitiativeTrigger;
+  trigger: AmbientInitiativeTrigger | ArrivalTrigger;
   mode: AmbientInitiativeMode;
   kind: AmbientInitiativeKind;
   participantIds: number[];

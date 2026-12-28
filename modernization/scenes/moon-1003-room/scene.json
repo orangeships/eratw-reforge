@@ -1,0 +1,43 @@
+{
+  "id": "moon-1003-room",
+  "location": "月之世界:玉兎街",
+  "displayName": "月之世界 玉兎街",
+  "intro": "月之世界:玉兎街。",
+  "exits": [
+    {
+      "commandNo": 100008,
+      "toLocation": "月之世界:月之都",
+      "label": "前往 月之都"
+    },
+    {
+      "commandNo": 100009,
+      "toLocation": "月之世界:鈴瑚宅",
+      "label": "前往 鈴瑚宅"
+    },
+    {
+      "commandNo": 100010,
+      "toLocation": "月之世界:清蘭宅",
+      "label": "前往 清蘭宅"
+    },
+    {
+      "commandNo": 100011,
+      "toLocation": "月之世界:吃飯処",
+      "label": "前往 吃飯処"
+    },
+    {
+      "commandNo": 100012,
+      "toLocation": "月之世界:甘味処",
+      "label": "前往 甘味処"
+    },
+    {
+      "commandNo": 100013,
+      "toLocation": "月之世界:桃林",
+      "label": "前往 桃林"
+    },
+    {
+      "commandNo": 100014,
+      "toLocation": "月之世界:広場",
+      "label": "前往 広場"
+    }
+  ]
+}

@@ -44,10 +44,7 @@
  * **DEFERRED (documented — same posture as apologize.ts):**
  *   - `TFLAG:192` force arms + `TFLAG:193 == -2 → RETURN -1` (CASE 0 only).
  *   - `TFLAG:102` 先制 `MAX(TFLAG:193,2)` (ERB 65) — not passed → 0.
- *   - `TFLAG:理性削り=1` / `TFLAG:信頼度管理=-3` (ERB 16-18) — trust/reason
- *     subsystems not modeled.
  *   - HITOKE 公共の場/CAN_SEE arms — see `sekuhara.ts` header.
- *   - GET_SUCCESS_RATE unimported TALENT terms — see `sekuhara.ts` header.
  *   - 美宵 (charaNum 134) work exception (ERB 134) — modeled (行動==5
  *     blocks unless target is 134), but the trial has only 霊夢.
  */
@@ -75,8 +72,10 @@ import {
   kojoForcedFailure,
 } from "../../state/sekuhara.js";
 import { applySourceCheck } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import { collectCommandKojo } from "../command-kojo.js";
 import { applyKojoEffects } from "../../kojo/effects.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
 import { getTflag, setTflag, TFLAG_ID } from "../../state/tflag.js";
 import { ROOM_CATALOG_BY_LOCATION } from "../../world/room-catalog.js";
 
@@ -271,13 +270,17 @@ export const gropeButtHandlerEntry: HandlerEntry = {
 
     // ----- Outcome roll + 親密 bracket + floor (ERB 9-63, 68-78) -----
     // ERB 65: 先制 MAX(TFLAG:193,2) — TFLAG:102 not passed → deferred.
-    const rate = getSuccessRate(target, master);
+    const rate = getSuccessRate(target, master, next);
     const { sources, tflag193, favorBias } = assembleGropeButtSources(
       target,
       ctx.rng,
       rate,
     );
-    setTflag(next, 193, tflag193);
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, tflag193);
+    if (allowOriginalEffects(next)) {
+      setTflag(next, TFLAG_ID.理性削り, 1);
+      setTflag(next, TFLAG_ID.信頼度管理, -3);
+    }
 
     // ----- HITOKE(1): 露出×2, 反感×2 (ERB 81-84) -----
     if (hitoke(next)) {
@@ -295,14 +298,16 @@ export const gropeButtHandlerEntry: HandlerEntry = {
     });
 
     // ----- DOWNBASE 気力 50 / master 気力 50 (ERB 14-15) -----
-    target.state.BASE[BASE_ID.気力] = (target.state.BASE[BASE_ID.気力] ?? 0) - 50;
-    setMasterBase(next, BASE_ID.気力, (getMasterBase(next, BASE_ID.気力) ?? 0) - 50);
+    const prepaid = {
+      target: payBaseCosts(target, { [BASE_ID.気力]: 50 }),
+      master: payBaseCosts(next.master, { [BASE_ID.気力]: 50 }),
+    };
 
     // ----- TIME += 10 (ERB 108) -----
     advanceTimeTicks(next, 10);
 
     // ----- Settle SOURCE → PALAM → 好感度 (favorBias = TFLAG:97 LOCAL) -----
-    const settled = applySourceCheck(next, ctx.target, sources, favorBias);
+    const settled = applySourceCheck(next, ctx.target, sources, favorBias, 0, prepaid);
 
     const tierWord =
       tflag193 === 1 ? "失败了，" : tflag193 === 3 ? "大成功，" : "";

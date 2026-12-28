@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-823-room",
+  "location": "守矢神社:空室",
+  "displayName": "守矢神社 空室",
+  "intro": "守矢神社:空室。",
+  "exits": [
+    {
+      "commandNo": 80079,
+      "toLocation": "守矢神社:土間",
+      "label": "前往 土間"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "village-bankei",
+  "location": "人間之里:蛮奇的房間",
+  "displayName": "人間之里 蛮奇的房間",
+  "intro": "长屋中蛮奇的房间，有些异样的气息。",
+  "exits": [
+    {
+      "commandNo": 12092,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    }
+  ]
+}

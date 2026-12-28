@@ -1,0 +1,13 @@
+{
+  "id": "moon-1013-room",
+  "location": "月之世界:八百屋",
+  "displayName": "月之世界 八百屋",
+  "intro": "月之世界:八百屋。",
+  "exits": [
+    {
+      "commandNo": 100031,
+      "toLocation": "月之世界:広場",
+      "label": "前往 広場"
+    }
+  ]
+}

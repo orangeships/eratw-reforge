@@ -1,0 +1,33 @@
+{
+  "id": "sanchou-838-room",
+  "location": "比那名居邸:比那名居邸居間",
+  "displayName": "比那名居邸 比那名居邸居間",
+  "intro": "比那名居邸:比那名居邸居間。",
+  "exits": [
+    {
+      "commandNo": 80105,
+      "toLocation": "比那名居邸:比那名居邸土間",
+      "label": "前往 比那名居邸土間"
+    },
+    {
+      "commandNo": 80106,
+      "toLocation": "比那名居邸:比那名居邸和室",
+      "label": "前往 比那名居邸和室"
+    },
+    {
+      "commandNo": 80107,
+      "toLocation": "比那名居邸:天子私室",
+      "label": "前往 天子私室"
+    },
+    {
+      "commandNo": 80108,
+      "toLocation": "比那名居邸:衣玖私室",
+      "label": "前往 衣玖私室"
+    },
+    {
+      "commandNo": 80109,
+      "toLocation": "比那名居邸:比那名居邸庫房",
+      "label": "前往 比那名居邸庫房"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "shrine-ruins-hallway2",
+  "location": "神社:夢幻遺跡・二階通路",
+  "displayName": "夢幻遺跡 二階通路",
+  "intro": "遗迹二楼的通路，通向舰桥与各资料室、研究室。",
+  "exits": [
+    { "commandNo": 10822, "toLocation": "神社:夢幻遺跡・一階通路", "label": "返回 一階通路" },
+    { "commandNo": 10824, "toLocation": "神社:夢幻遺跡・艦橋", "label": "前往 艦橋" },
+    { "commandNo": 10826, "toLocation": "神社:夢幻遺跡・第一資料室", "label": "前往 第一資料室" },
+    { "commandNo": 10828, "toLocation": "神社:夢幻遺跡・研究室", "label": "前往 研究室" },
+    { "commandNo": 10830, "toLocation": "神社:夢幻遺跡・第二資料室", "label": "前往 第二資料室" },
+    { "commandNo": 10832, "toLocation": "神社:夢幻遺跡・倉庫", "label": "前往 倉庫" }
+  ],
+  "backgroundImage": "scenes/shrine-ruins-hallway2.webp"
+}

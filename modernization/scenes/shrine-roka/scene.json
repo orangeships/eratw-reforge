@@ -1,0 +1,47 @@
+﻿{
+  "id": "shrine-roka",
+  "location": "神社:走廊",
+  "displayName": "博麗神社 走廊",
+  "intro": "木制走廊连接各个房间。光影在地板上晃动。",
+  "exits": [
+    {
+      "commandNo": 10729,
+      "toLocation": "神社:厨房",
+      "label": "前往 厨房"
+    },
+    {
+      "commandNo": 10730,
+      "toLocation": "神社:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 10731,
+      "toLocation": "神社:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 10744,
+      "toLocation": "神社:脱衣所",
+      "label": "前往 脱衣所"
+    },
+    {
+      "commandNo": 10752,
+      "toLocation": "神社:大的倉庫",
+      "label": "前往 大的倉庫"
+    },
+    {
+      "commandNo": 10792,
+      "toLocation": "神社:小的倉庫",
+      "label": "前往 小的倉庫"
+    },
+    {
+      "commandNo": 10754,
+      "toLocation": "神社:小人的虫籠",
+      "label": "前往 小人的虫籠"
+    },
+    { "commandNo": 10797, "toLocation": "神社:廁所", "label": "前往 廁所" },
+    { "commandNo": 10835, "toLocation": "神社:倉庫", "label": "前往 倉庫" },
+    { "commandNo": 10839, "toLocation": "神社:贝子的暂居处", "label": "前往 贝子的暂居处" }
+  ],
+  "backgroundImage": "scenes/shrine-roka.webp"
+}

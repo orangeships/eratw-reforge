@@ -36,6 +36,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ping,
             ai_proxy::ai_http_request,
+            ai_proxy::ai_http_stream,
             project::validate_project_path,
             project::validate_kojo_source_path,
             manifest::get_manifest,

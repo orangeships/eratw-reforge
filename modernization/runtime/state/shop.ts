@@ -1,69 +1,32 @@
 /**
- * Phase 7 (P4) — SHOP_ITEM 商店 buy mechanics + stock model, faithful to
- * `ERB/SHOP関連/SHOP_ITEM.ERB` + `ERB/COMMON.ERB:@ITEMSTOCK` +
- * `ERB/SHOP関連/ITEMDATA.ERB`.
+ * ITEMDATA / SHOP_ITEM — the shared purchase catalog and deterministic stock.
+ * Normal mail-order and village shops use actual Item.csv ids and prices.
+ * Some event food and medicine entries also remain available through the
+ * modern gap shop so existing acquisition paths stay playable.
  *
- * The shop in eraTW is a UI *mode* (`SHOP.ERB`), not a COMF command, so —
- * consistent with P1 (ITEM) and P2 (扫地奖励) — this slice ports the
- * **buy mechanics + stock model** as a pure runtime module. The shop-UI-
- * mode wiring (item grid, category filter, ASK_YN confirm) is a Web-layer
- * concern, deferred. This is the "丰富花钱系统" plumbing: `itemStock` (the
- * buyability gate), `shopBuy` (the atomic stock+money+item move), and
- * `restock` (day-end 店補充).
- *
- * Ported faithfully:
- *   - **`itemStock`** (`@ITEMSTOCK`, COMMON.ERB:10-25) — the 5-code gate,
- *     in era's exact order: 1 no-item, 4 sealed (`ITEMSALES=-2`), 2 sold
- *     out (`ITEMSALES=-1`), 3 can't-afford (`MONEY < 値段`), 5 at cap
- *     (`ITEM ≥ 999`), else 0 ok. `値段` is the per-unit discounted price.
- *   - **`shopBuy`** — unifies `@SHOP_ASK` (single, ERB 223-240) and
- *     `@ITEM_MATOMEGAI` (bulk, ERB 251-287): per-unit discount
- *     `trunc(price*(100-割引)/100)` BEFORE ×qty (era truncation point),
- *     per-unit ITEMSTOCK gate, bulk money gate (`値段*qty > MONEY`),
- *     bulk cap gate (`ITEM+qty > 999`), then `MONEY -= 値段*qty`,
- *     `ITEM += qty` (via `addItem`, 999 cap), and stock update by SALES
- *     kind (unique → -1 sold out; limited → decrement, -1 when depleted;
- *     infinite → unchanged — mirroring `ITEMDATA "SALES"` refresh).
- *   - **`restock`** (`@お店に入荷`, SHOP_ITEM.ERB:436-446) —
- *     `≥max → no-op; -1/0 → amount; else min(cur+amount, max)`.
- *
- * **Catalog** — a hand-transcribed faithful subset of `ITEMDATA.ERB`'s
- * 通信販売 purchasable set (real ids/prices from `CSV/Item.csv`), covering
- * the three SALES kinds + both buy paths:
- *   - 消耗品 (infinite, SALES=99): 潤滑液/避孕套/口服避孕薬/绷帯/营养饮料.
- *   - 食材 (limited, restocked): 平价/优质/高级食材/甜味料.
- *   - 素質 (unique, buy-once): 【技巧UP】.
- *
- * **Deferred** (documented, same posture as gathering.ts):
- *   - The rest of the 通信販売 catalog (調教道具/日用品/酒/魔法 + all
- *     specialized shops 酒屋/八百屋/花屋/食料品店/河童の道具屋 — P6 multi-map).
- *   - `@ITEM_CARTON` (fixed-qty carton buy with partial-clamp, ERB 297-323)
- *     — shopBuy mirrors @ITEM_MATOMEGAI (reject-on-cap) only.
- *   - Conditional sealing predicates (媚薬/利尿剤 `ABL:教養<2 → -2`;
- *     【技巧UP】 `ABL:技巧≥5 → -2`; 【汚臭耐性UP】 cap) — the `ITEMDATA
- *     "SALES"` refresh loop that sets `ITEMSALES=-2` from ABL/TALENT.
- *     Tests seed `itemSales[id]=-2` directly to exercise the SEALED path.
- *   - The modeled limited-stock catalog is replenished by
- *     `restockAllShopsAtDayEnd`, wired into `runDayEnd` as the modern
- *     `SHOP_EVENTTURNEND` boundary.
- *   - 素質-buy side effects (【技巧UP】 `ABL:技巧++`, 【汚臭耐性UP】
- *     `TALENT++`, 【施虐狂DOWN】 JUEL/EXP resets — ERB 460-547). shopBuy
- *     grants the ITEM only; the stat mutation is a separate deferred step.
- *   - MAGIC_DLC shop branches (魔法 category, RANDSF restock).
- *   - `NOITEM` debug flag, 割引 (discount) source (住環境設定/特典).
- *   - `金額表示` (yen formatting) — UI concern.
+ * Single-purchase goods refresh from possession, stat services refresh from
+ * their ability/talent gate, and bulk stock checks precede every debit. Daily
+ * restocking covers food, seedlings and vegetables; wood and magic DLC are
+ * outside the current catalog scope.
  */
 
-import type { GameState } from "./game-state.js";
-import { addItem } from "./items.js";
-import { ABL_ID, EXP_ID, PALAM_ID, TALENT_ID } from "./settlement.js";
+import { cloneGameState, type GameState } from "./game-state.js";
+import { addItem, ITEM_ID, itemCount, removeItem } from "./items.js";
+import { ABL_ID, EXP_ID, PALAM_ID, TALENT_ID } from "./settlement-ids.js";
+import { createRng } from "../command/rng.js";
+import { dateOf, SEASON_SPRING, seasonOf } from "../world/calendar.js";
+import { hasMarriageCommitment } from "./engagement.js";
 
 // ---------------------------------------------------------------------------
 // Catalog — hand-transcribed faithful subset of ITEMDATA.ERB 通信販売.
 // ---------------------------------------------------------------------------
 
 /** How an item's shop stock (`ITEMSALES`) behaves — `ITEMDATA "SALES"`. */
-export type SalesKind = "infinite" | "unique" | "limited";
+export type SalesKind = "infinite" | "unique" | "limited" | "service";
+
+function whiteDaySalesGate(state: Readonly<GameState>): -2 | undefined {
+  return seasonOf(state.time) !== SEASON_SPRING || dateOf(state.time) > 14 ? -2 : undefined;
+}
 
 export interface ShopCatalogEntry {
   id: number;
@@ -73,15 +36,16 @@ export interface ShopCatalogEntry {
   sales: SalesKind;
   /** `ITEMDATA "TYPE:"` category (消耗品/食材/素質/…). */
   category: string;
+  /** One empty container exchanged for each filled item purchased. */
+  exchangeItemId?: number;
   /**
-   * 素質/conditional purchases: run by `shopBuy` right after `addItem`,
-   *  mirroring `ITEMDATA "購入"`'s post-grant stat mutations (ERB 460-547).
+   * Conditional purchase effects, run by `shopBuy` as part of settlement,
+   * mirroring `ITEMDATA "購入"` (ERB 460-547).
    *  E.g. 【技巧UP】→ `ABL:技巧++`, 【禁断的知識】→ `TALENT=1`.
    */
   onBuy?: (state: GameState) => void;
   /**
-   * `ITEMDATA "SALES"` conditional gate override for 素質 (the SALES refresh
-   *  loop is deferred, so the buy-condition is evaluated here instead):
+   * `ITEMDATA "SALES"` conditional gate evaluated against live state:
    *  - `-2` → SEALED (条件不満, e.g. 技巧 already ≥ cap),
    *  - `-1` → SOLD_OUT (already owned, e.g. 禁断的知識),
    *  - `undefined` → fall back to `itemSales`.
@@ -90,9 +54,8 @@ export interface ShopCatalogEntry {
 }
 
 /**
- * 通信販売 purchasable subset. Prices from `CSV/Item.csv`. Covers all three
- * SALES kinds (infinite/unique/limited) and both buy paths (bulk/single).
- * The full catalog (調教道具/日用品/酒/魔法 + specialized shops) is deferred.
+ * Common purchasable items with prices from `CSV/Item.csv`. Includes the
+ * non-DLC mail-order inventory and the additional shared merchant goods.
  */
 export const SHOP_CATALOG: readonly ShopCatalogEntry[] = [
   // 消耗品 — infinite stock (ITEMDATA "SALES" returns 99).
@@ -100,6 +63,7 @@ export const SHOP_CATALOG: readonly ShopCatalogEntry[] = [
   { id: 45, name: "避孕套", price: 100, sales: "infinite", category: "消耗品" },
   { id: 49, name: "口服避孕薬", price: 2000, sales: "infinite", category: "消耗品" },
   { id: 520, name: "绷帯", price: 1000, sales: "infinite", category: "消耗品" },
+  { id: ITEM_ID.即時結界, name: "即时结界", price: 10000, sales: "infinite", category: "消耗品" },
   { id: 501, name: "营养饮料", price: 3000, sales: "infinite", category: "消耗品" },
   // 食材 — limited stock, restocked at day-end (SHOP_EVENTTURNEND).
   { id: 81, name: "平价食材", price: 300, sales: "limited", category: "食材" },
@@ -109,7 +73,36 @@ export const SHOP_CATALOG: readonly ShopCatalogEntry[] = [
   // Unique 日用品/素質 — buy-once (ITEMDATA "SALES": 0 if !owned, -1 if owned).
   { id: 25, name: "昆虫采集套装", price: 7000, sales: "unique", category: "日用品" },
   { id: 37, name: "钓鱼竿", price: 3000, sales: "unique", category: "日用品" },
-  { id: 63, name: "【技巧UP】", price: 5000, sales: "unique", category: "素質",
+  { id: 19, name: "测定仪", price: 30000, sales: "unique", category: "日用品" },
+  { id: ITEM_ID.結婚指輪, name: "结婚戒指", price: 1000000, sales: "unique", category: "特殊", salesGate: state => hasMarriageCommitment(state) ? -1 : undefined },
+  { id: ITEM_ID.防音墙, name: "防音墙", price: 9999, sales: "unique", category: "家具" },
+  { id: ITEM_ID.女僕服, name: "女仆服", price: 5000, sales: "unique", category: "服装" },
+  { id: ITEM_ID.護士服, name: "护士服", price: 5000, sales: "unique", category: "服装" },
+  { id: ITEM_ID.聖誕服, name: "圣诞服", price: 5000, sales: "unique", category: "服装" },
+  { id: 28, name: "角虫养成外骨骼", price: 10000, sales: "unique", category: "日用品" },
+  { id: 29, name: "調合用品一式", price: 40000, sales: "unique", category: "日用品" },
+  { id: 30, name: "電子琴", price: 30000, sales: "unique", category: "日用品" },
+  { id: 31, name: "鋼琴", price: 90000, sales: "unique", category: "日用品" },
+  { id: 32, name: "吉他", price: 6000, sales: "unique", category: "日用品" },
+  { id: 33, name: "小號", price: 30000, sales: "unique", category: "日用品" },
+  { id: 34, name: "小提琴", price: 60000, sales: "unique", category: "日用品" },
+  { id: 35, name: "保温壺", price: 5000, sales: "unique", category: "日用品" },
+  { id: 36, name: "折畳傘", price: 1200, sales: "unique", category: "日用品",
+    onBuy: (s) => removeItem(s, 140, s.items?.[140] ?? 0) },
+  { id: 38, name: "簡易泳池", price: 5000, sales: "unique", category: "日用品" },
+  { id: 39, name: "攪拌機", price: 10000, sales: "unique", category: "日用品" },
+  { id: 94, name: "圣诞节禮物", price: 50000, sales: "unique", category: "日用品" },
+  { id: 95, name: "點心盒", price: 10000, sales: "unique", category: "日用品" },
+  { id: 132, name: "罠猟用品【小型】", price: 2500, sales: "infinite", category: "消耗品" },
+  { id: 133, name: "罠猟用品【中型】", price: 8000, sales: "infinite", category: "消耗品" },
+  { id: 134, name: "罠猟用品【大型】", price: 20000, sales: "infinite", category: "消耗品" },
+  // The upstream fromEN add-on defines the following utilities and their
+  // prices but has no ordinary award or merchant route in this data set.
+  { id: 993, name: "钓具箱", price: 9999, sales: "unique", category: "日用品" },
+  { id: 994, name: "雨衣", price: 9999, sales: "unique", category: "日用品" },
+  { id: 995, name: "天气预报", price: 9999, sales: "infinite", category: "消耗品" },
+  { id: 998, name: "永久冻土碎片", price: 99999, sales: "unique", category: "日用品" },
+  { id: 63, name: "【技巧UP】", price: 5000, sales: "service", category: "素質",
     salesGate: (s) => (s.master.state.ABL[ABL_ID.技巧] ?? 0) >= 5 ? -2 : undefined,
     onBuy: (state) => { state.master.state.ABL[ABL_ID.技巧] = (state.master.state.ABL[ABL_ID.技巧] ?? 0) + 1; } },
   // --- Wave 3b village-shop produce/food (TYPE-categorized buy-shops) ---
@@ -117,6 +110,7 @@ export const SHOP_CATALOG: readonly ShopCatalogEntry[] = [
   { id: 702, name: "獣肉", price: 4500, sales: "limited", category: "お肉" },
   { id: 703, name: "鳥肉", price: 4500, sales: "limited", category: "お肉" },
   { id: 711, name: "卵", price: 2000, sales: "limited", category: "食材" },
+  { id: ITEM_ID.ミルク瓶, name: "瓶装牛奶", price: 2500, sales: "infinite", category: "食品", exchangeItemId: ITEM_ID.瓶 },
   // 事件料 (701/712/923) — 原版非卖品/口上给, 为闭合料理原料缺料入食料品店
   // (现代化偏差, 见 DEBUG-BOARD). Prices from CSV/Item.csv.
   { id: 701, name: "野雞肉", price: 100, sales: "limited", category: "お肉" },
@@ -124,6 +118,14 @@ export const SHOP_CATALOG: readonly ShopCatalogEntry[] = [
   { id: 923, name: "少女の卵", price: 300, sales: "limited", category: "食材" },
   // 八百屋 野菜 — limited, restocked. (harvest-grade vegetables, id 381-383/362.)
   { id: 362, name: "番茄", price: 3000, sales: "limited", category: "野菜" },
+  { id: 351, name: "卷心菜", price: 3000, sales: "limited", category: "野菜" },
+  { id: 353, name: "芜菁", price: 3000, sales: "limited", category: "野菜" },
+  { id: 361, name: "黄瓜", price: 3000, sales: "limited", category: "野菜" },
+  { id: 363, name: "洋葱", price: 3000, sales: "limited", category: "野菜" },
+  { id: 371, name: "茄子", price: 3000, sales: "limited", category: "野菜" },
+  { id: 372, name: "马铃薯", price: 3000, sales: "limited", category: "野菜" },
+  { id: 373, name: "南瓜", price: 3000, sales: "limited", category: "野菜" },
+  { id: 374, name: "大麦", price: 3000, sales: "limited", category: "野菜" },
   { id: 381, name: "白菜", price: 3000, sales: "limited", category: "野菜" },
   { id: 382, name: "胡萝卜", price: 3000, sales: "limited", category: "野菜" },
   { id: 383, name: "葱", price: 3000, sales: "limited", category: "野菜" },
@@ -133,22 +135,22 @@ export const SHOP_CATALOG: readonly ShopCatalogEntry[] = [
   // (restocked via `お店に入荷`); modern keeps them `infinite` (always buyable)
   // — the limited-stock「卖完了」nuance stays deferred, as
   // for 619 酒. Prices from CSV/Item.csv (苗 50円 / 跳蛋苗 5000 / 肥料 1500).
-  { id: 151, name: "卷心菜苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 152, name: "草莓苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 153, name: "芜菁苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 161, name: "黄瓜苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 162, name: "番茄苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 163, name: "洋葱苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 164, name: "西瓜苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 171, name: "茄子苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 172, name: "马铃薯苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 173, name: "南瓜苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 174, name: "大麦の苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 181, name: "白菜苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 182, name: "胡萝卜苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 183, name: "葱苗", price: 50, sales: "infinite", category: "園芸用品" },
-  { id: 190, name: "跳蛋苗", price: 5000, sales: "infinite", category: "園芸用品" },
-  { id: 191, name: "肥料", price: 1500, sales: "infinite", category: "園芸用品" },
+  { id: 151, name: "卷心菜苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 152, name: "草莓苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 153, name: "芜菁苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 161, name: "黄瓜苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 162, name: "番茄苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 163, name: "洋葱苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 164, name: "西瓜苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 171, name: "茄子苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 172, name: "马铃薯苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 173, name: "南瓜苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 174, name: "大麦の苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 181, name: "白菜苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 182, name: "胡萝卜苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 183, name: "葱苗", price: 50, sales: "limited", category: "園芸用品" },
+  { id: 190, name: "跳蛋苗", price: 5000, sales: "limited", category: "園芸用品" },
+  { id: 191, name: "肥料", price: 1500, sales: "limited", category: "園芸用品" },
   { id: 150, name: "園芸用品一式", price: 10000, sales: "unique", category: "園芸用品" },
   // 酒屋 (619) 酒 — the 4 items the 酒購入 menu lists (COMF619:96-99). Prices
   // from CSV/Item.csv. Treated as infinite stock (a liquor store staple); the
@@ -176,10 +178,14 @@ export const SHOP_CATALOG: readonly ShopCatalogEntry[] = [
   { id: 121, name: "巧克力", price: 1000, sales: "infinite", category: "食品" },
   { id: 122, name: "高級巧克力", price: 3000, sales: "infinite", category: "食品" },
   { id: 123, name: "本命巧克力", price: 1000, sales: "infinite", category: "食品" },
+  // Gift selection is authored in COM491; Item.csv supplies retail prices,
+  // but the upstream ITEMDATA catalog does not offer these two return gifts.
+  { id: 124, name: "WD巧克力", price: 1000, sales: "infinite", category: "食品", salesGate: whiteDaySalesGate },
+  { id: 125, name: "WD布丁", price: 3000, sales: "infinite", category: "食品", salesGate: whiteDaySalesGate },
   { id: 212, name: "槲葉糕", price: 500, sales: "infinite", category: "食品" },
   { id: 213, name: "冰淇淋", price: 500, sales: "infinite", category: "食品" },
-  { id: 352, name: "草莓", price: 3000, sales: "infinite", category: "果物" },
-  { id: 364, name: "西瓜", price: 3000, sales: "infinite", category: "果物" },
+  { id: 352, name: "草莓", price: 3000, sales: "limited", category: "果物" },
+  { id: 364, name: "西瓜", price: 3000, sales: "limited", category: "果物" },
   { id: 550, name: "八目鰻烤串", price: 2500, sales: "infinite", category: "食品" },
   { id: 576, name: "灰汁卷", price: 5000, sales: "infinite", category: "食品" },
   { id: 626, name: "树莓", price: 50, sales: "infinite", category: "果物" },
@@ -193,71 +199,70 @@ export const SHOP_CATALOG: readonly ShopCatalogEntry[] = [
   { id: 514, name: "仙香玉兎", price: 45000, sales: "infinite", category: "其他" },
   { id: 721, name: "神奇蘑菇", price: 10000, sales: "infinite", category: "其他" },
   // --- 素質 (buy-once; ITEMDATA "SALES" conditional + post-buy stat mutations) ---
-  { id: 62, name: "【禁断的知識】", price: 80000, sales: "unique", category: "素質",
+  { id: 62, name: "【禁断的知識】", price: 80000, sales: "service", category: "素質",
     salesGate: (s) => (s.master.state.TALENT[TALENT_ID.禁断的知識] ?? 0) !== 0 ? -1 : undefined,
     onBuy: (state) => { state.master.state.TALENT[TALENT_ID.禁断的知識] = 1; } },
-  { id: 64, name: "【技巧DOWN】", price: 0, sales: "unique", category: "素質",
+  { id: 64, name: "【技巧DOWN】", price: 0, sales: "service", category: "素質",
     salesGate: (s) => (s.master.state.ABL[ABL_ID.技巧] ?? 0) <= 0 ? -2 : undefined,
     onBuy: (state) => { state.master.state.ABL[ABL_ID.技巧] = (state.master.state.ABL[ABL_ID.技巧] ?? 0) - 1; } },
-  { id: 66, name: "【汚臭耐性UP】", price: 5000, sales: "unique", category: "素質",
+  { id: 66, name: "【汚臭耐性UP】", price: 5000, sales: "service", category: "素質",
     salesGate: (s) => (s.master.state.TALENT[TALENT_ID.汚臭耐性] ?? 0) >= 2 ? -2 : undefined,
     onBuy: (state) => { state.master.state.TALENT[TALENT_ID.汚臭耐性] = (state.master.state.TALENT[TALENT_ID.汚臭耐性] ?? 0) + 1; } },
-  { id: 67, name: "【汚臭耐性DOWN】", price: 5000, sales: "unique", category: "素質",
+  { id: 67, name: "【汚臭耐性DOWN】", price: 5000, sales: "service", category: "素質",
     salesGate: (s) => (s.master.state.TALENT[TALENT_ID.汚臭耐性] ?? 0) <= -2 ? -2 : undefined,
     onBuy: (state) => { state.master.state.TALENT[TALENT_ID.汚臭耐性] = (state.master.state.TALENT[TALENT_ID.汚臭耐性] ?? 0) - 1; } },
-  { id: 68, name: "【施虐狂DOWN】", price: 3000, sales: "unique", category: "素質",
+  { id: 68, name: "【施虐狂DOWN】", price: 3000, sales: "service", category: "素質",
     salesGate: (s) => (s.master.state.ABL[ABL_ID.施虐属性] ?? 0) <= 0 ? -2 : undefined,
     onBuy: (state) => {
       state.master.state.ABL[ABL_ID.施虐属性] = (state.master.state.ABL[ABL_ID.施虐属性] ?? 0) - 1;
       state.master.state.JUEL[PALAM_ID.優越] = 0;
       state.master.state.EXP[EXP_ID.嗜虐快楽経験] = Math.max(0, (state.master.state.EXP[EXP_ID.嗜虐快楽経験] ?? 0) - 200);
     } },
-  { id: 69, name: "【受虐狂DOWN】", price: 3000, sales: "unique", category: "素質",
+  { id: 69, name: "【受虐狂DOWN】", price: 3000, sales: "service", category: "素質",
     salesGate: (s) => (s.master.state.ABL[ABL_ID.受虐属性] ?? 0) <= 0 ? -2 : undefined,
     onBuy: (state) => { state.master.state.ABL[ABL_ID.受虐属性] = (state.master.state.ABL[ABL_ID.受虐属性] ?? 0) - 1; } },
   // --- 调教道具 (河童道具屋/通信販売) ---
   // 装备型 (SHOP_ASK 买1, 已有即不可再买 — ITEMDATA "SALES": IF ITEM RETURN -1).
-  { id: 0, name: "跳蛋", price: 3000, sales: "infinite", category: "调教道具",
+  { id: 0, name: "跳蛋", price: 3000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[0] ?? 0) > 0 ? -1 : undefined },
-  { id: 1, name: "電動按摩棒", price: 9000, sales: "infinite", category: "调教道具",
+  { id: 1, name: "電動按摩棒", price: 9000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[1] ?? 0) > 0 ? -1 : undefined },
-  { id: 2, name: "陰蒂夾", price: 3000, sales: "infinite", category: "调教道具",
+  { id: 2, name: "陰蒂夾", price: 3000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[2] ?? 0) > 0 ? -1 : undefined },
-  { id: 3, name: "飛機杯", price: 12000, sales: "infinite", category: "调教道具",
+  { id: 3, name: "飛機杯", price: 12000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[3] ?? 0) > 0 ? -1 : undefined },
-  { id: 4, name: "振動棒", price: 4500, sales: "infinite", category: "调教道具",
+  { id: 4, name: "振動棒", price: 4500, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[4] ?? 0) > 0 ? -1 : undefined },
-  { id: 5, name: "肛用振動棒", price: 4500, sales: "infinite", category: "调教道具",
+  { id: 5, name: "肛用振動棒", price: 4500, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[5] ?? 0) > 0 ? -1 : undefined },
-  { id: 10, name: "乳頭夾", price: 3000, sales: "infinite", category: "调教道具",
+  { id: 10, name: "乳頭夾", price: 3000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[10] ?? 0) > 0 ? -1 : undefined },
-  { id: 11, name: "搾乳器", price: 4500, sales: "infinite", category: "调教道具",
+  { id: 11, name: "搾乳器", price: 4500, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[11] ?? 0) > 0 ? -1 : undefined },
-  { id: 12, name: "穿戴式假陰茎", price: 20000, sales: "infinite", category: "调教道具",
+  { id: 12, name: "穿戴式假陰茎", price: 20000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[12] ?? 0) > 0 ? -1 : undefined },
-  { id: 15, name: "眼罩", price: 15000, sales: "infinite", category: "调教道具",
+  { id: 15, name: "眼罩", price: 15000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[15] ?? 0) > 0 ? -1 : undefined },
-  { id: 16, name: "縄", price: 15000, sales: "infinite", category: "调教道具",
+  { id: 16, name: "縄", price: 15000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[16] ?? 0) > 0 ? -1 : undefined },
-  { id: 20, name: "塑料地墊", price: 6000, sales: "infinite", category: "调教道具",
+  { id: 20, name: "塑料地墊", price: 6000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[20] ?? 0) > 0 ? -1 : undefined },
-  { id: 23, name: "圍裙", price: 15000, sales: "infinite", category: "调教道具",
+  { id: 23, name: "圍裙", price: 15000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[23] ?? 0) > 0 ? -1 : undefined },
-  { id: 27, name: "【捕縛技能】", price: 30000, sales: "infinite", category: "调教道具",
+  { id: 27, name: "【捕縛技能】", price: 30000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[27] ?? 0) > 0 ? -1 : undefined },
   // 补充调教道具 — Item.csv 注释项 (原版未实装/无商店), 为闭合 46/106/184 装备环
   // 与 186/192 消耗环入店 (现代化有意偏差, 见 DEBUG-BOARD). 价格取 Item.csv.
-  { id: 6, name: "後庭拉珠", price: 4500, sales: "infinite", category: "调教道具",
+  { id: 6, name: "後庭拉珠", price: 4500, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[6] ?? 0) > 0 ? -1 : undefined },
-  { id: 17, name: "口球", price: 15000, sales: "infinite", category: "调教道具",
+  { id: 17, name: "口球", price: 15000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[17] ?? 0) > 0 ? -1 : undefined },
-  { id: 21, name: "大鏡", price: 15000, sales: "infinite", category: "调教道具",
+  { id: 21, name: "大鏡", price: 15000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[21] ?? 0) > 0 ? -1 : undefined },
-  { id: 22, name: "项圈", price: 6000, sales: "infinite", category: "调教道具",
+  { id: 22, name: "项圈", price: 6000, sales: "unique", category: "调教道具",
     salesGate: (s) => (s.items?.[22] ?? 0) > 0 ? -1 : undefined },
   { id: 91, name: "排卵誘発剤", price: 50000, sales: "infinite", category: "调教消耗" },
   // 消耗型 (infinite; 媚薬/利尿剤 原版需教養≥2 解锁).
-  { id: 40, name: "潤滑液", price: 300, sales: "infinite", category: "调教消耗" },
   { id: 41, name: "媚薬", price: 3000, sales: "infinite", category: "调教消耗",
     salesGate: (s) => (s.master.state.ABL[ABL_ID.教養] ?? 0) < 2 ? -2 : undefined },
   { id: 42, name: "利尿剤", price: 3000, sales: "infinite", category: "调教消耗",
@@ -293,7 +298,8 @@ export interface VillageShop {
 /** 河童道具屋 lineup used by the target-aware COMF443 dispatcher. */
 export const KAPPA_SHOP_ITEM_IDS = [
   0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 15, 16, 17, 20, 21, 22, 23, 27,
-  40, 41, 42, 91, 250, 252,
+  19, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+  40, 41, 42, 91, 132, 133, 134, 250, 252, 993, 994,
 ] as const;
 
 /**
@@ -304,8 +310,8 @@ export const KAPPA_SHOP_ITEM_IDS = [
  * DEFER (complex shops, not here): 616 診察 (REMEDY + 調教 shop, 永遠亭 map
  * unbuilt), 623/624 材木/製材所 (lumber sell+craft economy), 625 家具屋
  * (furniture order/craft), 626 土産屋 (gift RNG, 香霖堂 map unbuilt), 627
- * 龍神の像 (weather oracle subsystem). 619 酒屋 buy path is here (sell 酒卸売 +
- * first-visit 40% + 累積購入 gift deferred); 620 鈴奈庵 (rental) + 617 甘味処
+ * 龍神の像 (weather oracle subsystem). 619 酒屋 buy and sell paths are here
+ * (first-visit discount and cumulative-purchase gift deferred); 620 鈴奈庵 (rental) + 617 甘味処
  * (dessert date) use their own modules. 614's date-bonus arm is deferred too.
  */
 export const VILLAGE_SHOPS: readonly VillageShop[] = [
@@ -315,7 +321,7 @@ export const VILLAGE_SHOPS: readonly VillageShop[] = [
     location: "人間之里:食料品店",
     // 食材 (平价/优质/高级/甜味料) + お肉 (獣肉/鳥肉) + 卵. 701/712/923 为
     // 事件料 (原版非卖品/口上给), 补入以闭合料理原料 (现代化偏差).
-    itemIds: [81, 82, 83, 84, 702, 703, 711, 701, 712, 923],
+    itemIds: [81, 82, 83, 84, 702, 703, 711, 701, 712, 923, ITEM_ID.ミルク瓶],
     discount: 30, // 通常 30% (特売日 60% — daily-event RNG deferred → 通常).
   },
   {
@@ -333,8 +339,7 @@ export const VILLAGE_SHOPS: readonly VillageShop[] = [
     commandNo: 622,
     name: "八百屋",
     location: "人間之里:八百屋",
-    // 野菜 (番茄/白菜/胡萝卜/葱).
-    itemIds: [362, 381, 382, 383],
+    itemIds: [351, 352, 353, 361, 362, 363, 364, 371, 372, 373, 374, 381, 382, 383],
     discount: 0,
   },
   {
@@ -346,6 +351,8 @@ export const VILLAGE_SHOPS: readonly VillageShop[] = [
     discount: 20, // 通常 20% (first-visit 40% deferred, like 614's 特売日).
   },
 ];
+
+const VEGETABLE_SHOP_IDS = new Set(VILLAGE_SHOPS.find((shop) => shop.commandNo === 622)!.itemIds);
 
 const CATALOG_BY_ID = new Map<number, ShopCatalogEntry>(
   SHOP_CATALOG.map((e) => [e.id, e]),
@@ -382,7 +389,7 @@ const HOLD_CAP = 999;
  * nothing — pure read.
  */
 export function itemStock(
-  state: GameState,
+  state: Readonly<GameState>,
   id: number,
   unitPrice: number,
 ): ItemStockCode {
@@ -393,15 +400,20 @@ export function itemStock(
   const gate = entry.salesGate?.(state);
   if (gate === -2) return ITEM_STOCK_CODE.SEALED;
   if (gate === -1) return ITEM_STOCK_CODE.SOLD_OUT;
-  const stock = state.itemSales?.[id] ?? 0;
+  if (entry.exchangeItemId !== undefined && itemCount(state, entry.exchangeItemId) <= 0) return ITEM_STOCK_CODE.SEALED;
+  const stock = shopStockQuantity(state, id);
+  // ITEMDATA refreshes single-purchase stock from possession or the current
+  // skill gate. Imported -1 values must not permanently seal used-up gifts,
+  // broken equipment or stat purchases from old saves.
+  if (entry.sales === "unique" && (state.items?.[id] ?? 0) > 0) return ITEM_STOCK_CODE.SOLD_OUT;
   // ERB 17: SIF ITEMSALES:ARG == -2 RETURNF 4 (sealed / 条件不満)
-  if (stock === -2) return ITEM_STOCK_CODE.SEALED;
+  if (entry.sales === "limited" && stock === -2) return ITEM_STOCK_CODE.SEALED;
   // ERB 19: SIF ITEMSALES:ARG == -1 RETURNF 2 (sold out)
-  if (stock === -1) return ITEM_STOCK_CODE.SOLD_OUT;
+  if (entry.sales === "limited" && stock <= 0) return ITEM_STOCK_CODE.SOLD_OUT;
   // ERB 21: SIF MONEY < 値段 RETURNF 3 (can't afford even one)
   if (state.money < unitPrice) return ITEM_STOCK_CODE.NO_MONEY;
   // ERB 23: SIF ITEM:ARG >= 999 RETURNF 5 (at hold cap)
-  if ((state.items?.[id] ?? 0) >= HOLD_CAP) return ITEM_STOCK_CODE.AT_CAP;
+  if (entry.sales !== "service" && (state.items?.[id] ?? 0) >= HOLD_CAP) return ITEM_STOCK_CODE.AT_CAP;
   return ITEM_STOCK_CODE.OK;
 }
 
@@ -419,6 +431,24 @@ export interface ShopBuyResult {
   total: number;
   /** Units granted (0 on failure / no-op). */
   qty: number;
+}
+
+function saleLimit(state: Readonly<GameState>, entry: ShopCatalogEntry): number {
+  if (entry.sales === "limited") return shopStockQuantity(state, entry.id);
+  return entry.sales === "infinite" ? 99 : 1;
+}
+
+/** Maximum payable order for one item, including bottles, discounts and held stock. */
+export function maxShopBuyQuantity(state: Readonly<GameState>, id: number): number {
+  const entry = catalogEntry(id);
+  if (!entry) return 0;
+  const price = shopUnitPrice(state, entry);
+  if (itemStock(state, id, price) !== ITEM_STOCK_CODE.OK) return 0;
+  let max = saleLimit(state, entry);
+  if (price > 0) max = Math.min(max, Math.floor(state.money / price));
+  if (entry.sales !== "service") max = Math.min(max, HOLD_CAP - itemCount(state, id));
+  if (entry.exchangeItemId !== undefined) max = Math.min(max, itemCount(state, entry.exchangeItemId));
+  return Math.max(0, max);
 }
 
 /**
@@ -443,6 +473,33 @@ export function shopBuy(
   qty: number,
   discount = 0,
 ): ShopBuyResult {
+  const result = quoteShopBuy(state, id, qty, discount);
+  if (!result.ok || qty <= 0) return result;
+  const entry = CATALOG_BY_ID.get(id)!;
+
+  state.money -= result.total;
+  if (entry.exchangeItemId !== undefined) removeItem(state, entry.exchangeItemId, qty);
+  if (entry.sales !== "service") addItem(state, id, qty, HOLD_CAP);
+  // 素質/conditional post-buy mutations (ITEMDATA "購入" ERB 460-547).
+  entry.onBuy?.(state);
+  if (entry.sales === "unique") {
+    (state.itemSales ??= {})[id] = -1;
+  } else if (entry.sales === "limited") {
+    const after = shopStockQuantity(state, id) - qty;
+    (state.itemSales ??= {})[id] = after <= 0 ? -1 : after;
+  } else if (entry.sales === "service" && state.itemSales) {
+    delete state.itemSales[id];
+  }
+  return result;
+}
+
+/** Read-only price and gates shared by the shop display and final debit. */
+export function quoteShopBuy(
+  state: Readonly<GameState>,
+  id: number,
+  qty: number,
+  discount = 0,
+): ShopBuyResult {
   const entry = CATALOG_BY_ID.get(id);
   if (entry === undefined) {
     return { ok: false, code: ITEM_STOCK_CODE.NO_ITEM, unitPrice: 0, total: 0, qty };
@@ -450,22 +507,18 @@ export function shopBuy(
   if (qty <= 0) {
     return { ok: true, code: ITEM_STOCK_CODE.OK, unitPrice: 0, total: 0, qty };
   }
-  // DAILY_EV27 writes 100+region (and uses 1100+region before day-end
-  // projection). The same computed unit price is used for the affordability
-  // check and the actual debit, preserving integer-half semantics.
-  if (discount === 0) {
-    const sale = state.flagStore[872] ?? 0;
-    const region = sale >= 1100 ? sale - 1100 : sale >= 100 ? sale - 100 : -1;
-    if (region >= 0 && region === shopRegionForLocation(state.master.location)) discount = 50;
-  }
-  // @ITEM_MATOMEGAI:258 / @SHOP_ASK:231 — per-unit discounted price.
-  const unitPrice =
-    entry.price <= 0 ? 0 : Math.trunc((entry.price * (100 - discount)) / 100);
+  const unitPrice = shopUnitPrice(state, entry, discount);
 
   // @SHOW_SHOPPING:102 — per-unit ITEMSTOCK gate (can buy ≥1?).
   const stockCode = itemStock(state, id, unitPrice);
   if (stockCode !== ITEM_STOCK_CODE.OK) {
     return { ok: false, code: stockCode, unitPrice, total: 0, qty };
+  }
+  if (!Number.isSafeInteger(qty) || qty > saleLimit(state, entry)) {
+    return { ok: false, code: ITEM_STOCK_CODE.SOLD_OUT, unitPrice, total: 0, qty };
+  }
+  if (entry.exchangeItemId !== undefined && itemCount(state, entry.exchangeItemId) < qty) {
+    return { ok: false, code: ITEM_STOCK_CODE.SEALED, unitPrice, total: 0, qty };
   }
   const total = unitPrice * qty;
   // @ITEM_MATOMEGAI:274 — bulk money gate.
@@ -473,29 +526,41 @@ export function shopBuy(
     return { ok: false, code: ITEM_STOCK_CODE.NO_MONEY, unitPrice, total, qty };
   }
   // @ITEM_MATOMEGAI:277 — bulk hold-cap gate (所持数制限 = 999).
-  if ((state.items?.[id] ?? 0) + qty > HOLD_CAP) {
+  if (entry.sales !== "service" && (state.items?.[id] ?? 0) + qty > HOLD_CAP) {
     return { ok: false, code: ITEM_STOCK_CODE.AT_CAP, unitPrice, total, qty };
   }
 
-  // Apply (ERB 281-283): MONEY -= 値段*qty; ITEM += qty.
-  state.money -= total;
-  addItem(state, id, qty, HOLD_CAP);
-
-  // 素質/conditional post-buy mutations (ITEMDATA "購入" ERB 460-547).
-  entry.onBuy?.(state);
-
-  // Stock update by SALES kind (mirrors ITEMDATA "SALES" refresh).
-  if (entry.sales === "unique") {
-    if (state.itemSales == null) state.itemSales = {};
-    state.itemSales[id] = -1; // sold out — already owned (ERB SALES: IF ITEM RETURN -1)
-  } else if (entry.sales === "limited") {
-    if (state.itemSales == null) state.itemSales = {};
-    const after = (state.itemSales[id] ?? 0) - qty;
-    state.itemSales[id] = after <= 0 ? -1 : after; // depleted → -1 (ERB SALES: IF <=0 RETURN -1)
-  }
-  // infinite: no stock change (SALES stays 99 via refresh; not persisted here).
-
   return { ok: true, code: ITEM_STOCK_CODE.OK, unitPrice, total, qty };
+}
+
+export interface ShopOrderLine { itemId: number; qty: number }
+export type ShopBatchResult =
+  | { ok: true; total: number; qty: number }
+  | { ok: false; code: ItemStockCode; itemId?: number };
+
+/** One line per item. Settle in selection order on a private copy so a later
+ * failure also rolls back earlier stock, exchanges and immediate services. */
+export function shopBuyBatch(
+  state: GameState, lines: readonly ShopOrderLine[],
+): { state: GameState; result: ShopBatchResult } {
+  if (!lines.length || lines.length > CATALOG_BY_ID.size) {
+    return { state, result: { ok: false, code: ITEM_STOCK_CODE.NO_ITEM } };
+  }
+  const next = cloneGameState(state);
+  const seen = new Set<number>();
+  let total = 0;
+  let qty = 0;
+  for (const line of lines) {
+    if (seen.has(line.itemId) || !Number.isSafeInteger(line.qty) || line.qty < 1) {
+      return { state, result: { ok: false, code: ITEM_STOCK_CODE.SOLD_OUT, itemId: line.itemId } };
+    }
+    const purchase = shopBuy(next, line.itemId, line.qty);
+    if (!purchase.ok) return { state, result: { ok: false, code: purchase.code, itemId: line.itemId } };
+    seen.add(line.itemId);
+    total += purchase.total;
+    qty += purchase.qty;
+  }
+  return { state: next, result: { ok: true, total, qty } };
 }
 
 function shopRegionForLocation(location: string): number {
@@ -522,6 +587,10 @@ export function souvenirSaleDiscount(state: Readonly<GameState>): number {
   return region === shopRegionForLocation(state.master.location) ? 50 : 0;
 }
 
+export function shopUnitPrice(state: Readonly<GameState>, entry: ShopCatalogEntry, discount = 0): number {
+  return Math.trunc(entry.price * (100 - (discount || souvenirSaleDiscount(state))) / 100);
+}
+
 // ---------------------------------------------------------------------------
 // restock — @お店に入荷 (SHOP_ITEM.ERB:436-446)
 // ---------------------------------------------------------------------------
@@ -531,17 +600,36 @@ export const SHOP_RESTOCK_RULES: Readonly<Record<number, { amount: number; max: 
   82: { amount: 7, max: 15 },
   83: { amount: 5, max: 10 },
   84: { amount: 5, max: 10 },
+  151: { amount: 1, max: 3 }, 152: { amount: 1, max: 3 }, 153: { amount: 1, max: 3 },
+  161: { amount: 1, max: 3 }, 162: { amount: 1, max: 3 }, 163: { amount: 1, max: 3 }, 164: { amount: 1, max: 3 },
+  171: { amount: 1, max: 3 }, 172: { amount: 1, max: 3 }, 173: { amount: 1, max: 3 }, 174: { amount: 1, max: 3 },
+  181: { amount: 1, max: 3 }, 182: { amount: 1, max: 3 }, 183: { amount: 1, max: 3 },
+  190: { amount: 1, max: 3 }, 191: { amount: 1, max: 3 },
   701: { amount: 5, max: 10 },
   702: { amount: 5, max: 10 },
   703: { amount: 5, max: 10 },
   711: { amount: 5, max: 10 },
   712: { amount: 5, max: 10 },
   923: { amount: 5, max: 10 },
-  362: { amount: 5, max: 10 },
-  381: { amount: 5, max: 10 },
-  382: { amount: 5, max: 10 },
-  383: { amount: 5, max: 10 },
+  362: { amount: 1, max: 5 },
+  351: { amount: 1, max: 5 },
+  352: { amount: 1, max: 5 },
+  353: { amount: 1, max: 5 },
+  361: { amount: 1, max: 5 },
+  363: { amount: 1, max: 5 },
+  364: { amount: 1, max: 5 },
+  371: { amount: 1, max: 5 },
+  372: { amount: 1, max: 5 },
+  373: { amount: 1, max: 5 },
+  374: { amount: 1, max: 5 },
+  381: { amount: 1, max: 5 },
+  382: { amount: 1, max: 5 },
+  383: { amount: 1, max: 5 },
 };
+
+export function shopStockQuantity(state: Readonly<GameState>, id: number): number {
+  return state.itemSales?.[id] ?? SHOP_RESTOCK_RULES[id]?.amount ?? 0;
+}
 
 /** Seed a shop's limited inventory once. Existing 0/-1/positive values are
  * authoritative and must survive reopening the shop. */
@@ -556,8 +644,10 @@ export function ensureShopStock(state: GameState, itemIds: readonly number[]): v
 
 /** SHOP_EVENTTURNEND: replenish every modeled limited-stock item once/day. */
 export function restockAllShopsAtDayEnd(state: GameState): void {
+  const rng = createRng((state.time.dayIndex * 100003 + 622) | 0);
   for (const [idText, rule] of Object.entries(SHOP_RESTOCK_RULES)) {
-    restock(state, Number(idText), rule.amount, rule.max);
+    const id = Number(idText);
+    restock(state, id, VEGETABLE_SHOP_IDS.has(id) ? rng.int(2) : rule.amount, rule.max);
   }
 }
 

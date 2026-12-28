@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-lake",
+  "location": "霧之湖:霧之湖",
+  "displayName": "霧之湖 霧之湖",
+  "intro": "被浓雾笼罩的湖泊，湖水深不见底，湖底似乎有什么在涌动。",
+  "exits": [
+    {
+      "commandNo": 13097,
+      "toLocation": "霧之湖:湖畔",
+      "label": "前往 湖畔"
+    },
+    {
+      "commandNo": 13098,
+      "toLocation": "霧之湖:霧之湖・湖底",
+      "label": "前往 霧之湖・湖底"
+    }
+  ]
+}

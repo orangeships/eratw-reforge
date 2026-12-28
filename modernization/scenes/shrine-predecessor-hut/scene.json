@@ -1,0 +1,1 @@
+{"id":"shrine-predecessor-hut","location":"神社:先代巫女的小屋","displayName":"博麗神社 先代巫女的小屋","intro":"庭后方的旧小屋，是先代巫女的住处。","exits":[{"commandNo":10769,"toLocation":"神社:庭","label":"前往 庭"}],"backgroundImage": "scenes/shrine-predecessor-hut.webp"}

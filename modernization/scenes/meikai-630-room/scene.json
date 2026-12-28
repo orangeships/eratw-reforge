@@ -1,0 +1,38 @@
+{
+  "id": "meikai-630-room",
+  "location": "八云邸:八雲邸玄関",
+  "displayName": "八云邸 八雲邸玄関",
+  "intro": "八云邸:八雲邸玄関。",
+  "exits": [
+    {
+      "commandNo": 60070,
+      "toLocation": "彼岸",
+      "label": "前往 中有之道"
+    },
+    {
+      "commandNo": 60071,
+      "toLocation": "彼岸:賽の河原",
+      "label": "前往 賽の河原"
+    },
+    {
+      "commandNo": 60072,
+      "toLocation": "八云邸:八雲邸廊下",
+      "label": "前往 八雲邸廊下"
+    },
+    {
+      "commandNo": 60073,
+      "toLocation": "八云邸:八雲邸庭",
+      "label": "前往 八雲邸庭"
+    },
+    {
+      "commandNo": 60074,
+      "toLocation": "八云邸:空部屋",
+      "label": "前往 空部屋"
+    },
+    {
+      "commandNo": 60075,
+      "toLocation": "八云邸:橙私室",
+      "label": "前往 橙私室"
+    }
+  ]
+}

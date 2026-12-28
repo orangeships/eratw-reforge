@@ -28,7 +28,7 @@ import {
 import { runOutingDepartureEvents } from "../../world/outing-events.js";
 import { canStartPlayerDate, startDate } from "../../world/date-session.js";
 import { applyDateOutfit } from "../../world/date-outfit.js";
-import { dateTravelMinutes } from "../../world/date-travel-time.js";
+import { dateTravelMinutes, lunarJourneyMinutes } from "../../world/date-travel-time.js";
 import { mapIdOfLocation } from "../../world/location-predicates.js";
 import { pickOne, requirePickOne, type PromptSpec } from "../prompt.js";
 import { hasActiveStealthSession } from "../../state/stealth.js";
@@ -120,7 +120,7 @@ export const goOut405HandlerEntry: HandlerEntry = {
       // `EX_COSTUME` before the party sets off. The road itself is not modeled:
       // `startDate` places both participants at the destination and charges the
       // travel cost in the same pass.
-      const travelMinutes = dateTravelMinutes(originMapId, destination.mapId) ?? 0;
+      const travelMinutes = dateTravelMinutes(originMapId, destination.mapId, next, companions[0]!) ?? 0;
       startDate(next, {
         partner: companions[0]!,
         source: "player-405",
@@ -131,6 +131,8 @@ export const goOut405HandlerEntry: HandlerEntry = {
       // `ctx.rng` is required: 雛 / 青娥 roll their date outfit per date
       // (see date-outfit-resolvers.ts), so the hook is not a pure lookup.
       dressedUp = applyDateOutfit(next, companions[0]!, destination.mapId, ctx.rng);
+    } else {
+      advanceTimeTicks(next, lunarJourneyMinutes(next, originMapId, destination.mapId));
     }
     advanceTimeTicks(next, GO_OUT_TIME_COST);
     const outing = runOutingDepartureEvents(next, ctx.rng);

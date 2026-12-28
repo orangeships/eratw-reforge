@@ -242,7 +242,9 @@ export function compileRuntimeCapabilityOptions(
         valueId: "direct",
       },
     );
-    result.push(
+    const tomorrow = (state.time.dayIndex + 1) * 1440;
+    const latestTick = Math.min(tomorrow + 18 * 60, weatherArc ? Infinity : arc?.deadlineTick ?? Infinity);
+    if (tomorrow + 9 * 60 < latestTick) result.push(
       {
         id: "arc-window:tomorrow",
         kind: "schedule-next-window",
@@ -250,8 +252,8 @@ export function compileRuntimeCapabilityOptions(
         description: "由运行时在允许期限内安排下一次机会。",
         idempotencyKey: `${arcId}:window:${state.time.dayIndex + 1}`,
         arcId,
-        earliestTick: (state.time.dayIndex + 1) * 1440 + 9 * 60,
-        latestTick: (state.time.dayIndex + 1) * 1440 + 18 * 60,
+        earliestTick: tomorrow + 9 * 60,
+        latestTick,
         locationId: weatherArc ? "人間之里:中央広場" : options.sceneLocationId
           ?? state.charas[arc?.participantRoles.find(role => role.characterId > 0)?.characterId ?? -1]?.location ?? state.master.location,
       },

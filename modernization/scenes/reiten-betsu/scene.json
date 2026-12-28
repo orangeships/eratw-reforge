@@ -1,0 +1,13 @@
+{
+  "id": "reiten-betsu",
+  "location": "命蓮寺:別屋",
+  "displayName": "命蓮寺 別屋",
+  "intro": "寺內別屋，白蓮的家主初始位置，簡潔而整潔。",
+  "exits": [
+    {
+      "commandNo": 11012,
+      "toLocation": "命蓮寺:境内",
+      "label": "前往 境内"
+    }
+  ]
+}

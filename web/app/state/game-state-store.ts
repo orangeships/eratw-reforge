@@ -1,9 +1,12 @@
 import { create } from "zustand";
-import { awaitMemoryCommits, hydrateMemoryArchive, importLegacyMemories, memoryPublicationContext, prepareMemoryRecords, trackMemoryCommit } from "../ai/memory-archive.js";
-import { commitHookReceipt, selectNarrativeHook, commitHookPlayerResponse, deferUnprocessedProgramHook } from "../../../modernization/runtime/story/dialogue-hook.js";
-import { prepareHookPublication, prepareAcceptedHookPublication, attachHookChoice, hookReplyChoice } from "../ai/hook-publication.js";
-import { bindStoryChoice, selectedBranchTranscript } from "../ai/story-choice.js";
-import { createNarrativeDialogueLease } from "../ai/dialogue-state-lease.js";
+import { withAiPresentation } from "../../../modernization/runtime/state/original-effects.js";
+import { resumeDateConfession } from "../../../modernization/runtime/state/date-confession.js";
+import { awaitMemoryCommits, hydrateMemoryArchive, importLegacyMemories, memoryPublicationContext, prepareMemoryRecords, preparePendingWorldMemory, trackMemoryCommit } from "../ai/memory-archive.js";
+import { selectNarrativeHook, commitHookPlayerResponse } from "../../../modernization/runtime/story/dialogue-hook.js";
+import { attachHookChoice } from "../ai/hook-publication.js";
+import { submitOpenStoryReply } from "../../../modernization/runtime/story/executor-v2.js";
+import { settleDialogueChoice } from "../../../modernization/runtime/state/dialogue-choice.js";
+import { replyTranscript, selectedBranchTranscript } from "../ai/story-choice.js";
 import { acceptStorylet, refreshStorylets, recordStoryletDialogue, startReadyStorylet } from "../../../modernization/runtime/story/storylet-runtime.js";
 import type { StoryletBindingsV1 } from "../../../modernization/runtime/story/storylet-document.js";
 import { memoryContentId, type AgentMemoryArchiveV1 } from "../../../modernization/runtime/agent/memory-archive.js";
@@ -31,6 +34,7 @@ import {
   clearTurnContext,
   TFLAG_ID,
   currentIntentDeps,
+  liveAvailableCommands,
   dayEventKojoEventsFromSession,
   hydrateConfiguredCharaHomes,
   initializeConfiguredSchedules,
@@ -50,9 +54,7 @@ import {
   type NewGameKojoUpdateResult,
   seedScheduledLocations,
   snapshotCharaStates,
-  settleDanmakuBattleCore,
-  patternForTarget,
-  setTflag,
+  danmakuConfigForCommand,
   type BattleInput,
   toggleComFilter,
   type CharaStatsLike,
@@ -100,9 +102,17 @@ import {
   type StoryChoicePrompt,
   type StoryExpressionRequest,
   applyAgentActionProposal,
-  type AgentActionProposalV1,
 } from "../../../modernization/runtime";
 import { createRng } from "../../../modernization/runtime/command/rng.js";
+import { completeAuthoredDiaryPage, openAuthoredDiaryPage } from "../../../modernization/runtime/command/handlers/diary-406.js";
+import { completeNightlyDiaryPage } from "../../../modernization/runtime/world/chara-diary.js";
+import { readDiaryFlag } from "../../../modernization/runtime/state/diary.js";
+import { configurePrivateAccess } from "../../../modernization/runtime/world/private-door-state.js";
+import { acceptGeneratedLivePlay, configureLifePlay, decideLivePlayOffer, dismissLivePlay, resolveLivePlayChoice, type LivePlayChoice } from "../../../modernization/runtime/play/live-play.js";
+import type { GeneratedPlayRule } from "../../../modernization/runtime/play/generation.js";
+import { importPlayRecipe, togglePlayRecipeFavorite } from "../../../modernization/runtime/play/recipe-library.js";
+
+import type { WalkChoiceToken } from "../../../modernization/runtime/world/skip-move.js";
 import { seedInitialWeatherForecasts } from "../../../modernization/runtime/weather/prediction.js";
 import {
   startSkipMove,
@@ -111,11 +121,10 @@ import {
   type WalkChoice,
 } from "../../../modernization/runtime/world/skip-move.js";
 import { CFLAG_ID, FLAG_ID, TALENT_ID, getMasterTalent, setCharaCflag, setMasterCflag, setMasterTalent, setMasterAbl, setMasterBase, setMasterExp } from "../../../modernization/runtime/state/settlement.js";
-import { SOURCE_ID, advanceTimeTicks } from "../../../modernization/runtime/state/settlement.js";
-import { applySourceCheck } from "../../../modernization/runtime/command/source-check.js";
-import { addItem } from "../../../modernization/runtime/state/items.js";
-import { hasPlace, PLACE_GARDEN } from "../../../modernization/runtime/world/place-flags.js";
-import { placeFlagsOf } from "../../../modernization/runtime/world/location-predicates.js";
+import { addItem, removeItem } from "../../../modernization/runtime/state/items.js";
+import { readTutorialTopic, type TutorialReadResult } from "../../../modernization/runtime/state/tutorial.js";
+import { canManageHomeGarden, mapIdOfLocation } from "../../../modernization/runtime/world/location-predicates.js";
+import { setFamilyDisplay } from "../../../modernization/runtime/state/child-activity.js";
 import { togglePortraitKind } from "../../../modernization/runtime/state/portrait-kind.js";
 import { setPortraitVariant } from "../../../modernization/runtime/state/portrait-variant.js";
 import {
@@ -147,7 +156,6 @@ import {
   MAX_LAZY_REQUESTS_PER_DAY,
   LAZY_MIN_BLANK_TICKS,
   pruneMaterializationTicks,
-  recordInteractionSignal,
   resetMaterializationBudgetForDay,
   projectDaytimeAgentFacts,
   getPendingDaytimeEvidence,
@@ -191,7 +199,10 @@ import {
   ITEM_STOCK_CODE,
   catalogEntry,
   shopBuy,
+  shopBuyBatch,
+  type ShopBatchResult,
   type ShopBuyResult,
+  type ShopOrderLine,
 } from "../../../modernization/runtime/state/shop.js";
 import charaBundle from "../game/charas.bundle.json";
 import { eventInstanceKey } from "../game/event-merge.js";
@@ -202,9 +213,10 @@ import type {
   ObservationEvent,
   StatusMessage,
 } from "../../../modernization/schemas/types.js";
+import { withActivityTarget } from "../../../modernization/runtime/command/activity-target.js";
 import type { PromptSpec, PromptAnswer } from "../../../modernization/runtime/command/prompt.js";
 import type { CommandContext } from "../../../modernization/runtime/command/types.js";
-import type { DialogueRouter, KojoLine, KojoResolution, PendingKojoChoice } from "../../../modernization/runtime/kojo/types.js";
+import type { DialogueRouter, InteractiveKojoResolution, KojoLine, KojoResolution, PendingKojoChoice } from "../../../modernization/runtime/kojo/types.js";
 import {
   detectEncounterTransition,
   runFirstMeeting,
@@ -213,30 +225,52 @@ import {
   type FirstMeetingsForTransitionResult,
 } from "../../../modernization/runtime/world/first-meeting.js";
 import { commandKojoEventsFromSession } from "../../../modernization/runtime/command/command-kojo.js";
+import { initializeShrineSupplies } from "../../../modernization/runtime/world/shrine-supplies.js";
 import { CONFIGURED_ROSTER_IDS } from "../../../modernization/runtime/world/configured-roster.js";
 import { relationOf } from "../../../modernization/runtime/world/relation.js";
 import { locationToRoomId, setSlotLocation } from "../../../modernization/runtime/world/room-id-location.js";
-import { narrativeCastWaitReason } from "../../../modernization/runtime/story/attendance.js";
-import { canAssessStoryInteractions, hasPendingStoryInteraction, recordPlayerStoryChoice, recordStoryInteraction, recordStoryWorldChanges, reserveStoryInteractionAssessment } from "../../../modernization/runtime/story/interaction-progress.js";
+import { storyInteractionGrants, canAssessStoryInteractions, hasPendingStoryInteraction, recordPlayerStoryChoice, recordStoryInteraction, recordStoryWorldChanges, reserveStoryInteractionAssessment } from "../../../modernization/runtime/story/interaction-progress.js";
+import { resolveMorningReply } from "../../../modernization/runtime/world/morning-reply.js";
 import { resolveFestivalEvent } from "../../../modernization/runtime/world/festival-events.js";
 import {
   DIALOGUE_SESSION_PRIORITY,
-  advanceDialogueSession,
+  advanceDialoguePatch,
+  dialogueQueueMirrors,
+  enqueueDialogueRequests,
   enqueueDialogueSession,
   mergeReplayedTranscript,
+  nextDialogueSessionId,
+  ownsReplyMenu,
+  sceneDuringCommand,
+  replaceActiveDialoguePatch,
   replaceActiveDialogueSession,
   type DialogueChoiceSession,
+  type DialogueEnqueueRequest,
   type DialogueSession,
   type DialogueSessionOwner,
+  type DialogueUiSnapshot,
 } from "./dialogue-session.js";
+import {
+  DialogueModeChange,
+  hasPendingDeferringAi as queueDefersSettlement,
+  hasPendingRealtimeAi as queueHasRealtimeAi,
+  type DialogueHost,
+} from "./dialogue-request.js";
+import { commitPlayerEffects, dialogueWithReplies } from "./ai-dialogue-output.js";
+import { commandAiSessionRequest, streamAiIntoSession } from "./deferred-command-dialogue.js";
+import { publishOfflineHook } from "./offline-hook-dialogue.js";
+import { startEverydayFollowThrough, startResolvedCommandChoiceAi, streamCommandReaction } from "./settled-command-dialogue.js";
+import { streamFreeChat } from "./free-chat-dialogue.js";
 import {
   cancelAllRealtimeAiKojo,
   AI_CHAT_COMMAND_NO,
   cancelRealtimeAiKojo,
+  prepareDoorReply,
   generateRealtimeAiKojo,
-  judgeRealtimeDialogueAction,
   cancelDialogueActionJudge,
   prepareRealtimeAiChat,
+  prepareEverydayFollowThrough,
+  prepareMenuReply,
   prepareNarrativeHookDialogue,
   prepareRealtimeAiCounterKojo,
   prepareRealtimeAiDateInvitation,
@@ -247,11 +281,20 @@ import {
 } from "../ai/kojo-runtime.js";
 import type { AiGeneratedLine, PreparedAiKojoRequest } from "../ai/types.js";
 import { currentAiCharacterProfile, currentAiSettings, useAiStore } from "../ai/store.js";
+import { canPlayScene, directEverydayScene, everydayAvailable, everydayCue, witnessedOpportunity } from "../ai/everyday-scene.js";
+import { tableCheck } from "../../../modernization/runtime/story/table-checks.js";
+import { conversationRows, conversationOwner, type ConversationTurns } from "../ai/conversation-turns.js";
+import { cancelContinuation, continuationEnabled, startContinuation } from "../ai/continuation.js";
+import { personalMeetingReplyText, respondToPersonalMeeting, type PersonalMeetingReply } from "../../../modernization/runtime/world/personal-plans.js";
+import { canJoinNpcCommand, canJudgePersonalTurn } from "../../../modernization/runtime/ai-state/continuation.js";
+import { isRealtimeDanmakuTarget } from "../../../modernization/runtime/state/danmaku-game.js";
+import { needsDanmakuLoadout, type DanmakuLoadout } from "../../../modernization/runtime/state/danmaku-loadout.js";
+import { danmakuLoadoutChoice } from "../../../modernization/runtime/command/handlers/danmaku.js";
+import { cancelSceneTraceBatch } from "../ai/scene-traces.js";
 import type { AiSettings } from "../ai/types.js";
-import { commandLabel, compileAiCharacterSemanticContext } from "../ai/context.js";
-import { settleRelationshipProposal } from "../../../modernization/runtime/ai-state/relationship.js";
-import { hasDialogueAccompanyDecision, prepareDialogueActionInput, pruneDialogueAccompanyPermits } from "../../../modernization/runtime/ai-state/dialogue-action.js";
-import { settleDialogueAction, settleDialogueAccompanyResponse } from "../../../modernization/runtime/ai-state/dialogue-action-settlement.js";
+import { commandLabel, compileAiCharacterSemanticContext, visibleHistoryForms } from "../ai/context.js";
+import { hasDialogueAccompanyDecision, pruneDialogueAccompanyPermits } from "../../../modernization/runtime/ai-state/dialogue-action.js";
+import { settleDialogueAccompanyResponse } from "../../../modernization/runtime/ai-state/dialogue-action-settlement.js";
 import { TCVAR_ID } from "../../../modernization/runtime/state/settlement.js";
 import { resetSceneAmbientRuntime } from "../ai/ambient-runtime.js";
 import {
@@ -281,31 +324,14 @@ import { narrativeDirectorStillAuthorized, narrativeParticipantsAuthorized } fro
 import { recordCompletionExchanges } from "../ai/completion-diagnostics.js";
 
 /**
- * Phase 4D — GameState store.
- *
- * Holds the live `GameState` and exposes actions to load/save it
- * via the Rust IPC commands (Phase 4B). The store is the single
- * place where the renderer's `GameState` is mutated; React
- * components read from the store and call `applyIntentAction` to
- * push new intents.
- *
- * Layering:
- *   - Tauri IPC (loadState / saveState) is the I/O boundary.
- *   - `applyIntent` (TS, Phase 4A) is the settlement stub.
- *   - The store is the React-side glue.
- *
- * Phase 4 scope: NO real settlement. applyIntent is the stub that
- * appends a STATUS_MESSAGE to eventLog. Real settlement lands in
- * Phase 5.
- *
- * Test strategy: `tauri-bridge.ts` is mocked in
- * `game-state-store.test.ts` so this file can be tested without
- * a Tauri runtime. The store's contract is "on load, fetch from
- * IPC; on null, build a fresh state; on applyIntent, mutate eventLog
- * only; on save, push to IPC".
+ * The only live GameState belongs to this store. Runtime resolves intents.
+ * Dialogue modules publish through dialogueHost and never import the store.
+ * Queue mirrors belong to dialogue-session, request ownership to dialogue-request.
  */
 
 const NOW = () => Date.now();
+const canUseLifePlayCommand = (state: GameState, commandNo: number, target: number): boolean =>
+  liveAvailableCommands(state, target).some(command => command.commandNo === commandNo && command.usable && !command.hidden && !command.deferred);
 
 /** Helper: identify EVENT kojo context from arm and sub for AI prompt. */
 function identifyEventKojoContext(eventArm: number, eventSub: number[]): import("../ai/types.js").EventKojoContext {
@@ -573,6 +599,8 @@ function clearAgentAsyncRequests(owner: AgentAsyncRequestOwner): void {
 }
 
 function cancelAgentNightCycle(): void {
+  cancelContinuation();
+  cancelSceneTraceBatch();
   agentNightGeneration++;
   agentNightController?.abort();
   agentNightController = null;
@@ -788,9 +816,7 @@ function scheduleAgentDaytimeReactions(candidateIds?: readonly number[]): void {
  * command settlement. Guards skip — they never cancel the stream.
  */
 function hasPendingRealtimeAi(): boolean {
-  return useGameStateStore.getState().dialogueQueue.some(
-    (session) => session.aiRequestId !== undefined,
-  );
+  return queueHasRealtimeAi(dialogueHost.get().dialogueQueue);
 }
 
 /** Keep a validated L3 result in its request owner until realtime command
@@ -813,16 +839,20 @@ function waitForNarrativeCommit(controller: AbortController): Promise<boolean> {
   });
 }
 
-/**
- * True while an AI-first command session defers its deterministic
- * settlement (realtime command kojo / witness kojo). Free AI chat streams
- * rebase on the live state and never qualify — the player may keep issuing
- * commands while a chat reply is pending (the pre-existing contract).
- */
+const dialogueHost: DialogueHost = {
+  get: () => useGameStateStore.getState(),
+  set: patch => useGameStateStore.setState(patch),
+  modeChange: new DialogueModeChange(),
+  syncFacts: syncAgentFactsAndSchedule,
+  onSettled: () => scheduleNarrativeReadiness("command-settled"),
+};
+
+function settleBeforeModeChange(): void {
+  dialogueHost.modeChange.release(dialogueHost.get().dialogueQueue);
+}
+
 function hasPendingDeferringAi(): boolean {
-  return useGameStateStore.getState().dialogueQueue.some(
-    (session) => session.aiRequestId !== undefined && session.aiSettlesCommand === true,
-  );
+  return queueDefersSettlement(dialogueHost.get().dialogueQueue);
 }
 
 function syncAgentFactsAndSchedule(
@@ -1035,6 +1065,7 @@ export function buildInitialState(now: number = NOW(), draft?: NewGameDraft): Ga
   // stable shopkeeper through the authored-resident compatibility seam so he
   // participates in normal same-room targeting at Kourindou.
   ensureRinnosuke(state);
+  initializeShrineSupplies(state);
   // Upstream @INIT_STARTINGLV runs once after the opening options and before
   // the first SHOP. Keep its deterministic EXP/ABL/TALENT reconciliation, but
   // discard the implementation transcript: "LVUP", "获得调合知识" and the
@@ -1052,19 +1083,20 @@ export function buildInitialState(now: number = NOW(), draft?: NewGameDraft): Ga
  * Split an arrival event stream into `{ inline, popup }` so every arrival flow
  * surfaces first-meeting / encounter 口上 the SAME way: the地文 narration (the
  * 「X向初次见面的Y作了问候」 greeting line) stays in the scene band, and the
- * character's actual 口上 (DIALOGUE_LINE onward) is buffered into the modal
- * InteractionBox. Before this, only `walkPathAction` popped the kojo — arriving
- * via a move command or waking up left the kojo inline in the log, so it read
- * inconsistently (and looked like you had to click 对话 to see it). If there's
- * no DIALOGUE_LINE, everything stays inline (`popup` is null).
+ * character's actual 口上 (DIALOGUE_LINE onward) belongs to the encounter
+ * reader in the scene. The legacy `popup` field is its transcript.
  */
 export function splitArrivalKojo(events: readonly ObservationEvent[]): {
   inline: ObservationEvent[];
   popup: ObservationEvent[] | null;
 } {
-  const firstLine = events.findIndex((e) => e.kind === "DIALOGUE_LINE");
+  const firstLine = events.findIndex(e => e.kind === "DIALOGUE_LINE" && isInteractionVisibleEvent(e));
   if (firstLine === -1) return { inline: [...events], popup: null };
-  return { inline: events.slice(0, firstLine), popup: events.slice(firstLine) };
+  const isBackgroundLine = (e: ObservationEvent) => e.kind === "DIALOGUE_LINE" && e.presentation === "ambient";
+  return {
+    inline: events.filter((e, index) => index < firstLine || isBackgroundLine(e)),
+    popup: events.slice(firstLine).filter(e => !isBackgroundLine(e)),
+  };
 }
 
 function encounterSessionAvailable(
@@ -1133,6 +1165,7 @@ function delegateDialogueRouter(
 
   const optionalKeys = [
     "collectDetailed",
+    "usesLinkedCommand",
     "collectInteractive",
     "collectContinuation",
     "resumeContinuation",
@@ -1159,7 +1192,28 @@ function delegateDialogueRouter(
     "resolveIraiKojo",
     "resolveIraiKojoDetailed",
     "resolveIraiBlocked",
-  ] as const;
+    "resolveMinigameKojoDetailed",
+    "resolveDanmakuKojoDetailed",
+    "resolveSuccessKojoDetailed",
+    "resolveEventKojoContinuation",
+    "resolveSpEventKojoContinuation",
+    "resolveEncounterKojoContinuation",
+    "resolveDailyKojo",
+    "resolveDailyKojoDetailed",
+    "resolveDailyKojoInteractive",
+    "resolveDayEventCondition",
+    "resolveDiaryHook",
+    "resolveRoomDescriptionKojo",
+    "resolveRoomDescriptionKojoDetailed",
+    "resolveMarkKojo",
+    "resolveMarkKojoDetailed",
+    "resolveMarkKojoInteractive",
+    "resolvePalamKojo",
+    "resolvePalamKojoDetailed",
+    "resolvePalamKojoInteractive",
+    "hasUpdateKojo",
+    "resolveUpdateKojoInteractive",
+  ] as const satisfies readonly (keyof DialogueRouter)[];
 
   const mutableWrapped = wrapped as unknown as Record<string, unknown>;
   for (const key of optionalKeys) {
@@ -1175,113 +1229,103 @@ function delegateDialogueRouter(
   return wrapped;
 }
 
-function createInteractiveDayEventRouter(
-  router: DialogueRouter | undefined,
-  onPending: (session: {
-    charaNum: number;
-    subid: number;
-    args?: number[];
-    pending: PendingKojoChoice;
-  }) => void,
-): DialogueRouter | undefined {
-  if (!router?.resolveSpEventKojoInteractive) return router;
-  return delegateDialogueRouter(router, {
-    resolveSpEventKojo(
-      charaNum: number,
-      subid: number,
-      state: Readonly<GameState>,
-      rng: Parameters<DialogueRouter["resolveSpEventKojo"]>[3],
-      args: Parameters<DialogueRouter["resolveSpEventKojo"]>[4],
-    ): KojoLine[] {
-      const r = router.resolveSpEventKojoInteractive!(
-        charaNum,
-        subid,
-        state,
-        rng,
-        args,
-        [],
-      );
-      if (r.pending) {
-        onPending({
-          charaNum,
-          subid,
-          args: args ? [...args] : undefined,
-          pending: r.pending,
-        });
-      }
-      return r.lines;
-    },
-  });
+interface EventChoiceCapture {
+  charaNum: number;
+  args?: number[];
+  pending: PendingKojoChoice;
+  replay: NonNullable<DialogueChoiceSession["eventReplay"]>;
 }
 
-type EventKojoPendingCapture =
-  | {
-      kind: "event";
-      charaNum: number;
-      arm: number;
-      args?: number[];
-      pending: PendingKojoChoice;
-    }
-  | {
-      kind: "diary";
-      charaNum: number;
-      page: number;
-      args?: number[];
-      pending: PendingKojoChoice;
-    };
+type DayEventKojoPendingCapture = EventChoiceCapture & { subid: number };
+type EventKojoPendingCapture = EventChoiceCapture & (
+  | { kind: "event"; arm: number }
+  | { kind: "diary"; page: number }
+);
+
+/** Keep the original registers, speaker and RNG cursor only while an
+ * authored menu is visible. The world can finish the tick or wake up.
+ * Never commit the prefix or restore the snapshot over the live game. */
+function captureEventChoice(
+  resolution: InteractiveKojoResolution,
+  state: Readonly<GameState>,
+  seed: number | undefined,
+  mode: string | undefined,
+  capture: (pending: PendingKojoChoice, replay: EventChoiceCapture["replay"]) => void,
+): KojoResolution {
+  if (!resolution.pending) return resolution;
+  capture(resolution.pending, { state: cloneGameState(state), seed, mode });
+  return { ...resolution, effects: [], hostEvents: [] };
+}
+
+function createInteractiveDayEventRouter(
+  router: DialogueRouter | undefined,
+  onPending: (session: DayEventKojoPendingCapture) => void,
+): DialogueRouter | undefined {
+  if (!router?.resolveSpEventKojoInteractive) return router;
+  const detailed: NonNullable<DialogueRouter["resolveSpEventKojoDetailed"]> = (charaNum, subid, state, rng, args) => {
+    const seed = rng.checkpoint?.();
+    const result = router.resolveSpEventKojoInteractive!(charaNum, subid, state, rng, args, []);
+    return captureEventChoice(result, state, seed, undefined, (pending, replay) => {
+      onPending({ charaNum, subid, args: args?.slice(), pending, replay });
+    });
+  };
+  return delegateDialogueRouter(router, {
+    resolveSpEventKojoDetailed: router.resolveSpEventKojoDetailed && detailed,
+    resolveSpEventKojo: (...args) => detailed(...args).lines,
+  });
+}
 
 function createInteractiveEventRouter(
   router: DialogueRouter | undefined,
   onPending: (session: EventKojoPendingCapture) => void,
 ): DialogueRouter | undefined {
   if (!router?.resolveEventKojoInteractive && !router?.resolveDiaryKojoInteractive) return router;
-  return delegateDialogueRouter(router, {
-    resolveEventKojo(
-      charaNum: number,
-      arm: number,
-      state: Readonly<GameState>,
-      rng: Parameters<DialogueRouter["resolveEventKojo"]>[3],
-      args: Parameters<DialogueRouter["resolveEventKojo"]>[4],
-    ): KojoLine[] {
-      if (!router.resolveEventKojoInteractive) {
-        return router.resolveEventKojo(charaNum, arm, state, rng, args);
-      }
-      const r = router.resolveEventKojoInteractive(charaNum, arm, state, rng, args, []);
-      if (r.pending) {
-        onPending({
-          kind: "event",
-          charaNum,
-          arm,
-          args: args ? [...args] : undefined,
-          pending: r.pending,
-        });
-      }
-      return r.lines;
-    },
-    resolveDiaryKojo(
-      charaNum: number,
-      page: number,
-      state: Readonly<GameState>,
-      rng: Parameters<NonNullable<DialogueRouter["resolveDiaryKojo"]>>[3],
-      args: Parameters<NonNullable<DialogueRouter["resolveDiaryKojo"]>>[4],
-    ): KojoLine[] {
-      if (!router.resolveDiaryKojo) return [];
-      if (!router.resolveDiaryKojoInteractive) {
-        return router.resolveDiaryKojo(charaNum, page, state, rng, args);
-      }
-      const r = router.resolveDiaryKojoInteractive(charaNum, page, state, rng, args, []);
-      if (r.pending) {
-        onPending({
-          kind: "diary",
-          charaNum,
-          page,
-          args: args ? [...args] : undefined,
-          pending: r.pending,
-        });
-      }
-      return r.lines;
-    },
-  });
+  const overrides: Partial<DialogueRouter> = {};
+  if (router.resolveEventKojoInteractive) {
+    const detailed: NonNullable<DialogueRouter["resolveEventKojoDetailed"]> = (charaNum, arm, state, rng, args) => {
+      const seed = rng.checkpoint?.();
+      const result = router.resolveEventKojoInteractive!(charaNum, arm, state, rng, args, []);
+      return captureEventChoice(result, state, seed, undefined, (pending, replay) => {
+        onPending({ kind: "event", charaNum, arm, args: args?.slice(), pending, replay });
+      });
+    };
+    overrides.resolveEventKojo = (...args) => detailed(...args).lines;
+    if (router.resolveEventKojoDetailed) overrides.resolveEventKojoDetailed = detailed;
+  }
+  if (router.resolveDiaryKojoInteractive) {
+    const interactive: NonNullable<DialogueRouter["resolveDiaryKojoInteractive"]> = (charaNum, page, state, rng, args, choices, mode) => {
+      const seed = rng.checkpoint?.();
+      const result = router.resolveDiaryKojoInteractive!(charaNum, page, state, rng, args, choices, mode);
+      if (!result.pending || choices.length) return result;
+      onPending({ kind: "diary", charaNum, page, args: args?.slice(), pending: result.pending,
+        replay: { state: cloneGameState(state), seed, mode } });
+      return { ...result, effects: [], hostEvents: [] };
+    };
+    const detailed: NonNullable<DialogueRouter["resolveDiaryKojoDetailed"]> = (charaNum, page, state, rng, args, mode) =>
+      interactive(charaNum, page, state, rng, args, [], mode);
+    overrides.resolveDiaryKojo = (...args) => detailed(...args).lines;
+    overrides.resolveDiaryKojoDetailed = detailed;
+    overrides.resolveDiaryKojoInteractive = interactive;
+  }
+  return delegateDialogueRouter(router, overrides);
+}
+
+function eventChoice(session: DayEventKojoPendingCapture | EventKojoPendingCapture, fallbackSeed: number): DialogueChoiceSession {
+  const route = "subid" in session
+    ? { kind: "dayevent" as const, subid: session.subid }
+    : session.kind === "diary"
+      ? { kind: session.kind, page: session.page }
+      : { kind: session.kind, arm: session.arm };
+  return {
+    ...route,
+    charaNum: session.charaNum,
+    args: session.args,
+    eventReplay: session.replay,
+    seed: session.replay.seed ?? fallbackSeed,
+    choices: [],
+    options: [...session.pending.options],
+    transcriptStart: 0,
+  };
 }
 
 function kojoLinesToEvents(
@@ -1297,21 +1341,9 @@ function kojoLinesToEvents(
   }));
 }
 
-let dialogueSessionSerial = 0;
-
-function nextDialogueSessionId(owner: DialogueSessionOwner): string {
-  dialogueSessionSerial += 1;
-  return `${owner}:${dialogueSessionSerial}`;
-}
-
 function firstDialogueIndex(events: readonly ObservationEvent[]): number {
   const index = events.findIndex((event) => event.kind === "DIALOGUE_LINE");
   return index === -1 ? events.length : index;
-}
-
-interface DialogueUiSnapshot {
-  dialogueQueue: readonly DialogueSession[];
-  state?: Pick<GameState, "time"> | null;
 }
 
 function cancelNarrativeDirector(reason = "cancelled"): void {
@@ -1476,30 +1508,53 @@ function storyChoiceSession(
     options: prompt.options.map(({ label }) => ({ label })),
     storyProgramId: programId,
     storyBeatId: prompt.beatId,
+    storyQuestion: prompt.question,
     storyChoiceIds: prompt.options.map(({ id }) => id),
     transcriptStart,
   };
 }
 
-interface DialogueEnqueueRequest {
-  id?: string;
-  owner: DialogueSessionOwner;
-  transcript: readonly ObservationEvent[] | null;
-  choice?: DialogueChoiceSession | null;
-  aiRequestId?: string;
-  aiCharaNum?: number;
-  /** Mirror of `DialogueSession.aiSettlesCommand` — see dialogue-session.ts. */
-  aiSettlesCommand?: boolean;
-  dayIndex?: number;
-}
-
-function dialogueQueueMirrors(queue: readonly DialogueSession[]) {
-  const active = queue[0] ?? null;
-  return {
-    dialogueQueue: [...queue],
-    pendingArrivalEvents: active ? [...active.transcript] : null,
-    pendingKojoChoice: active?.choice ?? null,
-  };
+/** The NPC event owns its transcript. Any player reply is a new input. */
+function continuePublishedTurn(sessionId: string, target: number, commandNo: number, playerText: string,
+  { branch, historyEntryId }: { branch?: { id: string; lines: readonly ObservationEvent[]; planOnly: boolean }; historyEntryId?: string }) {
+  if (!branch && !continuationEnabled(currentAiSettings())) return;
+  const ui = useGameStateStore.getState();
+  const session = ui.dialogueQueue[0];
+  if (!ui.state || !session || session.id !== sessionId
+    || (branch ? !ownsReplyMenu(session) || session.aiCharaNum !== target : session.owner !== "command")) return;
+  const evidence = branch?.lines ?? session.transcript;
+  // Plans may consider unspoken intentions. Only spoken lines can grant
+  // consent, and a roll receipt is never a world fact.
+  const words = evidence.flatMap(e => e.kind === "DIALOGUE_LINE" && e.charaNum === target ? [e.text] : []);
+  const facts = evidence.flatMap(e => e.kind === "NARRATION" && !e.tableCheck && isInteractionVisibleEvent(e) ? [e.text] : []);
+  if (!words.length && !facts.length) return;
+  const spoken = evidence.flatMap(e => e.kind === "DIALOGUE_LINE" && e.charaNum === target
+    && e.form !== "PRINTFORMDL" ? [e.text] : []);
+  if ((commandNo === 300 || commandNo === AI_CHAT_COMMAND_NO) && !words.length) return;
+  startContinuation(useGameStateStore, { sessionId, historyEntryId, decisionId: branch?.id, planOnly: branch?.planOnly, target, commandNo, playerText, spoken: spoken.join("\n"),
+    characterText: words.join("\n"), publicResult: facts.join("\n") }, (result, actor, id) => {
+    const timestamp = NOW();
+    const lines = result.spokenLines?.length ? result.spokenLines : [{ text: result.reply, form: "PRINTFORML" as const }];
+    const spokenText = lines.map(line => line.text);
+    const transcript: ObservationEvent[] = [
+      { kind: "NARRATION", timestamp, text: result.fact },
+      ...dialogueWithReplies(lines, actor),
+    ];
+    const next = result.state;
+    next.eventLog = [...next.eventLog, ...transcript];
+    useGameStateStore.setState({ state: next, ...enqueueDialogueRequestsPatch(useGameStateStore.getState(), [{
+      id, owner: "event", aiCharaNum: actor, transcript, npcCommandNo: result.commandNo,
+      gmScene: session.gmScene && result.commandNo === 300,
+      ...(typeof result.invitation === "number" ? { npcJointCommand: result.invitation } : {}),
+      netReplay: result.netReplay,
+    }]) });
+    useAiStore.getState().addInteractionHistory({ id, source: "command", timestamp,
+      gameTick: next.time.tickValue, location: next.master.location,
+      sceneEpoch: useAiStore.getState().interactionHistory.at(-1)?.sceneEpoch ?? 0,
+      participantIds: [actor], witnessIds: [], visibleLines: ["旁白：" + result.fact, ...spokenText],
+      target: actor, targetName: next.charas[actor]!.callName ?? "对方", commandNo: result.commandNo,
+      commandLabel: result.label, outcome: "ok", aiLines: spokenText, visibleEvents: ["旁白：" + result.fact] });
+  });
 }
 
 /** VM continuations are live call stacks, not save data. Cancel every stack
@@ -1519,265 +1574,37 @@ function cancelDialogueSessions(queue: readonly DialogueSession[]): void {
   }
 }
 
-/**
- * AI-first settlement deferral for one command. `base` is the pre-command
- * authoritative state the streaming request's owner checks against; the
- * deterministic `projected` result publishes only when the world has not
- * moved on (`get().state === base`), together with the final AI transcript.
- * Idempotent: whichever of publish/failure path reaches it first wins.
- */
-interface DeferredSettlement {
-  readonly state: GameState;
-  replaceState(state: GameState): void;
-  publish(replacedKeys?: readonly string[]): void;
-}
-
-function createDeferredSettlement(base: GameState, projected: GameState, hookOwner?: { actor: number; sessionId: string }): DeferredSettlement {
-  let settlementCommitted = false;
-  const lease = hookOwner ? createNarrativeDialogueLease(base, hookOwner.actor) : null;
-  return {
-    get state() { return projected; },
-    replaceState(state) { if (!settlementCommitted) projected = state; },
-    publish(replacedKeys: readonly string[] = []): void {
-      if (settlementCommitted) return;
-      settlementCommitted = true;
-      // A load/reset replaces the state object and cancels AI. Never let an
-      // obsolete request overwrite that newer authoritative state.
-      const live = useGameStateStore.getState();
-      const rebased = lease && live.state && (live.state === base || live.dialogueQueue.some(s => s.id === hookOwner!.sessionId))
-        ? lease.merge(projected, live.state) : null;
-      if (!lease && live.state === base || rebased) {
-        useGameStateStore.setState((ui) => ({
-          state: rebased ?? projected,
-          error: null,
-          ...(replacedKeys.length > 0
-            ? { replacedAuthorLineKeys: [...ui.replacedAuthorLineKeys, ...replacedKeys].slice(-80) }
-            : {}),
-        }));
-        scheduleNarrativeReadiness("command-settled");
-      }
-    },
-  };
-}
-
-/**
- * Stream one realtime AI kojo into its owner-bound dialogue session —
- * the shared presentation contract of the command AI path: parseable
- * partial lines publish immediately, the final validated lines publish
- * atomically with the deferred deterministic settlement, and a failure
- * restores the authored fallback transcript (or removes an empty session)
- * and still settles. `baseState` must be the state identity the prepared
- * request was built against.
- */
-function streamAiIntoSession(params: {
-  prepared: PreparedAiKojoRequest;
-  baseState: GameState;
-  /** Authored transcript restored when the final strict validation fails. */
-  fallbackTranscript: readonly ObservationEvent[];
-  /** Deterministic events appended under the final AI lines. */
-  settlementEvents: readonly ObservationEvent[];
-  settlement: DeferredSettlement;
-  onFinalized?: () => void;
-  onFailed?: () => void;
-}): void {
-  const { prepared, baseState, fallbackTranscript, settlementEvents, settlement } = params;
-  let hookResult: unknown;
-  let storyProgress: unknown;
-  let storyChoiceGrant: DialogueSession["storyChoiceGrant"];
-  const lease = prepared.hookGrant ? createNarrativeDialogueLease(baseState, prepared.target) : null;
-  const hookContext = prepared.hookGrant ? memoryPublicationContext(baseState, prepared.target) : null;
-  const ownsHookRequest = () => lease?.accepts(useGameStateStore.getState().state) === true
-    && memoryPublicationContext(useGameStateStore.getState().state!, prepared.target) === hookContext
-    && currentAiSettings().enabled && currentAiCharacterProfile(prepared.target).enabled
-    && useGameStateStore.getState().dialogueQueue[0]?.id === prepared.sessionId
-    && useGameStateStore.getState().dialogueQueue[0]?.aiRequestId === prepared.requestId;
-  const successfulPresentationEvents = prepared.presentationMode === "replace-authored"
-    ? settlementEvents.filter((event) => event.kind !== "DIALOGUE_LINE")
-    : settlementEvents;
-  const replaceStreamingAiLines = (
-    lines: ReadonlyArray<AiGeneratedLine>,
-    pending: boolean,
-    includeSettlement = false,
-  ): void => {
-    const ui = useGameStateStore.getState();
-    if (ui.state !== baseState && !lease?.accepts(ui.state)) {
-      cancelRealtimeAiKojo(prepared.requestId);
-      return;
-    }
-    const index = ui.dialogueQueue.findIndex(
-      (session) => session.id === prepared.sessionId &&
-        session.aiRequestId === prepared.requestId,
-    );
-    if (index === -1) {
-      console.warn("[AI-KOJO] reply dropped: session gone from queue", {
-        wantId: prepared.sessionId,
-        queue: useGameStateStore.getState().dialogueQueue.map((s) => ({ id: s.id, owner: s.owner, aiRequestId: s.aiRequestId })),
-      });
-      return; // Session was closed; never attach late text elsewhere.
-    }
-    const transcript: ObservationEvent[] = [
-      ...lines.map((line) => ({
-        kind: "DIALOGUE_LINE" as const,
-        timestamp: NOW(),
-        charaNum: prepared.target,
-        text: line.text,
-        form: line.form,
-        origin: "ai" as const,
-        ...(line.aiChoice ? { aiChoice: line.aiChoice } : {}),
-      })),
-      ...(includeSettlement ? successfulPresentationEvents : []),
-    ];
-    const queue = ui.dialogueQueue.map((session, sessionIndex) =>
-      sessionIndex === index
-        ? {
-            ...session,
-            transcript,
-            aiRequestId: pending ? prepared.requestId : undefined,
-            storyChoiceGrant: pending ? undefined : storyChoiceGrant,
-          }
-        : session);
-    useGameStateStore.setState(dialogueQueueMirrors(queue));
-  };
-  // Minimal mode also receives parseable partial lines immediately. The
-  // owner-bound session remains pending until strict final validation and
-  // deterministic settlement complete.
-  void generateRealtimeAiKojo(
-    prepared,
-    (partialLines) => replaceStreamingAiLines(partialLines, true),
-    undefined,
-    undefined,
-    (result) => { hookResult = result; },
-    (result) => { storyProgress = result; },
-  )
-    .then(async (lines) => {
-      let finalLines = lines;
-      const ownsRequest = () => useGameStateStore.getState().state === baseState
-        && useGameStateStore.getState().dialogueQueue.some(session => session.id === prepared.sessionId && session.aiRequestId === prepared.requestId);
-      const actionsEnabled = () => currentAiSettings().enabled && currentAiSettings().dialogueActionsEnabled === true
-        && currentAiCharacterProfile(prepared.target).enabled;
-      const input = prepared.sessionId.startsWith("command:")
-        && !prepared.hookGrant
-        && (!prepared.feature || prepared.feature === "command-kojo")
-        && prepared.settings.dialogueActionsEnabled && ownsRequest() && actionsEnabled()
-        ? prepareDialogueActionInput(settlement.state, prepared.target, prepared.requestId,
-          commandLabel(prepared.commandNo), lines.map(line => line.text).join("\n")) : null;
-      if (input) {
-        replaceStreamingAiLines(lines, true);
-        const started = Date.now();
-        const proposal = await judgeRealtimeDialogueAction(input, prepared.settings);
-        if (ownsRequest() && actionsEnabled()) {
-          const result = settleDialogueAction(settlement.state, input, proposal);
-          useAiStore.getState().patchDebugEntry(prepared.requestId, { dialogueActionResult: { result: result.result,
-            action: proposal && typeof proposal === "object" ? (proposal as { action?: unknown }).action : null,
-            route: "command-kojo", target: prepared.target, durationMs: Date.now() - started } });
-          if (result.result === "accepted") settlement.replaceState(result.state);
-        }
-      }
-      console.log("[AI-KOJO] resolved", lines.length, "lines, queue:", useGameStateStore.getState().dialogueQueue.map((s) => s.id).join(","));
-      if (prepared.hookGrant) {
-        const candidate = await trackMemoryCommit(prepareHookPublication({ state: settlement.state, prepared, lines,
-          result: hookResult, isCurrent: ownsHookRequest }));
-        if (!candidate) {
-          const current = useGameStateStore.getState();
-          const queue = current.dialogueQueue.map(session => session.id === prepared.sessionId && session.aiRequestId === prepared.requestId
-            ? { ...session, transcript: [...fallbackTranscript], aiRequestId: undefined } : session);
-          useGameStateStore.setState(dialogueQueueMirrors(queue));
-          settlement.publish(); return;
-        }
-        syncAgentFactsAndSchedule(candidate, [prepared.target]);
-        settlement.replaceState(candidate);
-        const choice = hookReplyChoice(candidate, prepared.sessionId);
-        if (choice) finalLines = lines.map((line, index) => ({ ...line, aiChoice: index === lines.length - 1 ? choice : undefined }));
-      }
-      if (currentAiSettings().enabled && currentAiSettings().narrativeEnabled && currentAiCharacterProfile(prepared.target).enabled && prepared.storyGrants?.length) {
-        recordStoryInteraction(settlement.state, { id: prepared.requestId, sessionId: prepared.sessionId,
-          speakerId: prepared.target, commandNo: prepared.commandNo, lines,
-          grants: prepared.storyGrants, signals: storyProgress, origin: prepared.storyEvidenceOrigin });
-      }
-      const boundChoice = bindStoryChoice(settlement.state, prepared, finalLines);
-      storyChoiceGrant = boundChoice.grant;
-      replaceStreamingAiLines(boundChoice.lines, false, true);
-      // The AI replace and deterministic settlement publish atomically:
-      // minimal/immersive surfaces never get an intermediate render where
-      // both the authored and generated versions are visible.
-      const replacedKeys = lines.length > 0 && prepared.presentationMode === "replace-authored"
-        ? settlementEvents
-          .filter((event) => event.kind === "DIALOGUE_LINE" && event.origin !== "ai")
-          .map((event) => eventInstanceKey(event))
-        : [];
-      settlement.publish(replacedKeys);
-      params.onFinalized?.();
-    })
-    .catch(async (error) => {
-      // A provisional stream is presentation-only. If the final strict
-      // validator rejects it, remove it, restore the complete authored
-      // transcript (including replacement-mode reference lines), publish
-      // deterministic output, and settle the already-computed result.
-      let restoredTranscript = fallbackTranscript;
-      if (prepared.hookGrant && ownsHookRequest()) {
-        const h = settlement.state.narrativeHooks?.find(h => h.id === prepared.hookGrant!.hookId);
-        if (!h?.fallback) {
-          const candidate = cloneGameState(settlement.state);
-          if (deferUnprocessedProgramHook(candidate, prepared.hookGrant, "本次剧情对话生成失败")) settlement.replaceState(candidate);
-        }
-        if (h?.fallback) {
-          const fallbackLines = h.fallback.map(text => ({ text, form: "PRINTFORML" as const }));
-          try {
-            const candidate = await trackMemoryCommit(prepareHookPublication({ state: settlement.state, prepared,
-              lines: fallbackLines, result: { hookId: h.id, revision: h.revision, disposition: "raise",
-                lineIds: fallbackLines.map((_, index) => `reply:${index}`) }, isCurrent: ownsHookRequest }));
-            if (candidate) {
-              syncAgentFactsAndSchedule(candidate, [prepared.target]);
-              settlement.replaceState(candidate);
-              const choice = hookReplyChoice(candidate, prepared.sessionId);
-              restoredTranscript = [...fallbackLines.map((line, index) => ({ kind: "DIALOGUE_LINE" as const,
-                timestamp: NOW(), charaNum: prepared.target, text: line.text, form: line.form,
-                ...(choice && index === fallbackLines.length - 1 ? { aiChoice: choice } : {}) })), ...fallbackTranscript];
-            }
-          } catch (archiveError) {
-            useAiStore.getState().patchDebugEntry(prepared.requestId, { status: "error", error: String(archiveError) });
-          }
-        }
-        useAiStore.getState().patchDebugEntry(prepared.requestId, { status: "error", error: String(error) });
-      }
-      const ui = useGameStateStore.getState();
-      const index = ui.dialogueQueue.findIndex(
-        (session) => session.id === prepared.sessionId &&
-          session.aiRequestId === prepared.requestId,
-      );
-      if (index !== -1) {
-        const queue = restoredTranscript.length === 0
-          ? ui.dialogueQueue.filter((_, sessionIndex) => sessionIndex !== index)
-          : ui.dialogueQueue.map((session, sessionIndex) =>
-              sessionIndex === index
-                ? { ...session, transcript: [...restoredTranscript], aiRequestId: undefined }
-                : session);
-        useGameStateStore.setState(dialogueQueueMirrors(queue));
-      }
-      settlement.publish();
-      params.onFailed?.();
-    });
-}
-
-/** The AI-first queue-head request for a prepared realtime kojo. */
-function commandAiSessionRequest(prepared: PreparedAiKojoRequest): DialogueEnqueueRequest {
-  return {
-    id: prepared.sessionId,
-    owner: "command",
-    // AI-first presentation: keep deterministic output projected but
-    // undisplayed until this request finishes or fails.
-    transcript: [],
-    aiRequestId: prepared.requestId,
-    aiCharaNum: prepared.target,
-    aiSettlesCommand: true,
-  };
-}
-
-function currentDialogueDayIndex(
-  ui: DialogueUiSnapshot,
-  explicitDayIndex?: number,
-): number | undefined {
-  return explicitDayIndex ?? ui.state?.time.dayIndex;
+/** Local presentation for an explicitly un-authored activity. Never infer a
+ * participant from the roster after the scheduler has advanced. */
+function activityReply(state: GameState, target: number, commandNo: number, events: ObservationEvent[]): ObservationEvent[] {
+  const speaker = state.charas[target];
+  if (!speaker || speaker.location !== state.master.location || state.disabledKojo?.[target]
+    || state.flagStore[FLAG_ID.時間停止] || speaker.state.CFLAG[CFLAG_ID.睡眠]
+    || events.some(e => e.kind === "DIALOGUE_LINE")) return events;
+  const event = events.find(e => e.kind === "NARRATION" && e.commandResult?.commandNo === commandNo);
+  const result = event?.kind === "NARRATION" ? event.commandResult : undefined;
+  let text: string | undefined;
+  if (result?.commandNo === 413 && result.helperId === target) {
+    text = result.practice ? `「这次的${result.dish}，手法记住了吗？下次换你来掌勺吧。」`
+      : `「${result.dish}做好了。你闻闻，刚出锅的时候最香。」`;
+  } else if (result?.commandNo === 416 && result.listenerId === target) {
+    // MESSAGE_COM416's listener reactions, voiced only for a missing personal
+    // script. Never pass this local fallback back as authored AI evidence.
+    text = result.grade < 0 ? "「唔……刚才那一下，我差点就捂上耳朵了。」"
+      : result.part === 1 ? "「最后那段合得真齐！我还想再跟你合奏一遍。」"
+      : result.part === 2 ? "「刚才跟着你唱，唱到最后都舍不得停了。」"
+      : result.part === 3 ? "「曲子都停了，我的脚还在跟着打拍子呢。」"
+      : result.grade > 0 ? "「咦，已经结束了？我都听入迷了。」"
+      : "「刚才那一段真好听。能再来一遍吗？」";
+  } else if (result?.commandNo === 483 && !result.group && result.opponentId === target) {
+    text = result.playerWon ? `「你一上来就派了${result.playerLead}……这局我认输啦。」`
+      : `「这局归我了！我让${result.opponentLead}打头阵，选对了吧？」`;
+  } else if (result?.commandNo === 480 && result.opponentId === target) {
+    text = result.playerWon ? "「最后那一波也让你躲过去了。这场是你赢了。」" : "「到这里吧。先歇口气，别勉强。」";
+  } else if (commandNo === 411) {
+    text = "「练习就到这里吧。刚才那一轮，你看清弹幕的空隙了吗？」";
+  }
+  return text ? [{ kind: "DIALOGUE_LINE", charaNum: target, timestamp: NOW(), text, form: "PRINTFORML" }, ...events] : events;
 }
 
 function enqueueDialoguePatch(
@@ -1790,47 +1617,29 @@ function enqueueDialoguePatch(
   return enqueueDialogueRequestsPatch(ui, [{ owner, transcript, choice, dayIndex }], dayIndex);
 }
 
+function dateConfessionReader(state: GameState, ui: DialogueUiSnapshot = { dialogueQueue: [] }) {
+  const date = state.dateSession;
+  const prompt = date?.confession;
+  if (!date || !prompt) return {};
+  const choice: DialogueChoiceSession = {
+    kind: "date-confession", charaNum: date.partner, seed: 19998 * 100003 + prompt.tick,
+    choices: [], transcriptStart: 0,
+    options: [...prompt.options, "取消回家"].map(label => ({ label })),
+  };
+  const transcript = prompt.lines.map(({ text, form }): ObservationEvent => form
+    ? { kind: "DIALOGUE_LINE", timestamp: NOW(), charaNum: date.partner, text, form }
+    : { kind: "NARRATION", timestamp: NOW(), text });
+  return ui.dialogueQueue[0]?.choice?.kind === "date-confession"
+    ? replaceActiveDialoguePatch(ui, transcript, choice)
+    : enqueueDialoguePatch(ui, "sp-event", transcript, choice, state.time.dayIndex);
+}
+
 function enqueueDialogueRequestsPatch(
   ui: DialogueUiSnapshot,
   requests: readonly DialogueEnqueueRequest[],
   explicitDayIndex?: number,
 ) {
-  const dayIndex = currentDialogueDayIndex(ui, explicitDayIndex);
-  const stale = dayIndex === undefined
-    ? []
-    : ui.dialogueQueue.filter((session) =>
-        session.dayIndex !== undefined && session.dayIndex !== dayIndex);
-  if (stale.length > 0) cancelDialogueSessions(stale);
-  let queue = ui.dialogueQueue.filter((session) => !stale.includes(session));
-  for (const request of requests) {
-    const choice = request.choice ?? null;
-    if (
-      (!request.transcript || request.transcript.length === 0) &&
-      choice === null &&
-      request.aiRequestId === undefined
-    ) {
-      continue;
-    }
-    const session: DialogueSession = {
-      id: request.id ?? nextDialogueSessionId(request.owner),
-      owner: request.owner,
-      priority: DIALOGUE_SESSION_PRIORITY[request.owner],
-      interruptible: false,
-      transcript: request.transcript ? [...request.transcript] : [],
-      choice,
-      ...(request.dayIndex ?? dayIndex) !== undefined
-        ? { dayIndex: request.dayIndex ?? dayIndex }
-        : {},
-      ...(request.aiRequestId ? { aiRequestId: request.aiRequestId } : {}),
-      ...(request.aiCharaNum !== undefined ? { aiCharaNum: request.aiCharaNum } : {}),
-      ...(request.aiSettlesCommand ? { aiSettlesCommand: true } : {}),
-    };
-    queue = enqueueDialogueSession(queue, session);
-  }
-  return queue.length === ui.dialogueQueue.length &&
-    queue.every((session, index) => session === ui.dialogueQueue[index])
-    ? {}
-    : dialogueQueueMirrors(queue);
+  return enqueueDialogueRequests(ui, requests, cancelDialogueSessions, explicitDayIndex);
 }
 
 function resolveTransitionDialogues(
@@ -1867,99 +1676,16 @@ function resolveTransitionDialogues(
   return { state: next, requests };
 }
 
-function replaceActiveDialoguePatch(
-  ui: DialogueUiSnapshot,
-  transcript: readonly ObservationEvent[],
-  choice: DialogueChoiceSession | null,
-) {
-  return dialogueQueueMirrors(
-    replaceActiveDialogueSession(ui.dialogueQueue, transcript, choice),
-  );
-}
-
-function advanceDialoguePatch(ui: DialogueUiSnapshot) {
-  return dialogueQueueMirrors(advanceDialogueSession(ui.dialogueQueue));
-}
-
-/** Finish an interactive command route through the same owner-bound L1
- * presentation path as a non-interactive command. The deterministic command
- * was already settled before the authored kojo paused; only kojo effects and
- * presentation are committed here. */
-function startResolvedCommandChoiceAi(
-  prepared: PreparedAiKojoRequest,
-  settledState: GameState,
-  authoredEvents: readonly ObservationEvent[],
-): boolean {
+/** Arrivals have no command to settle. Only open a reader for a validated,
+ * actionable response, after the original encounter has given up the stage. */
+export function presentArrivalScene(prepared: PreparedAiKojoRequest, lines: readonly AiGeneratedLine[]) {
   const ui = useGameStateStore.getState();
-  const active = ui.dialogueQueue[0];
-  if (!active || active.owner !== "command") return false;
-  const bound = { ...prepared, sessionId: active.id };
-  const retainedEvents = bound.presentationMode === "replace-authored"
-    ? authoredEvents.filter((event) => event.kind !== "DIALOGUE_LINE")
-    : [...authoredEvents];
-  const pendingQueue = replaceActiveDialogueSession(ui.dialogueQueue, [], null).map((session, index) =>
-    index === 0
-      ? { ...session, aiRequestId: bound.requestId, aiCharaNum: bound.target }
-      : session);
-  useGameStateStore.setState({ state: settledState, ...dialogueQueueMirrors(pendingQueue), error: null });
-
-  const replaceLines = (lines: readonly AiGeneratedLine[], pending: boolean, includeRetained = false): void => {
-    const live = useGameStateStore.getState();
-    if (live.state !== settledState) {
-      // The deterministic settlement was superseded (load/reset/new command).
-      // Do not let a late L1 response repaint a newer world state.
-      cancelRealtimeAiKojo(bound.requestId);
-      return;
-    }
-    const index = live.dialogueQueue.findIndex(
-      (session) => session.id === bound.sessionId && session.aiRequestId === bound.requestId,
-    );
-    if (index === -1) return;
-    const transcript: ObservationEvent[] = [
-      ...lines.map((line) => ({
-        kind: "DIALOGUE_LINE" as const,
-        timestamp: NOW(),
-        charaNum: bound.target,
-        text: line.text,
-        form: line.form,
-        origin: "ai" as const,
-        ...(line.aiChoice ? { aiChoice: line.aiChoice } : {}),
-      })),
-      ...(includeRetained ? retainedEvents : []),
-    ];
-    const queue = live.dialogueQueue.map((session, sessionIndex) =>
-      sessionIndex === index
-        ? { ...session, transcript, aiRequestId: pending ? bound.requestId : undefined }
-        : session);
-    useGameStateStore.setState(dialogueQueueMirrors(queue));
-  };
-
-  void generateRealtimeAiKojo(bound, (lines) => replaceLines(lines, true))
-    .then((lines) => {
-      replaceLines(lines, false, true);
-      if (lines.length > 0 && bound.presentationMode === "replace-authored") {
-        useGameStateStore.setState((live) => ({
-          replacedAuthorLineKeys: [
-            ...live.replacedAuthorLineKeys,
-            ...authoredEvents
-              .filter((event) => event.kind === "DIALOGUE_LINE" && event.origin !== "ai")
-              .map((event) => eventInstanceKey(event)),
-          ].slice(-80),
-        }));
-      }
-    })
-    .catch(() => {
-      const live = useGameStateStore.getState();
-      const index = live.dialogueQueue.findIndex(
-        (session) => session.id === bound.sessionId && session.aiRequestId === bound.requestId,
-      );
-      if (index === -1) return;
-      const queue = live.dialogueQueue.map((session, sessionIndex) =>
-        sessionIndex === index
-          ? { ...session, transcript: [...authoredEvents], aiRequestId: undefined }
-          : session);
-      useGameStateStore.setState(dialogueQueueMirrors(queue));
-    });
+  if (!ui.state || ui.loading || ui.dialogueQueue.length || ui.pendingKojoChoice || ui.pendingPrompt
+      || !lines.at(-1)?.aiChoice || !everydayAvailable(ui.state, prepared.target)) return false;
+  useGameStateStore.setState(enqueueDialogueRequestsPatch(ui, [{
+    id: prepared.sessionId, owner: "event", commandReaction: true, everyday: "scene",
+    aiCharaNum: prepared.target, transcript: dialogueWithReplies(lines, prepared.target),
+  }]));
   return true;
 }
 
@@ -1988,6 +1714,7 @@ interface GameStateStore {
     spec: PromptSpec;
     commandNo: number;
     target: number;
+    netCast?: import("../../../modernization/runtime/state/bug-catching.js").NetCast;
     /** Ephemeral selections for a HandlerEntry.stagedPrompt session. */
     selections?: readonly (number | string)[];
     staged?: boolean;
@@ -2060,16 +1787,18 @@ interface GameStateStore {
   applyIntentAction: (intent: AgentIntent) => void;
   /** Free AI chat turn. With every AI tier enabled, the model may select one
    * runtime-authored action offer which is revalidated before settlement. */
-  startAiChatAction: (target: number, semantic: string) => boolean;
+  startAiChatAction: (target: number, semantic: string, walkOpening?: string) => boolean;
   respondDialogueAccompanyAction: (target: number, requestId: string, response: "accept" | "reject" | "cancel") => boolean;
+  respondPersonalMeetingAction: (target: number, planId: string, reply: PersonalMeetingReply) => boolean;
   /** Advance one stop of an accepted NPC-led date. UI repeats this action
    * while autoAdvance remains enabled; the normal return command interrupts. */
   advancePartnerLedDateAction: () => boolean;
   /** Append a picked AI branch to the same player-anchored episode. */
-  appendAiChatBranchAction: (sessionId: string, choiceLabel: string, lines: readonly ObservationEvent[]) => Promise<boolean>;
+  appendAiChatBranchAction: (sessionId: string, choiceLabel: string, lines?: readonly ObservationEvent[], table?: ConversationTurns) => Promise<boolean>;
   /** Start the dedicated full-screen battle surface after the command grid
    * already established its normal availability gates. */
-  startDanmakuBattleAction: (commandNo: 411 | 480, target?: number) => boolean;
+  startDanmakuBattleAction: (commandNo: 411 | 480, target?: number, loadout?: DanmakuLoadout) => boolean;
+  respondNpcJointCommand: (sessionId: string, accept: boolean) => boolean;
   appendDanmakuInputsAction: (frames: readonly BattleInput[]) => void;
   finishDanmakuBattleAction: (result: "victory" | "defeat" | "complete" | "aborted", playerLives: number) => void;
   finishFishingAction: (result: FishingSettlementOutcome, remainingLine: number) => void;
@@ -2093,26 +1822,37 @@ interface GameStateStore {
   /** Cancel the pending B9 prompt (no intent issued). */
   cancelPrompt: () => void;
   /** Resolve a persisted public-festival prompt (currently @NEWYEAR). */
+  resolveMorningReplyAction: (answer: number | string) => void;
   resolveFestivalEventAction: (answer: PromptAnswer) => void;
   /** Phase D (实玩反馈 #9): walk a multi-hop path (SKIP_MOVE) — narrate each
    *  pass-through encounter + cost time instead of teleporting. `rooms` is the
    *  ordered [first hop … destination] room list (findPath toLocations). The
    *  walk PAUSES at the first occupied relay (sets `state.walkSession`). */
-  walkPathAction: (rooms: string[]) => void;
+  walkPathAction: (rooms: string[], automaticEncounters?: boolean) => void;
   /** Close the active dialogue session and advance to the next queued one.
    *  The legacy name remains while GameClient callers migrate. */
   clearArrivalPopup: () => void;
-  /** Minimal-mode navigation boundary: discard every completed transient
+  /** Dialogue navigation boundary: discard every completed transient
    *  dialogue before a new location settles. Interactive choices and active
    *  AI requests are retained and reported as blocking instead. */
   clearCompletedDialogueBeforeNavigationAction: () => boolean;
   /** Resolve the active mid-kojo choice with a deterministic replay. The
    *  replay replaces that session's transcript segment and never re-settles
    *  the owning command/event. */
-  resolveKojoChoiceAction: (optionIndex: number | string) => void;
+  turnDiaryPageAction: (sessionId: string, slot: number) => void;
+  resolveKojoChoiceAction: (optionIndex: number | string, expected?: DialogueChoiceSession) => void;
   /** Phase D slice 2: resolve the current mid-walk encounter with the player's
    *  无视/打招呼/停下来 choice; the walk resumes (or stops). */
-  resolveWalkEncounterAction: (choice: WalkChoice) => void;
+  pendingDoorVisit?: NonNullable<GameState["walkSession"]>["privateDoor"];
+  resolveWalkEncounterAction: (choice: WalkChoice, expected?: WalkChoiceToken) => void;
+  setPrivateAccessAction: (enabled: boolean) => void;
+  setLifePlayAction: (enabled: boolean) => void;
+  decideLifePlayAction: (cause: string, accept: boolean, recipeId?: number) => boolean;
+  acceptGeneratedLifePlayAction: (proposal: GeneratedPlayRule) => boolean;
+  importLifePlayRecipeAction: (value: unknown) => boolean;
+  toggleLifePlayRecipeFavoriteAction: (id: number) => boolean;
+  resolveLifePlayChoiceAction: (id: string, revision: number, ref: string) => LivePlayChoice | undefined;
+  dismissLifePlayAction: (id: string, revision: number) => boolean;
   /** Resolve the pending sleep session and run morning settlement. */
   finishSleepAction: (dailyEventAnswer?: boolean | PromptAnswer) => void;
   /** Resume a gameplay-affecting DAILY_EV prompt by replaying the settlement. */
@@ -2136,6 +1876,7 @@ interface GameStateStore {
   openEyesAction: () => void;
   /** Buy one catalog item through the 起床前主菜单's 隙间商店 page. */
   buyCatalogItemAction: (itemId: number, qty?: number) => ShopBuyResult;
+  buyCatalogBatchAction: (lines: readonly ShopOrderLine[]) => ShopBatchResult;
   /** SHOP [104] — run the same authoritative effect as COMF490. */
   useInventoryItemAction: (itemId: number) => { ok: boolean; message: string };
   setWakeMinuteAction: (minute: number) => void;
@@ -2158,12 +1899,14 @@ interface GameStateStore {
   /** Flip `FLAG:立絵種類` (立絵↔顔絵 global toggle, eraTW OPTION [3]). A pure
    *  preference write, not a settlement intent. */
   togglePortraitKindAction: () => void;
+  setFamilyDisplayAction: (enabled: boolean) => void;
   /** Persist a per-character alternate portrait package (CFLAG 564). */
   setPortraitVariantAction: (charaNum: number, variantId: number) => void;
   /** Flip FLAG:87, the original automatic PANTS_SUKIMA transfer mode. */
   togglePantyGapAutoAction: () => void;
   /** Claim one earned SHOP/BONUS2 panty collection milestone. */
   claimPantyCollectionBonusAction: (id: number) => boolean;
+  readTutorialTopicAction: (id: number) => TutorialReadResult | null;
   /** SHOP [105] — sell duplicate permanent panties, retaining one of each. */
   sellPantyDuplicatesAction: () => number;
   /** Update persisted Agent Runtime settings through the authoritative store. */
@@ -2180,6 +1923,8 @@ interface GameStateStore {
   startStoryProgramAction: (templateId?: 1 | 2, actorId?: number) => Promise<boolean>;
   acceptStoryletAction: (document: unknown, bindings: StoryletBindingsV1) => boolean;
   progressStoryletsAction: () => boolean;
+  submitStoryReplyAction: (programId: string, beatId: string, text: string,
+    table?: Parameters<typeof submitOpenStoryReply>[4]) => boolean;
   resolveStoryChoiceAction: (choiceId: string) => void;
   recoverStoryProgramAction: () => void;
   abortStoryProgramAction: () => void;
@@ -2263,6 +2008,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     cancelLazyMaterializationFromStore("load");
     cancelStoryRequests();
     cancelNarrativeDirector("load");
+    dialogueHost.modeChange.discard();
     cancelAllRealtimeAiKojo();
     resetSceneAmbientRuntime();
     cancelVmDialogueContinuations(get().dialogueQueue);
@@ -2285,7 +2031,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       hydrateConfiguredCharaHomes(next);
       setSlotLocation(next.master, next.master.location);
       set({
-        state: next,
+        state: resumeDateConfession(withAiPresentation(next, currentAiSettings().enabled)),
         loading: false,
         error: null,
         lastSavedAt: loadedSlotInfo?.savedAt ?? null,
@@ -2296,12 +2042,13 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         pendingPrompt: null,
         pendingKojoChoice: null,
         replacedAuthorLineKeys: [],
+        ...dateConfessionReader(next),
       });
       resumeAgentDaytimeQueue(next);
       scheduleNarrativeReadiness("arrival");
     } catch (e) {
       set({
-        state: e instanceof MemoryArchiveLoadError ? null : buildInitialState(),
+        state: e instanceof MemoryArchiveLoadError ? null : withAiPresentation(buildInitialState(), currentAiSettings().enabled),
         loading: false,
         error: `load failed: ${String(e)}`,
         dialogueQueue: [],
@@ -2319,6 +2066,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     cancelLazyMaterializationFromStore("restore");
     cancelStoryRequests();
     cancelNarrativeDirector("restore");
+    dialogueHost.modeChange.discard();
     cancelAllRealtimeAiKojo();
     resetSceneAmbientRuntime();
     cancelVmDialogueContinuations(get().dialogueQueue);
@@ -2343,7 +2091,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       const slots = await ipcListSaveSlots(projectRoot);
       const info = slots.find((candidate) => candidate.slot === slot) ?? null;
       set({
-        state: next,
+        state: resumeDateConfession(withAiPresentation(next, currentAiSettings().enabled)),
         loading: false,
         error: null,
         lastSavedAt: info?.savedAt ?? null,
@@ -2354,6 +2102,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         pendingPrompt: null,
         pendingKojoChoice: null,
         replacedAuthorLineKeys: [],
+        ...dateConfessionReader(next),
       });
       resumeAgentDaytimeQueue(next);
       scheduleNarrativeReadiness("arrival");
@@ -2385,6 +2134,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       // rejects under the store contract.
       await get().awaitNightCycle();
       await awaitMemoryCommits();
+      await flushCurrentWorldMemory();
       const s = get().state;
       if (s === null) return false;
       const savedAt = Date.now();
@@ -2407,16 +2157,17 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     }
   },
 
-  startAiChatAction(target, semantic) {
+  startAiChatAction(target, semantic, walkOpening) {
+    cancelContinuation();
     const state = get().state;
     const uiBeforeStart = get();
     if (!state || uiBeforeStart.pendingPrompt) return false;
-    // Minimal mode has no popup-close gesture. A completed command/arrival
+    // A completed command/arrival
     // session may therefore still own the queue when the player opens the
     // inline AI chat bar. Treat a new explicit chat as the next presentation
     // boundary: consume every completed session, but never discard a paused
     // choice or an AI request that is still streaming.
-    if (uiBeforeStart.dialogueQueue.some(
+    if (!walkOpening && uiBeforeStart.dialogueQueue.some(
       (session) => session.choice !== null || session.aiRequestId !== undefined,
     )) {
       set({ error: "AI 对话无法启动：请先完成当前口上或选择。" });
@@ -2427,6 +2178,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       target,
       state,
       semantic,
+      walkOpening,
       router,
       seed: state.time.tickValue * 1009 + target * 97,
     });
@@ -2434,244 +2186,59 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       set({ error: "AI 对话无法启动：请检查 AI 总开关、模型连接与角色开关。" });
       return false;
     }
-    if (uiBeforeStart.dialogueQueue.length > 0) {
+    if (!walkOpening && uiBeforeStart.dialogueQueue.length > 0) {
       cancelDialogueSessions(uiBeforeStart.dialogueQueue);
       set(dialogueQueueMirrors([]));
     }
+    const opening = prepared.openingEvent ? [prepared.openingEvent] : [];
+    if (prepared.completion.sceneTurn?.check) prepared.playerEvent.form = "PRINTFORMDL";
     set({
       ...enqueueDialogueRequestsPatch(get(), [{
         id: prepared.sessionId,
         owner: "command",
-        transcript: [prepared.playerEvent],
+        transcript: [...opening, prepared.playerEvent],
+        gmScene: !!prepared.completion.gm,
         aiRequestId: prepared.requestId,
         aiCharaNum: prepared.target,
       }]),
       error: null,
     });
-    let proposedAction: AgentActionProposalV1 | null = null;
-    let proposedRelationship: unknown;
-    let proposedHookResult: unknown;
-    let proposedStoryProgress: unknown;
-    let actionLines: string[] = [];
-
-    const replaceAiChatLines = async (
-      lines: ReadonlyArray<AiGeneratedLine>,
-      pending: boolean,
-      failed = false,
-    ): Promise<void> => {
-      const ui = get();
-      const index = ui.dialogueQueue.findIndex((session) =>
-        session.id === prepared.sessionId && session.aiRequestId === prepared.requestId);
-      if (index === -1) {
-        console.warn("[AI-CHAT] reply dropped: session gone from queue", {
-          wantId: prepared.sessionId,
-          queue: get().dialogueQueue.map((s) => ({ id: s.id, owner: s.owner, aiRequestId: s.aiRequestId })),
-        });
-        return;
-      }
-      let nextState: GameState | undefined;
-      if (!pending && !failed && ui.state && proposedRelationship !== undefined && prepared.relationshipGrant
-        && currentAiSettings().enabled && currentAiSettings().relationshipChangesEnabled
-        && currentAiCharacterProfile(prepared.target).enabled) {
-        const candidate = cloneGameState(ui.state);
-        const result = settleRelationshipProposal(candidate, prepared.relationshipGrant, proposedRelationship);
-        useAiStore.getState().patchDebugEntry(prepared.requestId, { relationshipResult: result });
-        if (result.status === "applied") {
-          nextState = candidate;
-          actionLines.push(`好感度 ${result.favorDelta >= 0 ? "+" : ""}${result.favorDelta}，信赖度 ${result.trustDelta >= 0 ? "+" : ""}${result.trustDelta}`);
-        }
-      }
-      const transcript: ObservationEvent[] = [
-        prepared.playerEvent,
-        ...lines.map((line) => ({
-          kind: "DIALOGUE_LINE" as const,
-          timestamp: NOW(),
-          charaNum: prepared.target,
-          text: line.text,
-          form: line.form,
-          origin: "ai" as const,
-          ...(line.aiChoice ? { aiChoice: line.aiChoice } : {}),
-        })),
-        ...(!pending ? actionLines.map((text) => ({
-          kind: "NARRATION" as const,
-          timestamp: NOW(),
-          text,
-        })) : []),
-        ...(failed ? [{
-          kind: "NARRATION" as const,
-          timestamp: NOW(),
-          text: "对方一时没有回应。",
-        }] : []),
-      ];
-      let queue = ui.dialogueQueue.map((session, sessionIndex) =>
-        sessionIndex === index
-          ? { ...session, transcript, aiRequestId: pending ? prepared.requestId : undefined }
-          : session);
-      if (!pending && !failed && ui.state?.agentRuntime) {
-        let candidate = nextState ?? cloneGameState(ui.state);
-        if (candidate.agentRuntime!.settings.masterEnabled) {
-          const publicationContext = memoryPublicationContext(ui.state, prepared.target);
-          if (prepared.hookGrant && proposedHookResult !== undefined) commitHookReceipt(candidate, prepared.hookGrant, proposedHookResult,
-            lines.map((line, index) => ({ id: `reply:${index}`, text: line.text })));
-          await importLegacyMemories(candidate);
-          const root = await prepareMemoryRecords(candidate.agentRuntime!, [{
-            kind: "ai-dialogue", charaNum: prepared.target, sourceId: `chat:${prepared.requestId}`,
-            sessionId: prepared.sessionId, dayIndex: candidate.time.dayIndex, tick: candidate.time.tickValue,
-            location: candidate.master.location,
-            lines: [{ speaker: "player", text: prepared.playerEvent.text }, ...lines.map(line => ({ speaker: "character" as const, text: line.text }))],
-            details: { actionLines: [...actionLines], responseForms: lines.map(line => line.form),
-              ...(prepared.hookGrant ? { hookReceipt: candidate.narrativeHooks?.find(h => h.id === prepared.hookGrant!.hookId)?.lastReceipt } : {}) },
-          }]);
-          const live = get();
-          if (!live.dialogueQueue.some(session => session.id === prepared.sessionId && session.aiRequestId === prepared.requestId)) return;
-          if (prepared.hookGrant && live.dialogueQueue[0]?.id !== prepared.sessionId) throw new Error("Narrative hook lost its foreground owner");
-          if (!live.state || memoryPublicationContext(live.state, prepared.target) !== publicationContext
-            || !currentAiSettings().enabled || !currentAiCharacterProfile(prepared.target).enabled)
-            throw new Error("Dialogue changed while archiving its memory");
-          if (live.state !== ui.state) {
-            candidate = cloneGameState(live.state);
-            if (prepared.hookGrant && proposedHookResult !== undefined) commitHookReceipt(candidate, prepared.hookGrant, proposedHookResult,
-              lines.map((line, index) => ({ id: `reply:${index}`, text: line.text })));
-            if (nextState && proposedRelationship !== undefined && prepared.relationshipGrant) {
-              const result = settleRelationshipProposal(candidate, prepared.relationshipGrant, proposedRelationship);
-              if (result.status !== "applied") throw new Error("Relationship proposal changed while archiving");
-            }
-          }
-          const currentRoot = candidate.agentRuntime!.memoryArchive;
-          candidate.agentRuntime!.memoryArchive = { ...root,
-            heads: { ...root.heads, ...currentRoot?.heads, [prepared.target]: root.heads[prepared.target]! },
-            reflectedThrough: { ...root.reflectedThrough, ...currentRoot?.reflectedThrough } };
-          queue = live.dialogueQueue.map(session => session.id === prepared.sessionId
-            ? { ...session, transcript, aiRequestId: undefined } : session);
-          nextState = candidate;
-        }
-        const wrote = appendPlayerAiChatEpisode(candidate.agentRuntime!, {
-          charaNum: prepared.target,
-          sessionId: prepared.sessionId,
-          requestId: prepared.requestId,
-          dayIndex: candidate.time.dayIndex,
-          tick: candidate.time.tickValue,
-          semantic: prepared.playerEvent.text,
-          responseLines: lines.map((line) => line.text),
-        });
-        if (wrote) {
-          recordInteractionSignal(candidate, prepared.target, "dialogue", 3, "自由 AI 对话");
-          nextState = candidate;
-        }
-      }
-      if (!pending && !failed && ui.state && prepared.hookGrant && proposedHookResult !== undefined
-        && get().dialogueQueue[0]?.id === prepared.sessionId) {
-        const candidate = nextState ?? cloneGameState(get().state ?? ui.state);
-        if (commitHookReceipt(candidate, prepared.hookGrant, proposedHookResult,
-          lines.map((line, index) => ({ id: `reply:${index}`, text: line.text })))) nextState = candidate;
-      }
-      if (!pending && ui.state && prepared.hookGrant && get().dialogueQueue[0]?.id === prepared.sessionId) {
-        const candidate = nextState ?? cloneGameState(get().state ?? ui.state);
-        const hook = candidate.narrativeHooks?.find(h => h.id === prepared.hookGrant!.hookId);
-        if (hook?.lastReceipt?.sessionId !== prepared.sessionId
-          && deferUnprocessedProgramHook(candidate, prepared.hookGrant, failed ? "本次剧情对话失败" : "本次回复未引出剧情")) nextState = candidate;
-      }
-      if (!pending && !failed && lines.length && currentAiSettings().enabled && currentAiSettings().narrativeEnabled && currentAiCharacterProfile(prepared.target).enabled && prepared.storyGrants?.length) {
-        const candidate = nextState ?? cloneGameState(get().state ?? ui.state!);
-        if (recordStoryInteraction(candidate, { id: prepared.requestId, sessionId: prepared.sessionId, speakerId: prepared.target,
-          commandNo: AI_CHAT_COMMAND_NO, playerText: prepared.playerEvent.text, lines,
-          grants: prepared.storyGrants, signals: proposedStoryProgress, origin: prepared.storyEvidenceOrigin })) nextState = candidate;
-      }
-      if (nextState) syncAgentFactsAndSchedule(nextState, [prepared.target]);
-      if (!pending && !failed && (nextState ?? ui.state)) {
-        const candidate = nextState ?? cloneGameState(ui.state!);
-        recordStoryletDialogue(candidate, { id: prepared.sessionId, kind: "dialogue", speakerId: prepared.target, commandNo: 19986, tick: candidate.time.tickValue });
-        if (candidate.storylets?.length) { refreshStorylets(candidate); nextState = candidate; }
-      }
-      const hookChoice = nextState ? hookReplyChoice(nextState, prepared.sessionId) : undefined;
-      if (hookChoice) {
-        const last = transcript.reduce((found, e, index) => e.kind === "DIALOGUE_LINE" && e.charaNum === prepared.target ? index : found, -1);
-        queue = queue.map(s => s.id === prepared.sessionId ? { ...s, transcript: transcript.map((e, i) =>
-          i === last && e.kind === "DIALOGUE_LINE" ? { ...e, aiChoice: hookChoice } : e) } : s);
-      }
-      if (!pending && !failed && !hookChoice) {
-        const boundChoice = bindStoryChoice(nextState ?? get().state!, prepared, lines);
-        const choice = boundChoice.lines.at(-1)?.aiChoice;
-        queue = queue.map(session => session.id === prepared.sessionId ? { ...session,
-          storyChoiceGrant: boundChoice.grant,
-          transcript: session.transcript.map(event => {
-            if (event.kind !== "DIALOGUE_LINE" || !event.aiChoice) return event;
-            const { aiChoice: _oldChoice, ...line } = event;
-            return { ...line, ...(choice ? { aiChoice: choice } : {}) };
-          }) } : session);
-      }
-      set({ ...dialogueQueueMirrors(queue), ...(nextState ? { state: nextState } : {}) });
-      if (!pending && !failed && lines.length > 0 && get().state) {
-        const current = cloneGameState(get().state!);
-        if (recordStoryPlayerInteraction(current, { id: prepared.requestId, targetId: prepared.target, commandNo: AI_CHAT_COMMAND_NO,
-          summary: prepared.playerEvent?.kind === "DIALOGUE_LINE" ? prepared.playerEvent.text : undefined })) {
-          set({ state: current });
-          scheduleNarrativeReadiness("command-settled");
-        }
-      }
-    };
-
-    // Publish parseable partial lines in every presentation mode. A provider
-    // may have produced the reply while keeping its stream open; suppressing
-    // partials made minimal mode look frozen until an unrelated scene update.
-    void generateRealtimeAiKojo(
-      prepared,
-      (partialLines) => replaceAiChatLines(partialLines, true),
-      (proposal) => { proposedAction = proposal; },
-      (proposal) => { proposedRelationship = proposal; },
-      (result) => { proposedHookResult = result; },
-      (result) => { proposedStoryProgress = result; },
-    )
-      .then(async (lines) => {
-        const ownsSession = () => get().dialogueQueue.some(session =>
-          session.id === prepared.sessionId && session.aiRequestId === prepared.requestId);
-        const enabled = () => currentAiSettings().enabled && currentAiSettings().dialogueActionsEnabled === true
-          && currentAiCharacterProfile(prepared.target).enabled;
-        const input = prepared.settings.dialogueActionsEnabled && enabled() && ownsSession()
-          ? prepareDialogueActionInput(state, prepared.target, prepared.requestId, semantic, lines.map(line => line.text).join("\n"))
-          : null;
-        const started = Date.now();
-        if (input) replaceAiChatLines(lines, true);
-        const proposal = input ? await judgeRealtimeDialogueAction(input, prepared.settings) : null;
-        const live = get().state;
-        const sessionStillOpen = get().dialogueQueue.some((session) => session.id === prepared.sessionId && session.aiRequestId === prepared.requestId);
-        if (live && sessionStillOpen && proposedAction) {
-          const result = applyAgentActionProposal(live, prepared.target, proposedAction);
-          actionLines = result.lines;
-          if (result.status === "applied") {
-            syncAgentFactsAndSchedule(result.state, [prepared.target]);
-            set({ state: result.state });
-          }
-        }
-        if (input && get().state && ownsSession() && enabled()) {
-          const { state: candidate, result } = settleDialogueAction(get().state!, input, proposal);
-          useAiStore.getState().patchDebugEntry(prepared.requestId, {
-            dialogueActionResult: { result, action: proposal && typeof proposal === "object" ? (proposal as { action?: unknown }).action : null,
-              route: "free-chat", target: prepared.target, durationMs: Date.now() - started },
-          });
-          if (result === "accepted") {
-            set({ state: candidate });
-          }
-        }
-        console.log("[AI-CHAT] resolved", lines.length, "lines, queue:", get().dialogueQueue.map((s) => s.id).join(","));
-        await trackMemoryCommit(replaceAiChatLines(lines, false));
-      })
-      .catch((error) => {
-        console.warn("[AI-CHAT] failed:", String(error));
-        useAiStore.getState().patchDebugEntry(prepared.requestId, { status: "error", error: String(error) });
-        replaceAiChatLines([], false, true);
-      });
+    streamFreeChat(dialogueHost, {
+      prepared, state, semantic, walkOpening,
+      onContinued: () => continuePublishedTurn(prepared.sessionId, prepared.target, AI_CHAT_COMMAND_NO, semantic,
+        { historyEntryId: prepared.historyEntryId }),
+    });
     return true;
   },
 
   respondDialogueAccompanyAction(target, requestId, response) {
     const ui = get(), settings = currentAiSettings();
+    const npcCommand = ui.state?.aiDialogueAccompany?.[target]?.npcCommand === 351;
     if (!ui.state || ui.pendingPrompt || ui.dialogueQueue.some(session => session.choice || session.aiRequestId)
-      || !settings.enabled || !settings.dialogueActionsEnabled || !currentAiCharacterProfile(target).enabled) return false;
+      || !settings.enabled || !currentAiCharacterProfile(target).enabled
+      || !(npcCommand ? settings.continuationEnabled : settings.dialogueActionsEnabled)) return false;
     const text = response === "accept" ? "好，一起走吧。" : response === "reject" ? "这次就不去了。" : "这次先不出去了。";
     const event: ObservationEvent = { kind: "DIALOGUE_LINE", timestamp: NOW(), charaNum: ui.state.master.charaNum, text };
     const next = settleDialogueAccompanyResponse({ ...ui.state, eventLog: [...ui.state.eventLog, event] }, target, requestId, response);
     if (!next) return false;
+    syncAgentFactsAndSchedule(next, [target]);
+    const active = ui.dialogueQueue[0];
+    const dialogue = active && active.owner === "command" && active.aiCharaNum === target
+      ? dialogueQueueMirrors(ui.dialogueQueue.map((session, index) => index === 0 ? { ...session, transcript: [...session.transcript, event] } : session))
+      : enqueueDialogueRequestsPatch(ui, [{ owner: "command", transcript: [event] }]);
+    set({ state: next, ...dialogue });
+    return true;
+  },
+
+  respondPersonalMeetingAction(target, planId, reply) {
+    const ui = get();
+    if (!ui.state || ui.pendingPrompt || ui.nightCycleStatus?.running || useAiStore.getState().continuationPhase
+      || ui.dialogueQueue.some(session => session.choice || session.aiRequestId)) return false;
+    const next = respondToPersonalMeeting(ui.state, target, planId, reply);
+    if (!next) return false;
+    const event: ObservationEvent = { kind: "DIALOGUE_LINE", timestamp: NOW(), charaNum: next.master.charaNum,
+      text: personalMeetingReplyText(reply) };
+    next.eventLog = [...next.eventLog, event];
     syncAgentFactsAndSchedule(next, [target]);
     const active = ui.dialogueQueue[0];
     const dialogue = active && active.owner === "command" && active.aiCharaNum === target
@@ -2694,14 +2261,88 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     return true;
   },
 
-  async appendAiChatBranchAction(sessionId, choiceLabel, lines) {
+  async appendAiChatBranchAction(sessionId, choiceLabel, suppliedLines, table) {
     const ui = get();
     const session = ui.dialogueQueue[0]?.id === sessionId ? ui.dialogueQueue[0] : undefined;
-    if (!ui.state || !session || session.owner !== "command" || !session.aiCharaNum) return false;
-    const transcript = selectedBranchTranscript(session, choiceLabel, lines, NOW());
-    if (!transcript) return false;
+    if (!ui.state || !ownsReplyMenu(session)) return false;
     const grant = session.storyChoiceGrant;
+    const custom = suppliedLines === undefined;
+    const speaker = session.aiCharaNum;
+    const enabled = () => currentAiSettings().enabled && currentAiCharacterProfile(speaker).enabled
+      && (!grant || currentAiSettings().narrativeEnabled);
+    let lines: readonly ObservationEvent[];
+    let transcript: ObservationEvent[] | null;
+    let observation: string | undefined;
+    let hostedTurn: PreparedAiKojoRequest | undefined;
+    const ongoing = session.everyday && !session.aiRequestId && !session.choice && !grant && canPlayScene(ui.state, speaker, session.everyday);
+    // Existing explicit chat actions retain their own stale-grant rules.
+    const needsLiveScene = !!session.everyday;
+    if (needsLiveScene && !ongoing) return false;
+    // Keep the consumed menu hidden until the archive and deterministic
+    // consequences publish together. Only the original owner may retry it.
+    let streamed: DialogueSession | undefined;
+    const restoreMenu = (pending = streamed) => {
+      const queue = get().dialogueQueue;
+      if (pending && queue.includes(pending)) set(dialogueQueueMirrors(queue.map(item => item === pending ? session : item)));
+    };
+    if (table) {
+      if (!custom || !ongoing || table.owner !== conversationOwner(ui.state, session)
+        || table.turns.at(-1)?.action !== choiceLabel) return false;
+      const played = conversationRows(ui.state, table, NOW(), undefined, session.priorObservation);
+      if (!played) return false;
+      const { rows } = played;
+      observation = played.observation;
+      lines = rows;
+      transcript = [...session.transcript.map(e => {
+        if (e.kind !== "DIALOGUE_LINE") return e;
+        const { aiChoice: _, ...line } = e;
+        return line;
+      }), ...rows];
+    } else if (custom || ongoing) {
+      // A click must still prove ownership of the listed branch. Its draft
+      // reply is not a fact, and typing the same words earns no option effects.
+      if (!custom && !selectedBranchTranscript(session, choiceLabel, suppliedLines, NOW())) return false;
+      if (session.choice || session.aiRequestId || !enabled() || !session.transcript.some(e =>
+        e.kind === "DIALOGUE_LINE" && e.charaNum === speaker && (e.aiChoice || ongoing))) return false;
+      choiceLabel = choiceLabel.trim();
+      const owner = conversationOwner(ui.state, session);
+      const check = ongoing ? tableCheck(ui.state, owner, 0, { action: choiceLabel }, [], session.priorObservation) : undefined;
+      const request = prepareMenuReply(sceneDuringCommand(ui.state, session.commandScene), speaker, choiceLabel,
+        sessionId, session.transcript, ongoing ? { source: custom ? "input" : "choice", owner, check } : undefined);
+      if (!request || ongoing && !request.completion.sceneTurn) return false;
+      const prelude = replyTranscript(session, choiceLabel, [], NOW());
+      let waiting: DialogueSession = { ...session, gmScene: !!request.completion.gm, aiRequestId: request.requestId, aiSettlesCommand: false,
+        transcript: ongoing ? prelude : session.transcript };
+      set(dialogueQueueMirrors([waiting, ...ui.dialogueQueue.slice(1)]));
+      try {
+        const reply = await generateRealtimeAiKojo(request, ongoing ? partial => {
+          const live = get();
+          if (!enabled() || live.dialogueQueue[0] !== waiting || live.state !== ui.state) return;
+          waiting = { ...waiting, transcript: [...prelude, ...dialogueWithReplies(partial, speaker)] };
+          set(dialogueQueueMirrors([waiting, ...live.dialogueQueue.slice(1)]));
+        } : undefined);
+        if (!enabled() || get().dialogueQueue[0] !== waiting || get().state !== ui.state
+          || !reply.length || (!ongoing && reply.length > 4) || reply.some(line => line.text.length > 600)) return false;
+        if (ongoing && request.completion.sceneTurn) {
+          hostedTurn = request;
+          lines = dialogueWithReplies(reply, speaker);
+          transcript = [...prelude, ...lines];
+          streamed = { ...waiting, transcript };
+          set(dialogueQueueMirrors([streamed, ...get().dialogueQueue.slice(1)]));
+        } else {
+          transcript = replyTranscript(session, choiceLabel, reply, NOW());
+          lines = transcript.slice(-reply.length);
+        }
+      } catch { return false; }
+      finally { if (!streamed) restoreMenu(waiting); }
+      if (get().dialogueQueue[0] !== (streamed ?? session)) { restoreMenu(); return false; }
+    } else {
+      transcript = selectedBranchTranscript(session, choiceLabel, suppliedLines, NOW());
+      if (!transcript) return false;
+      lines = transcript.slice(-suppliedLines.length);
+    }
     const discardStaleMenu = () => {
+      restoreMenu();
       const live = get();
       if (live.dialogueQueue[0] !== session) return;
       set(dialogueQueueMirrors(live.dialogueQueue.map(entry => entry === session ? { ...entry,
@@ -2713,68 +2354,158 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     };
     if (grant && (!currentAiSettings().enabled || !currentAiSettings().narrativeEnabled
       || !currentAiCharacterProfile(session.aiCharaNum).enabled)) { discardStaleMenu(); return false; }
-    const choiceId = `choice:${sessionId}:${memoryContentId(choiceLabel)}`;
-    const recordChoice = (state: GameState) => !grant || currentAiSettings().enabled && currentAiSettings().narrativeEnabled
-      && currentAiCharacterProfile(session.aiCharaNum!).enabled && recordPlayerStoryChoice(state, {
-      id: choiceId, sessionId, speakerId: session.aiCharaNum!, label: choiceLabel,
-      lines: lines.flatMap(line => line.kind === "DIALOGUE_LINE" ? [{ text: line.text }] : []), grant });
+    const choiceId = `choice:${sessionId}:${memoryContentId(ongoing ? session.transcript.length + ":" + choiceLabel : choiceLabel)}`;
+    const menuLine = [...session.transcript].reverse().find(e => e.kind === "DIALOGUE_LINE" && e.charaNum === speaker && e.aiChoice);
+    const menu = menuLine?.kind === "DIALOGUE_LINE" ? menuLine.aiChoice : undefined;
+    const diagonal = !custom && menu?.options.length === 3 ? menu.diagonal : undefined;
+    const recordChoice = (state: GameState) => {
+      if (needsLiveScene && !canPlayScene(state, speaker, session.everyday)) return false;
+      if (custom && (!enabled() || sceneDuringCommand(state, session.commandScene).charas[speaker]?.location !== state.master.location)) return false;
+      if (!grant) return true;
+      if (!enabled() || !recordPlayerStoryChoice(state, {
+        id: choiceId, sessionId, speakerId: speaker, label: choiceLabel,
+        lines: lines.flatMap(line => line.kind === "DIALOGUE_LINE" ? [{ text: line.text }] : []), grant })) return false;
+      if (state.storyProgram?.version === 2 && state.storyProgram.arcId === grant.arcId) {
+        recordStoryPlayerInteraction(state, { id: choiceId, targetId: speaker, commandNo: AI_CHAT_COMMAND_NO, summary: choiceLabel });
+      }
+      return true;
+    };
     const baselineMemoryHead = ui.state.agentRuntime?.memoryArchive?.heads[session.aiCharaNum];
     const publicationContext = memoryPublicationContext(ui.state, session.aiCharaNum);
     const next = cloneGameState(ui.state);
     const hook = next.narrativeHooks?.find(h => h.lastReceipt?.sessionId === sessionId && h.responses?.length);
-    const response = hook?.responses?.find(r => r.label === choiceLabel);
-    if (hook && (!response || !lines.every(e => e.kind === "DIALOGUE_LINE" && e.charaNum === hook.speakerId)
+    // Authored response effects still require an explicit listed answer.
+    // A free remark can continue the conversation without claiming that effect.
+    if (custom && hook) transcript = attachHookChoice(next, sessionId, speaker, transcript);
+    const response = custom ? undefined : hook?.responses?.find(r => r.label === choiceLabel);
+    if (!custom && hook && (!response || !lines.every(e => e.kind === "DIALOGUE_LINE" && e.charaNum === hook.speakerId)
       || JSON.stringify(response.lines) !== JSON.stringify(lines.flatMap(e => e.kind === "DIALOGUE_LINE" ? [e.text] : []))
-      || !commitHookPlayerResponse(next, hook.id, hook.revision, sessionId, response.id))) return false;
+      || !commitHookPlayerResponse(next, hook.id, hook.revision, sessionId, response.id))) { restoreMenu(); return false; }
+    const withOutcome = (state: GameState) => {
+      const playerReceipts = hostedTurn && enabled() ? commitPlayerEffects(hostedTurn, state) : [];
+      const published = playerReceipts.length ? [...transcript, ...playerReceipts] : transcript;
+      if (hook || diagonal === undefined || !menu || !enabled()) return { state, transcript: published, acted: false };
+      const index = menu.options.findIndex(o => o.label === choiceLabel);
+      const option = menu.options[index];
+      const receipt = settleDialogueChoice(state, speaker, diagonal, index, option?.effects,
+        sceneDuringCommand(state, session.commandScene));
+      const settings = currentAiSettings();
+      const result = option?.action && settings.kojoEnabled && settings.fullAiKojoEnabled && settings.narrativeEnabled
+        && state.agentRuntime?.settings.masterEnabled && canJudgePersonalTurn(state, speaker)
+        ? applyAgentActionProposal(state, speaker, option.action) : undefined;
+      const acted = result?.status === "applied";
+      const facts = [...(receipt ? [receipt] : []), ...(result?.lines ?? [])];
+      return { state: acted ? result.state : state, acted, transcript: [...published,
+        ...facts.map(text => ({ kind: "NARRATION" as const, timestamp: NOW(), text }))] };
+    };
     if (!recordChoice(next)) { discardStaleMenu(); return false; }
+    // Subsequent commands need the same continuity as the open transcript,
+    // even when long-term memory is off. Only publish after the turn commits.
+    const publishSceneHistory = (state: GameState) => {
+      if (!ongoing || table) return;
+      const entry = recordAiCommand({ target: speaker, commandNo: AI_CHAT_COMMAND_NO, outcome: "ok",
+        state, beforeState: ui.state!, memorySessionId: sessionId,
+        events: [{ kind: "DIALOGUE_LINE", timestamp: NOW(), charaNum: 0, text: choiceLabel, form: "PRINTFORMDL" }] });
+      const response = lines.flatMap(line => line.kind === "DIALOGUE_LINE" && line.charaNum === speaker ? [line] : []);
+      const aiLines = response.map(line => line.text);
+      useAiStore.getState().patchCommandHistory(entry.id, { aiLines,
+        visibleLines: [...entry.visibleEvents, ...aiLines],
+        visibleForms: [...(entry.visibleForms ?? []), ...visibleHistoryForms(response)] });
+    };
+    const judgeBranch = () => {
+      if (!custom && enabled())
+        continuePublishedTurn(sessionId, speaker, AI_CHAT_COMMAND_NO, choiceLabel, { branch: { id: choiceId, lines, planOnly: !!hook } });
+    };
+    const retainedGrant = custom && hook && grant
+      ? storyInteractionGrants(next, speaker).find(current => current.arcId === grant.arcId) : undefined;
+    const finishBranch = (entry: DialogueSession, transcript: ObservationEvent[]): DialogueSession => ({
+      ...entry, transcript, aiRequestId: undefined, storyChoiceGrant: retainedGrant, priorObservation: observation,
+      gmScene: !!ongoing && !table,
+      everyday: ongoing && !table ? undefined : entry.everyday,
+    });
     if (!next.agentRuntime || !next.agentRuntime.settings.masterEnabled) {
-      if (hook || grant) syncAgentFactsAndSchedule(next, [session.aiCharaNum]);
-      set({ ...(hook || grant ? { state: next } : {}), ...dialogueQueueMirrors(ui.dialogueQueue.map(entry =>
-        entry.id === sessionId ? { ...entry, transcript, storyChoiceGrant: undefined } : entry)) });
+      const { transcript: settledTranscript } = withOutcome(next);
+      const changed = hook || grant || diagonal !== undefined || settledTranscript !== transcript;
+      if (changed) syncAgentFactsAndSchedule(next, [session.aiCharaNum]);
+      set({ ...(changed ? { state: next } : {}), ...dialogueQueueMirrors(ui.dialogueQueue.map(entry =>
+        entry.id === sessionId ? finishBranch(entry, settledTranscript) : entry)) });
+      publishSceneHistory(next);
+      judgeBranch();
       if (grant) scheduleNarrativeReadiness("command-settled");
       return true;
     }
-    appendAiChatBranch(next.agentRuntime, {
-      charaNum: session.aiCharaNum,
-      sessionId,
-      tick: next.time.tickValue,
-      label: choiceLabel,
-      lines: lines.map((line) => line.kind === "DIALOGUE_LINE" ? line.text : "").filter(Boolean),
-    });
+    const lastMove = table ? lines.reduce((last, row, i) => row.kind === "DIALOGUE_LINE" && row.charaNum === 0 ? i : last, 0) : 0;
+    const spokenReply = lines.slice(lastMove).flatMap(line => line.kind === "DIALOGUE_LINE" && line.charaNum === speaker
+      && (!ongoing || line.form !== "PRINTFORMDL") ? [line.text] : []);
+    // Keep the speaker's cue with the player's choice. Side characters,
+    // unpicked drafts, GM secrets and numeric receipts are never their words.
+    const cue = ongoing ? session.transcript.flatMap(line =>
+      line.kind === "DIALOGUE_LINE" && line.charaNum === speaker && line.form !== "PRINTFORMDL"
+      ? [{ speaker: "character" as const, text: line.text }] : []).slice(-1) : [];
+    const exchange = table ? lines.flatMap(line => line.kind === "DIALOGUE_LINE" && (line.charaNum === speaker || line.charaNum === 0)
+      ? [{ speaker: line.charaNum === 0 ? "player" as const : "character" as const, text: line.text }] : [])
+      : [{ speaker: "player" as const, text: choiceLabel }, ...spokenReply.map(text => ({ speaker: "character" as const, text }))];
+    const remember = (state: GameState) => {
+      const runtime = state.agentRuntime!;
+      if (!appendAiChatBranch(runtime, { charaNum: speaker, sessionId, tick: state.time.tickValue,
+        label: choiceLabel, lines: spokenReply }) && ongoing && spokenReply.length) {
+        // Ordinary COMs do not start an explicit chat episode.
+        appendPlayerAiChatEpisode(runtime, { charaNum: speaker, sessionId, requestId: choiceId,
+          dayIndex: state.time.dayIndex, tick: state.time.tickValue, semantic: choiceLabel, responseLines: spokenReply });
+      }
+    };
+    remember(next);
     return trackMemoryCommit((async () => {
       try {
         await importLegacyMemories(next);
         const root = await prepareMemoryRecords(next.agentRuntime!, [{
           kind: "ai-choice", charaNum: session.aiCharaNum!, sourceId: choiceId,
           sessionId, dayIndex: next.time.dayIndex, tick: next.time.tickValue, location: next.master.location,
-          lines: [{ speaker: "player", text: choiceLabel }, ...lines.flatMap(line => line.kind === "DIALOGUE_LINE" ? [{ speaker: "character" as const, text: line.text }] : [])],
+          lines: [...cue, ...exchange],
           ...(hook ? { details: { hookPlayerResponse: hook.playerResponse } } : {}),
         }]);
         const live = get();
-        if (!live.state?.agentRuntime || live.dialogueQueue[0] !== session
+        if (!live.state?.agentRuntime || live.dialogueQueue[0] !== (streamed ?? session)
           || memoryPublicationContext(live.state, session.aiCharaNum!) !== publicationContext
           || live.state.agentRuntime.memoryArchive?.heads[session.aiCharaNum!] !== baselineMemoryHead) return false;
         const published = cloneGameState(live.state);
         if (hook && response && !commitHookPlayerResponse(published, hook.id, hook.revision, sessionId, response.id)) return false;
         if (!recordChoice(published)) { discardStaleMenu(); return false; }
-        appendAiChatBranch(published.agentRuntime!, { charaNum: session.aiCharaNum!, sessionId,
-          tick: next.time.tickValue, label: choiceLabel, lines: lines.flatMap(line => line.kind === "DIALOGUE_LINE" ? [line.text] : []) });
+        remember(published);
         const currentRoot = published.agentRuntime!.memoryArchive;
         published.agentRuntime!.memoryArchive = { ...root,
           heads: { ...root.heads, ...currentRoot?.heads, [session.aiCharaNum!]: root.heads[session.aiCharaNum!]! },
           reflectedThrough: { ...root.reflectedThrough, ...currentRoot?.reflectedThrough } };
-        if (hook || grant) syncAgentFactsAndSchedule(published, [session.aiCharaNum!]);
-        set({ state: published, ...dialogueQueueMirrors(live.dialogueQueue.map(entry => entry.id === sessionId
-          ? { ...entry, transcript, storyChoiceGrant: undefined } : entry)) });
+        const outcome = withOutcome(published);
+        if (hook || grant || diagonal !== undefined || outcome.transcript !== transcript) syncAgentFactsAndSchedule(outcome.state, [session.aiCharaNum!]);
+        set({ state: outcome.state, ...dialogueQueueMirrors(live.dialogueQueue.map(entry => entry.id === sessionId
+          ? finishBranch(entry, outcome.transcript) : entry)) });
+        publishSceneHistory(outcome.state);
+        if (!outcome.acted) judgeBranch();
         if (grant) scheduleNarrativeReadiness("command-settled");
         return true;
       } catch (error) { set({ error: `记忆保存失败：${String(error)}` }); return false; }
+      finally { restoreMenu(); }
     })());
   },
 
   applyIntentAction(intent) {
-    const s = get().state;
-    if (s === null) return;
+    if (intent.kind !== "NOOP" && get().dialogueQueue.some(item => item.choice?.commandReplay)) return;
+    if (intent.kind === "ISSUE_COMMAND") intent = withActivityTarget(intent);
+    if (intent.kind !== "NOOP") cancelContinuation();
+    const live = get().state;
+    if (live === null) return;
+    const confession = live.dateSession?.confession;
+    if (confession && (intent.kind !== "ISSUE_COMMAND" || intent.commandNo !== 19998 ||
+        intent.actor !== 0 || intent.target !== live.dateSession?.partner ||
+        intent.promptAnswer?.kind !== "pick_sequence" || intent.promptAnswer.values[0] !== confession.step)) return;
+    // Only COM480 needs the input stream. The base exposed while awaiting
+    // dialogue must already have left the battle, including on AI failure.
+    const battle = live.danmakuBattle;
+    if (battle && (intent.kind !== "ISSUE_COMMAND" || intent.commandNo !== battle.commandNo ||
+      (intent.target ?? 0) !== battle.config.target)) return;
+    const s = battle ? { ...live, danmakuBattle: null } : live;
+    const executionState = withAiPresentation(battle?.commandNo === 480 ? live : s, currentAiSettings().enabled);
     // AI-first 呈现期间确定性结算尚未发布：此时再结算会在旧 state 上算出
     // 过时的 world，并把流中会话的 pending settlement 永久丢弃。先拦下。
     // （自由 AI 聊天流会基于 live state 重定基，不在此列。）
@@ -2809,7 +2540,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     // the menu; on pick it calls resolvePromptAnswer which re-issues the
     // intent WITH the answer. This unblocks all B9 picker commands (413 做饭,
     // 418 菜園, 436 読書, 445 採集, 450 酒虫, 604 散歩, 617 甘味, 626 土産 etc.).
-    if (intent.kind === "ISSUE_COMMAND" && (!intent.promptAnswer || currentIntentDeps().catalog.get(intent.commandNo)?.stagedPrompt)) {
+    if (!battle && intent.kind === "ISSUE_COMMAND" && (!intent.promptAnswer || currentIntentDeps().catalog.get(intent.commandNo)?.stagedPrompt)) {
       const { catalog, router } = currentIntentDeps();
       const entry = catalog.get(intent.commandNo);
       if (entry?.prompt) {
@@ -2822,6 +2553,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           rng,
           now: NOW,
           dialogueRouter: router,
+          netCast: intent.netCast,
           promptAnswer: intent.promptAnswer,
         };
         const spec = entry.prompt(ctx);
@@ -2841,13 +2573,14 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           const openFarm =
             intent.commandNo === 418 &&
             !intent.promptAnswer &&
-            hasPlace(placeFlagsOf(s.master.location), PLACE_GARDEN);
+            canManageHomeGarden(s);
           set({
             farmScreenOpen: openFarm || get().farmScreenOpen,
             pendingPrompt: {
               spec,
               commandNo: intent.commandNo,
               target: intent.target ?? intent.actor,
+              ...(intent.netCast ? { netCast: intent.netCast } : {}),
               ...(selections ? { selections } : {}),
               ...(entry.stagedPrompt ? { staged: true } : {}),
             },
@@ -2860,18 +2593,23 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       }
     }
 
+    // A completed COM480 equipment picker enters the existing realtime duel
+    // where supported. The same answer is settled by the dice handler elsewhere.
+    if (!battle && intent.kind === "ISSUE_COMMAND" && intent.commandNo === 480 && intent.promptAnswer && isRealtimeDanmakuTarget(intent.target ?? 0)) {
+      const choice = danmakuLoadoutChoice(s, intent.promptAnswer);
+      if (choice.kind === "ready") {
+        if (!get().startDanmakuBattleAction(480, intent.target, choice.loadout)) set({ error: "当前无法开始弹幕对决。" });
+        return;
+      }
+    }
+
     const intentDeps = currentIntentDeps();
     const hookSettings = currentAiSettings();
     const narrativeHookGeneration = intent.kind === "ISSUE_COMMAND" && intent.commandNo === 300
       && hookSettings.enabled && !!hookSettings.baseUrl.trim() && !!hookSettings.model.trim()
       && currentAiCharacterProfile(intent.target ?? intent.actor).enabled
       && !!selectNarrativeHook(s, intent.target ?? intent.actor, 300);
-    const pendingDayEventKojo: { current: {
-      charaNum: number;
-      subid: number;
-      args?: number[];
-      pending: PendingKojoChoice;
-    } | null } = { current: null };
+    const pendingDayEventKojo: { current: DayEventKojoPendingCapture | null } = { current: null };
     const pendingEventKojo: { current: EventKojoPendingCapture | null } = { current: null };
     const eventRouter = createInteractiveEventRouter(intentDeps.router, (session) => {
       if (!pendingEventKojo.current) pendingEventKojo.current = session;
@@ -2884,12 +2622,19 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     if (intentRouter && intentRouter !== intentDeps.router) {
       configureIntent({ dialogueRouter: intentRouter });
       try {
-        result = applyIntent(s, intent, undefined, { narrativeHookGeneration });
+        result = applyIntent(executionState, intent, undefined, { narrativeHookGeneration });
       } finally {
         configureIntent({ dialogueRouter: intentDeps.router });
       }
     } else {
-      result = applyIntent(s, intent, undefined, { narrativeHookGeneration });
+      result = applyIntent(executionState, intent, undefined, { narrativeHookGeneration });
+    }
+    if (battle && result.state.danmakuBattle) result.state = { ...result.state, danmakuBattle: null };
+    if (result.state.dateSession?.confession) {
+      const reason = result.commandFailReason;
+      set({ state: result.state, ...dateConfessionReader(result.state, get()),
+        error: reason && "message" in reason ? reason.message : null });
+      return;
     }
     const intentSeed =
       (intent.kind === "ISSUE_COMMAND" ? intent.commandNo : 0) * 100003 +
@@ -2936,10 +2681,30 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       if (intent.commandNo !== 300 && currentAiSettings().enabled && currentAiSettings().narrativeEnabled && intent.target) {
         const id = `command-evidence:${nextDialogueSessionId("command")}`;
         recordStoryInteraction(next, { id, sessionId: id, speakerId: intent.target, commandNo: intent.commandNo, runtime: true,
-          lines: [{ text: `玩家成功执行指令 ${intent.commandNo}（${commandLabel(intent.commandNo)}）；仅此指令的实际结算有效。` }] });
+          lines: [{ text: `玩家成功执行指令 ${intent.commandNo}（${commandLabel(intent.commandNo, s, intent.target)}）；仅此指令的实际结算有效。` }] });
       }
     }
     syncAgentFactsAndSchedule(next, syncRelatedIds);
+    // Scheduler dialogue belongs to the following scene. Including it in
+    // command history can incorrectly suppress this speaker's AI response.
+    const schedule = result.schedulePresentation;
+    const scheduleEvents = schedule ? result.appended.slice(schedule.start, schedule.start + schedule.count) : [];
+    const actionEvents = schedule
+      ? [...result.appended.slice(0, schedule.start), ...result.appended.slice(schedule.start + schedule.count)]
+      : result.appended;
+    const commandScene = schedule && {
+      location: schedule.location, positions: schedule.positions, tick: next.time.tickValue,
+      logStart: result.state.eventLog.length - result.appended.length + schedule.start,
+      logEnd: result.state.eventLog.length - result.appended.length + schedule.start + schedule.count,
+    };
+    const worldLines = scheduleEvents.filter(event => (event.kind === "DIALOGUE_LINE" || event.kind === "NARRATION") && isInteractionVisibleEvent(event));
+    const enqueueCommandBatch = (requests: DialogueEnqueueRequest[]) =>
+      enqueueDialogueRequestsPatch(confession ? { ...get(), dialogueQueue: get().dialogueQueue.slice(1) } : get(), [
+        ...requests.map(request => request.owner === "command" || request.commandReaction
+          ? { ...request, commandScene, returnTarget: battle?.config.target } : request),
+        ...(worldLines.length && !requests.some(request => request.transcript === worldLines)
+          ? [{ owner: "arrival" as const, transcript: worldLines }] : []),
+      ]);
     const transitionRequests = [
       ...(commandMarkEvents.length > 0 ? [{ owner: "mark" as const, transcript: commandMarkEvents }] : []),
       ...transitionDialogue.requests,
@@ -2953,12 +2718,29 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     // lets the player dismiss the command dialogue first, then see the
     // character's主动动作/口上 immediately afterward (matching the upstream
     // SOURCE_CHECK -> EVENT_COUNTER ordering).
-    const counterEvents = result.appended.filter(
+    const counterEvents = actionEvents.filter(
       (event) => (event.kind === "DIALOGUE_LINE" || event.kind === "NARRATION") && event.origin === "counter",
     );
-    const commandTranscript = result.appended.filter(
-      (event) => !((event.kind === "DIALOGUE_LINE" || event.kind === "NARRATION") && event.origin === "counter"),
-    );
+    let readIndex = 0;
+    const commandTranscript = actionEvents.filter(event => {
+      // The committed log includes the entire return trip once. The reader
+      // has already shown the confession and any question before ASK_M.
+      const read = confession?.lines[readIndex];
+      if (read && (event.kind === "DIALOGUE_LINE" || event.kind === "NARRATION") && event.text === read.text &&
+        (event.kind === "DIALOGUE_LINE" ? event.charaNum === live.dateSession?.partner && event.form === read.form : !read.form)) {
+        readIndex++;
+        return false;
+      }
+      return !((event.kind === "DIALOGUE_LINE" || event.kind === "NARRATION") && event.origin === "counter") &&
+        !(event.kind === "DIALOGUE_LINE" && event.presentation === "ambient");
+    });
+    // Keep the full quick-battle replay, but read the result and response first.
+    const report = (event: ObservationEvent) => event.kind === "NARRATION" && event.surface === "bug-report";
+    if (commandTranscript.some(report)) commandTranscript.sort((a, b) => Number(report(a)) - Number(report(b)));
+    const localTranscript = intent.kind === "ISSUE_COMMAND" && result.commandOutcome === "ok"
+      && result.commandKojoResolution?.status === "not-authored" && !result.pendingKojoChoice
+      && (battle || [413, 416, 480, 483].includes(intent.commandNo))
+      ? activityReply(s, intent.target ?? 0, intent.commandNo, commandTranscript) : commandTranscript;
     const commandHasVisibleTranscript = commandTranscript.some(
       (event) => event.kind === "DIALOGUE_LINE" ||
         (event.kind === "NARRATION" && isInteractionVisibleEvent(event)),
@@ -2971,36 +2753,46 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     // lines belong to the settlement card.
     const fishingCommandActive =
       intent.kind === "ISSUE_COMMAND" && intent.commandNo === 621 && next.fishingGame !== null;
+    // Keep the family visit local. Neither the selected NPC nor a witness
+    // owns a request to invent a reaction to a specific child's activity.
     const aiHistoryEntry =
-      intent.kind === "ISSUE_COMMAND" &&
-      intent.commandNo !== 621 &&
-      (intent.target ?? intent.actor) > 0 &&
+      !confession && intent.kind === "ISSUE_COMMAND" &&
+      intent.commandNo !== 337 && intent.commandNo !== 621 &&
+      ((intent.target ?? intent.actor) > 0 || (intent.commandNo === 449 && (currentAiSettings().kojoEnabled || continuationEnabled(currentAiSettings())))
+        || (hookSettings.enabled && hookSettings.narrativeEnabled && hookSettings.kojoEnabled
+          && next.agentRuntime?.settings.masterEnabled && s.master.location === next.master.location
+          && witnessedOpportunity(s, intent.commandNo)
+          && Object.values(s.charas).some(c => c.charaNum > 0 && c.location === s.master.location
+            && next.charas[c.charaNum]?.location === next.master.location))) &&
       result.commandOutcome !== undefined &&
       !result.pendingKojoChoice
         ? recordAiCommand({
             target: intent.target ?? intent.actor,
             commandNo: intent.commandNo,
             outcome: result.commandOutcome,
-            state: next,
+            state: sceneDuringCommand(next, commandScene),
             beforeState: s,
-            events: result.appended,
+            events: actionEvents,
           })
         : null;
 
     // Shared by the normal path and every popup early-return path: the
     // realtime AI kojo for THIS command (AI-first presentation defers the
     // deterministic settlement until the stream settles).
+    let keptOriginal = false;
     const prepareCommandAi = (afterState: GameState): PreparedAiKojoRequest | null =>
       intent.kind === "ISSUE_COMMAND" &&
       intent.commandNo !== 621 &&
+      !(battle && result.commandKojoResolution?.status === "unsupported") &&
       aiHistoryEntry &&
       result.commandOutcome !== undefined
         ? (narrativeHookGeneration ? prepareNarrativeHookDialogue : prepareRealtimeAiKojo)({
+            onKeepOriginal: () => { keptOriginal = true; },
             target: intent.target ?? intent.actor,
             commandNo: intent.commandNo,
             outcome: result.commandOutcome,
             beforeState: s,
-            afterState,
+            afterState: sceneDuringCommand(afterState, commandScene),
             events: commandTranscript,
             promptAnswer: intent.promptAnswer,
             router: intentDeps.router,
@@ -3030,17 +2822,17 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       extraRequests: DialogueEnqueueRequest[] = [],
     ): void => {
       if (commandTiming) commandTiming.markPrepared();
-      const settlement = createDeferredSettlement(s, afterState);
-      set({
-        ...enqueueDialogueRequestsPatch(get(), [commandAiSessionRequest(prepared), ...extraRequests]),
-        error: null,
-      });
-      streamAiIntoSession({
+      streamAiIntoSession(dialogueHost, {
         prepared,
         baseState: s,
-        fallbackTranscript: commandTranscript,
+        projected: afterState,
+        fallbackTranscript: localTranscript,
         settlementEvents: commandTranscript,
-        settlement,
+        showPending: () => set({
+          ...(battle ? { state: s } : {}),
+          ...enqueueCommandBatch([commandAiSessionRequest(prepared), ...extraRequests]),
+          error: null,
+        }),
         onFinalized: () => finishAiTiming(prepared),
         onFailed: () => commandTiming?.fail("ai"),
       });
@@ -3052,6 +2844,8 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         charaNum: result.pendingKojoChoice.charaNum,
         commandNo: result.pendingKojoChoice.commandNo,
         seed: result.pendingKojoChoice.seed,
+        kojoTimeMs: result.pendingKojoChoice.kojoTimeMs,
+        commandReplay: result.pendingKojoChoice.replay,
         choices: [...result.pendingKojoChoice.choices],
         options: [...result.pendingKojoChoice.options],
         continuationId: result.pendingKojoChoice.continuationId,
@@ -3059,14 +2853,14 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           ? [...result.pendingKojoChoice.continuationValues]
           : undefined,
         continuationInputMode: result.pendingKojoChoice.continuationInputMode,
-        transcriptStart: firstDialogueIndex(result.appended),
+        transcriptStart: firstDialogueIndex(actionEvents),
       };
       set({
         state: next,
-        ...enqueueDialogueRequestsPatch(get(), [
+        ...enqueueCommandBatch([
           {
             owner: "command",
-            transcript: result.appended,
+            transcript: actionEvents,
             choice,
           },
           ...transitionRequests,
@@ -3076,77 +2870,39 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       return;
     }
 
-    // First-meeting hook — after every intent that may have changed master.location,
-    const capturedDayEventKojo = pendingDayEventKojo.current;
-    if (capturedDayEventKojo) {
-      const choice: DialogueChoiceSession = {
-        kind: "dayevent",
-        charaNum: capturedDayEventKojo.charaNum,
-        subid: capturedDayEventKojo.subid,
-        args: capturedDayEventKojo.args ? [...capturedDayEventKojo.args] : undefined,
-        seed: intentSeed,
-        choices: [],
-        options: [...capturedDayEventKojo.pending.options],
-        transcriptStart: 0,
-      };
+    // A scheduler choice owns its own opening lines, never the command
+    // that advanced the clock. Don't also enqueue those lines as an arrival.
+    const showFollowupChoice = (owner: "event" | "diary", choice: DialogueChoiceSession) => {
+      const scheduledChoice = !!schedule && worldLines.some(event =>
+        event.kind === "DIALOGUE_LINE" && event.charaNum === choice.charaNum);
       const popupRequest: DialogueEnqueueRequest = {
-        owner: "event",
-        transcript: result.appended.filter((e) => e.kind === "DIALOGUE_LINE"),
-        choice,
+        owner, choice,
+        transcript: scheduledChoice ? worldLines : actionEvents.filter(e =>
+          e.kind === "DIALOGUE_LINE" || (owner === "diary" && e.kind === "NARRATION" && e.charaNum === choice.charaNum)),
       };
-      // The day-event popup must not skip the command's own realtime AI
-      // kojo: with one prepared, the AI-first session owns the queue head
-      // and the deterministic settlement defers until the stream settles.
       const preparedAi = prepareCommandAi(next);
       if (preparedAi) {
         runCommandAiSession(preparedAi, next, [popupRequest, ...transitionRequests]);
         return;
       }
-      set({
-        state: next,
-        ...enqueueDialogueRequestsPatch(get(), [popupRequest, ...transitionRequests]),
-        error: null,
-      });
+      const requests: DialogueEnqueueRequest[] = [popupRequest, ...transitionRequests];
+      if ((scheduledChoice || battle) && commandHasVisibleTranscript) {
+        if (!scheduledChoice) popupRequest.transcript = [];
+        requests.unshift({ owner: "command", transcript: localTranscript });
+      }
+      set({ state: next, ...enqueueCommandBatch(requests), error: null });
+    };
+
+    const capturedDayEventKojo = pendingDayEventKojo.current;
+    if (capturedDayEventKojo) {
+      const choice = eventChoice(capturedDayEventKojo, intentSeed);
+      showFollowupChoice("event", choice);
       return;
     }
     const capturedEventKojo = pendingEventKojo.current;
     if (capturedEventKojo) {
-      const choice: DialogueChoiceSession = capturedEventKojo.kind === "event"
-        ? {
-            kind: "event",
-            charaNum: capturedEventKojo.charaNum,
-            arm: capturedEventKojo.arm,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed: intentSeed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          }
-        : {
-            kind: "diary",
-            charaNum: capturedEventKojo.charaNum,
-            page: capturedEventKojo.page,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed: intentSeed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          };
-      const popupRequest: DialogueEnqueueRequest = {
-        owner: capturedEventKojo.kind === "event" ? "event" : "diary",
-        transcript: result.appended.filter((e) => e.kind === "DIALOGUE_LINE"),
-        choice,
-      };
-      const preparedAi = prepareCommandAi(next);
-      if (preparedAi) {
-        runCommandAiSession(preparedAi, next, [popupRequest, ...transitionRequests]);
-        return;
-      }
-      set({
-        state: next,
-        ...enqueueDialogueRequestsPatch(get(), [popupRequest, ...transitionRequests]),
-        error: null,
-      });
+      const choice: DialogueChoiceSession = eventChoice(capturedEventKojo, intentSeed);
+      showFollowupChoice(capturedEventKojo.kind, choice);
       return;
     }
 
@@ -3167,13 +2923,12 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           dialogueSessionAvailable: encounterSessionAvailable(get()),
         },
       );
-      if (r.events.length > 0) {
+      if (r.events.length > 0 || r.pending) {
         // Unified with walkPathAction/openEyesAction: greeting地文 → band,
-        // the encounter 口上 → InteractionBox modal (never open a fresh popup
-        // on top of a prompt or an already-open box).
+        // the encounter 口上 → queued scene reader behind the owning command.
         const { inline, popup } = splitArrivalKojo(r.events);
         next = { ...next, eventLog: [...next.eventLog, ...inline] };
-        if (popup && !get().pendingPrompt) {
+        if ((popup || r.pending) && !get().pendingPrompt) {
           const choice = encounterChoiceSession(
             r,
             transition,
@@ -3182,11 +2937,11 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
             inline.length,
           );
           const counterRequest: DialogueEnqueueRequest[] = counterEvents.length > 0
-            ? [{ owner: "event", transcript: counterEvents }]
+            ? [{ owner: "event", commandReaction: true, transcript: counterEvents }]
             : [];
           const popupRequests: DialogueEnqueueRequest[] = [
             ...counterRequest,
-            { owner: "encounter", transcript: popup, choice },
+            { owner: "encounter", transcript: popup ?? [], choice },
             ...transitionRequests,
           ];
           // The encounter popup must not skip the command's own realtime AI
@@ -3201,11 +2956,11 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           }
           const commandRequest: DialogueEnqueueRequest[] =
             intent.kind === "ISSUE_COMMAND" && !fishingCommandActive && commandHasVisibleTranscript
-              ? [{ owner: "command", transcript: commandTranscript }]
+              ? [{ owner: "command", transcript: localTranscript }]
               : [];
           set({
             state: next,
-            ...enqueueDialogueRequestsPatch(get(), [
+            ...enqueueCommandBatch([
               ...commandRequest,
               ...popupRequests,
             ]),
@@ -3254,7 +3009,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
             action: counterAction,
             commandNo: intent.commandNo,
             beforeState: s,
-            afterState: next,
+            afterState: sceneDuringCommand(next, commandScene),
             events: counterEvents,
             router: intentDeps.router,
             historyEntryId: aiHistoryEntry.id,
@@ -3262,20 +3017,26 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           })
         : null;
     if (commandTiming && preparedAi) commandTiming.markPrepared();
-    // 无 target（神签/摆摊/道具自用…）且结算成功 → 由在场者做 AI 即兴反应
+    // 无 target（神签/摆摊…）且结算成功 → 由在场者做 AI 即兴反应
     // （witness kojo）。preparedAi/counter/invitation 存在时不叠加；失败或
     // 无合格在场者 → 完全走原路径，零行为变化。
     const preparedWitnessAi =
       !preparedAi && !preparedCounterAi && !preparedInvitationAi &&
       intent.kind === "ISSUE_COMMAND" &&
-      intent.commandNo !== 621 &&
+      intent.commandNo !== 337 && intent.commandNo !== 621 && intent.commandNo !== 490 &&
+      // A destination NPC did not witness departure. Cross-map movement must
+      // publish the destination before arrival dialogue owns the stage.
+      mapIdOfLocation(s.master.location) === mapIdOfLocation(next.master.location) &&
+      // FarmScreen owns the plot result and has no InteractionBox to finish
+      // a deferred bystander reaction. Publish the farm action immediately.
+      !(intent.commandNo === 418 && get().farmScreenOpen) &&
       !result.pendingKojoChoice &&
       result.commandOutcome === "ok" &&
       (intent.target ?? intent.actor) <= 0
         ? prepareRealtimeAiWitnessKojo({
             commandNo: intent.commandNo,
             beforeState: s,
-            afterState: next,
+            afterState: sceneDuringCommand(next, commandScene),
             events: commandTranscript,
             seed: intentSeed,
             router: intentDeps.router,
@@ -3285,8 +3046,26 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       ? next.narrativeHooks?.find(h => h.speakerId === (intent.target ?? intent.actor) && h.lastReceipt?.disposition === "raise"
         && h.lastReceipt.sessionId !== s.narrativeHooks?.find(old => old.id === h.id)?.lastReceipt?.sessionId) : undefined;
     const offlineSessionId = offlineHook?.lastReceipt?.sessionId;
+    let followThrough: PreparedAiKojoRequest | null = null;
+    if (aiHistoryEntry?.outcome === "ok" && !preparedInvitationAi && !newInvitation && !offlineHook
+        && !counterEvents.length && !transitionRequests.length && !preparedAi?.hookGrant
+        && !preparedAi?.storyGrants?.length && !result.pendingKojoChoice && !narrativeHookGeneration
+        && !get().pendingPrompt && !get().dialogueQueue.length) {
+      const ordinary = preparedAi ?? preparedWitnessAi;
+      if (ordinary && ["not-authored", "authored-reference"].includes(ordinary.routeStatus)
+          && (!preparedWitnessAi || (s.charas[ordinary.target]?.location === next.master.location
+            && !s.charas[ordinary.target]?.state.CFLAG[CFLAG_ID.睡眠]))) {
+        const cue = everydayCue(next, ordinary.target, ordinary.commandNo, aiHistoryEntry.id, undefined, { events: commandTranscript });
+        if (cue) directEverydayScene(ordinary, cue, undefined, aiHistoryEntry.id);
+      } else if (!ordinary && !storyInteractionGrants(next, aiHistoryEntry.target).length) {
+        followThrough = prepareEverydayFollowThrough(s, next, commandTranscript, aiHistoryEntry, result.commandKojoResolution, { keptOriginal });
+      }
+    }
     const offlineArchiveId = offlineSessionId && next.agentRuntime?.settings.masterEnabled ? `archive:${nextDialogueSessionId("command")}` : undefined;
-    const normalCommandRequest: DialogueEnqueueRequest[] = preparedAi
+    const normalCommandRequest: DialogueEnqueueRequest[] = followThrough
+      ? [{ owner: "command", id: followThrough.sessionId, transcript: localTranscript, pendingAfterScene: true,
+        aiCharaNum: followThrough.target, aiRequestId: followThrough.requestId }]
+      : preparedAi
       ? [commandAiSessionRequest(preparedAi)]
       : preparedWitnessAi
         ? [commandAiSessionRequest(preparedWitnessAi)]
@@ -3296,7 +3075,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         ? [
             {
               owner: "command",
-            transcript: offlineArchiveId ? [] : offlineSessionId ? attachHookChoice(next, offlineSessionId, offlineHook!.speakerId, commandTranscript) : commandTranscript,
+            transcript: offlineArchiveId ? [] : offlineSessionId ? attachHookChoice(next, offlineSessionId, offlineHook!.speakerId, commandTranscript) : localTranscript,
             ...(offlineSessionId ? { id: offlineSessionId, aiCharaNum: offlineHook!.speakerId } : {}),
             ...(offlineArchiveId ? { aiRequestId: offlineArchiveId, aiSettlesCommand: true } : {}),
           },
@@ -3308,13 +3087,15 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     const counterRequest: DialogueEnqueueRequest[] = preparedCounterAi
       ? [{
           id: preparedCounterAi.sessionId,
+          gmScene: !!preparedCounterAi.completion.gm,
           owner: "event",
+          commandReaction: true,
           transcript: counterBaseTranscript,
           aiRequestId: preparedCounterAi.requestId,
           aiCharaNum: preparedCounterAi.target,
         }]
       : counterEvents.length > 0
-        ? [{ owner: "event", transcript: counterEvents }]
+        ? [{ owner: "event", commandReaction: true, transcript: counterEvents }]
       : [];
     const invitationAiRequest: DialogueEnqueueRequest[] = preparedInvitationAi
       ? [{
@@ -3325,7 +3106,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           aiCharaNum: preparedInvitationAi.target,
         }]
       : [];
-    const dialoguePatch = enqueueDialogueRequestsPatch(get(), [
+    const dialoguePatch = enqueueCommandBatch([
       ...normalCommandRequest,
       ...counterRequest,
       ...invitationAiRequest,
@@ -3345,72 +3126,44 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         }
       : {};
     const deferredPrepared = preparedAi ?? preparedWitnessAi;
+    const continueCommand = () => {
+      if (intent.kind !== "ISSUE_COMMAND" || intent.commandNo === 480 || result.commandOutcome !== "ok"
+        || counterEvents.length || Object.values(next.turnContext?.frame?.counterFiredByChara ?? {}).some(value => value > 0)
+        || preparedInvitationAi || newInvitation || transitionRequests.length
+        || offlineHook || (deferredPrepared?.hookGrant && !currentAiSettings().personalPlansEnabled) || !normalCommandRequest.length
+        || !continuationEnabled(currentAiSettings())) return;
+      const session = get().dialogueQueue[0];
+      const target = deferredPrepared?.target ?? intent.target ?? session?.transcript.find(e => e.kind === "DIALOGUE_LINE")?.charaNum;
+      if (session && target && (!deferredPrepared || deferredPrepared.sessionId === session.id)) {
+        continuePublishedTurn(session.id, target, intent.commandNo, commandLabel(intent.commandNo, s, target), { historyEntryId: aiHistoryEntry?.id });
+      }
+    };
     if (deferredPrepared) {
       // `next` is the deterministic projected result used by the prompt. Do
       // not publish it until the streamed reaction finishes, so presentation
       // remains kojo first -> settlement second. The AI-first session joins
       // the counter/invitation requests already computed above.
       if (commandTiming) commandTiming.markPrepared();
-      const settlement = createDeferredSettlement(s, next, deferredPrepared.hookGrant
-        ? { actor: deferredPrepared.target, sessionId: deferredPrepared.sessionId } : undefined);
-      set({ ...dialoguePatch, ...counterReplacementPatch, error: null });
-      streamAiIntoSession({
+      streamAiIntoSession(dialogueHost, {
         prepared: deferredPrepared,
         baseState: s,
-        fallbackTranscript: commandTranscript,
+        projected: next,
+        fallbackTranscript: localTranscript,
         settlementEvents: commandTranscript,
-        settlement,
-        onFinalized: () => finishAiTiming(deferredPrepared),
+        showPending: () => set({ ...(battle ? { state: s } : {}), ...dialoguePatch, ...counterReplacementPatch, error: null }),
+        onFinalized: () => { finishAiTiming(deferredPrepared); continueCommand(); },
         onFailed: () => commandTiming?.fail("ai"),
       });
     } else if (offlineHook && offlineSessionId && offlineArchiveId) {
-      const lease = createNarrativeDialogueLease(s, offlineHook.speakerId);
-      const owner = () => lease.accepts(get().state) && get().dialogueQueue[0]?.id === offlineSessionId
-        && get().dialogueQueue[0]?.aiRequestId === offlineArchiveId;
-      set({ ...dialoguePatch, ...counterReplacementPatch, error: null });
-      void trackMemoryCommit((async () => {
-        try {
-          const candidate = await prepareAcceptedHookPublication(next, offlineHook.id, owner);
-          const live = get();
-          const published = candidate && live.state ? lease.merge(candidate, live.state) : null;
-          if (!published || !owner()) {
-            // Dismissing the window cancels expression publication, not the
-            // command's already computed canonical cost. Reset/load wins.
-            if (live.state === s) {
-              const rollback = cloneGameState(next);
-              const original = s.narrativeHooks?.find(h => h.id === offlineHook.id);
-              rollback.narrativeHooks = rollback.narrativeHooks?.flatMap(h => h.id !== offlineHook.id ? [h] : original ? [structuredClone(original)] : []);
-              const settled = lease.merge(rollback, live.state);
-              if (settled) set({ state: settled });
-            }
-            return;
-          }
-          syncAgentFactsAndSchedule(published, [offlineHook.speakerId]);
-          const queue = live.dialogueQueue.map(session => session.id === offlineSessionId
-            ? { ...session, transcript: attachHookChoice(published, offlineSessionId, offlineHook.speakerId, commandTranscript), aiRequestId: undefined } : session);
-          set({ state: published, ...dialogueQueueMirrors(queue), error: null });
-          commandTiming?.finish("authored");
-        } catch (error) {
-          const live = get();
-          if (!live.state || !owner()) return;
-          const rollback = cloneGameState(next);
-          const original = s.narrativeHooks?.find(h => h.id === offlineHook.id);
-          rollback.narrativeHooks = rollback.narrativeHooks?.flatMap(h => h.id !== offlineHook.id ? [h] : original ? [structuredClone(original)] : []);
-          const published = lease.merge(rollback, live.state);
-          if (!published) return;
-          syncAgentFactsAndSchedule(published, [offlineHook.speakerId]);
-          const queue = live.dialogueQueue.map(session => session.id === offlineSessionId ? { ...session,
-            transcript: commandTranscript.filter(e => e.kind !== "DIALOGUE_LINE"), aiRequestId: undefined } : session);
-          set({ state: published, ...dialogueQueueMirrors(queue), error: `剧情记忆保存失败：${String(error)}` });
-          commandTiming?.fail("ai");
-        } finally {
-          // Reset/load/cancellation must not leave an obsolete pending storage owner.
-          const live = get();
-          if (live.dialogueQueue.some(session => session.id === offlineSessionId && session.aiRequestId === offlineArchiveId)) {
-            set(dialogueQueueMirrors(live.dialogueQueue.filter(session => session.id !== offlineSessionId)));
-          }
-        }
-      })());
+      publishOfflineHook(dialogueHost, {
+        request: { sessionId: offlineSessionId, requestId: offlineArchiveId },
+        base: s,
+        projected: next,
+        hook: offlineHook,
+        transcript: commandTranscript,
+        timing: commandTiming,
+        showPending: () => set({ ...dialoguePatch, ...counterReplacementPatch, error: null }),
+      });
     } else {
       if (intent.kind === "ISSUE_COMMAND" && intent.commandNo === 300 && intent.target && result.commandOutcome === "ok"
         && currentAiSettings().enabled && currentAiSettings().narrativeEnabled) {
@@ -3421,97 +3174,13 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       }
       set({ state: next, ...dialoguePatch, ...counterReplacementPatch, error: null });
       commandTiming?.finish("authored");
+      if (followThrough) startEverydayFollowThrough(dialogueHost, followThrough, next, continueCommand);
+      else continueCommand();
     }
-    if (preparedCounterAi) {
-      const replaceCounterAiLines = (
-        lines: ReadonlyArray<AiGeneratedLine>,
-        pending: boolean,
-      ): void => {
-        const ui = get();
-        const index = ui.dialogueQueue.findIndex(
-          (session) => session.id === preparedCounterAi.sessionId &&
-            session.aiRequestId === preparedCounterAi.requestId,
-        );
-        if (index === -1) return;
-        const transcript: ObservationEvent[] = [
-          ...counterBaseTranscript,
-          ...lines.map((line) => ({
-            kind: "DIALOGUE_LINE" as const,
-            timestamp: NOW(),
-            charaNum: preparedCounterAi.target,
-            text: line.text,
-            form: line.form,
-            origin: "ai" as const,
-            ...(line.aiChoice ? { aiChoice: line.aiChoice } : {}),
-          })),
-        ];
-        const queue = ui.dialogueQueue.map((session, sessionIndex) =>
-          sessionIndex === index
-            ? { ...session, transcript, aiRequestId: pending ? preparedCounterAi.requestId : undefined }
-            : session);
-        set(dialogueQueueMirrors(queue));
-      };
-      void generateRealtimeAiKojo(
-        preparedCounterAi,
-        (partialLines) => replaceCounterAiLines(partialLines, true),
-      )
-        .then((lines) => replaceCounterAiLines(lines, false))
-        .catch(() => {
-          const ui = get();
-          const index = ui.dialogueQueue.findIndex((session) => session.id === preparedCounterAi.sessionId);
-          const queue = index === -1
-            ? ui.dialogueQueue
-            : ui.dialogueQueue.map((session, sessionIndex) =>
-                sessionIndex === index
-                  ? { ...session, transcript: [...counterEvents], aiRequestId: undefined }
-                  : session);
-          const replaced = new Set(provisionalCounterReplacementKeys);
-          set({
-            ...dialogueQueueMirrors(queue),
-            replacedAuthorLineKeys: ui.replacedAuthorLineKeys.filter((key) => !replaced.has(key)),
-          });
-        });
-    }
-    if (preparedInvitationAi) {
-      const replaceInvitationLines = (
-        lines: ReadonlyArray<AiGeneratedLine>,
-        pending: boolean,
-      ): void => {
-        const ui = get();
-        const index = ui.dialogueQueue.findIndex(
-          (session) => session.id === preparedInvitationAi.sessionId &&
-            session.aiRequestId === preparedInvitationAi.requestId,
-        );
-        if (index === -1) return;
-        const transcript: ObservationEvent[] = lines.map((line) => ({
-          kind: "DIALOGUE_LINE" as const,
-          timestamp: NOW(),
-          charaNum: preparedInvitationAi.target,
-          text: line.text,
-          form: line.form,
-          origin: "ai" as const,
-          ...(line.aiChoice ? { aiChoice: line.aiChoice } : {}),
-        }));
-        const queue = ui.dialogueQueue.map((session, sessionIndex) =>
-          sessionIndex === index
-            ? { ...session, transcript, aiRequestId: pending ? preparedInvitationAi.requestId : undefined }
-            : session);
-        set(dialogueQueueMirrors(queue));
-      };
-      void generateRealtimeAiKojo(
-        preparedInvitationAi,
-        (partialLines) => replaceInvitationLines(partialLines, true),
-      )
-        .then((lines) => replaceInvitationLines(lines, false))
-        .catch(() => {
-          // EVENT 27 fallback is presentation-only. On any provider or strict
-          // validation failure, silently remove it and leave the invitation
-          // card plus deterministic world event intact.
-          const ui = get();
-          const queue = ui.dialogueQueue.filter((session) => session.id !== preparedInvitationAi.sessionId);
-          set(dialogueQueueMirrors(queue));
-        });
-    }
+    if (preparedCounterAi) streamCommandReaction(dialogueHost, preparedCounterAi, {
+      kind: "counter", prefix: counterBaseTranscript, original: counterEvents, replaced: provisionalCounterReplacementKeys,
+    });
+    if (preparedInvitationAi) streamCommandReaction(dialogueHost, preparedInvitationAi, { kind: "invitation" });
     if (!deferredPrepared) scheduleNarrativeReadiness(
       intent.kind === "NOOP"
         ? "clock-window"
@@ -3519,29 +3188,50 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     );
   },
 
-  startDanmakuBattleAction(commandNo, target) {
+  respondNpcJointCommand(sessionId, accept) {
+    const ui = get(), session = ui.dialogueQueue[0], target = session?.aiCharaNum, commandNo = session?.npcJointCommand;
+    if (!ui.state || !target || !commandNo || !session || session.id !== sessionId || ui.pendingPrompt || session.aiRequestId) return false;
+    if (!accept) {
+      set(dialogueQueueMirrors(ui.dialogueQueue.map(s => s !== session ? s : { ...s, npcJointCommand: undefined,
+        transcript: [...s.transcript, { kind: "NARRATION", timestamp: NOW(), text: "你婉拒了这次邀请。" }] })));
+      return true;
+    }
+    if (!canJoinNpcCommand(ui.state, target, commandNo)) {
+      set({ ...advanceDialoguePatch(ui), error: "当前条件已改变，无法开始这项活动。" });
+      return false;
+    }
+    set(advanceDialoguePatch(ui));
+    if (commandNo === 411 || (commandNo === 480 && isRealtimeDanmakuTarget(target))) return get().startDanmakuBattleAction(commandNo, target);
+    get().applyIntentAction({ kind: "ISSUE_COMMAND", commandNo, actor: 0, target });
+    return true;
+  },
+
+  startDanmakuBattleAction(commandNo, target, loadout) {
     const state = get().state;
-    if (!state || state.danmakuBattle) return false;
+    if (!state || state.danmakuBattle || get().pendingPrompt || hasPendingDeferringAi()) return false;
     const battleTarget = target ?? 0;
-    const targetName = battleTarget === 0 ? "训练弹幕" : state.charas[battleTarget]?.callName;
-    if (!targetName) return false;
-    const mode = commandNo === 411 ? "training" as const : "duel" as const;
-    if (mode === "duel" && ![10, 120].includes(battleTarget)) return false;
-    const seed = commandNo * 100003 + state.time.tickValue;
-    const router = currentIntentDeps().router;
-    const kojoLines = mode === "training" && battleTarget > 0 && router
-      ? router.collect(battleTarget, commandNo, state, createRng(seed))
-          .map((line) => ({ text: line.text }))
-          .filter((line) => line.text.trim().length > 0)
-      : [];
+    if (commandNo === 480 && loadout === undefined && needsDanmakuLoadout(state)) {
+      get().applyIntentAction({ kind: "ISSUE_COMMAND", actor: 0, commandNo, target: battleTarget });
+      return get().pendingPrompt?.commandNo === 480;
+    }
+    const config = danmakuConfigForCommand(state, commandNo, battleTarget, loadout);
+    if (!config) return false;
+    const { seed } = config;
+    const { catalog, router } = currentIntentDeps();
+    const entry = catalog.get(commandNo);
+    if (!entry || (entry.execCheck && !entry.execCheck({
+      state, actor: 0, target: battleTarget, commandNo, rng: createRng(seed), now: NOW, dialogueRouter: router,
+    }).ok)) return false;
+    // Resolve COM411 once on completion, never pre-roll choices/effects
+    // against the pre-training state. Legacy sessions can still show their lines.
     const next = cloneGameState(state);
+    if (loadout?.assistItem !== undefined) removeItem(next, loadout.assistItem, 1);
     next.danmakuBattle = {
       id: `danmaku-${seed}-${battleTarget}`,
       commandNo,
-      config: { mode, target: battleTarget, targetName, pattern: patternForTarget(battleTarget, mode), seed },
+      config,
       startedAtTick: state.time.tickValue,
       inputFrames: [],
-      ...(kojoLines.length > 0 ? { kojoLines } : {}),
     };
     set({ state: next, error: null });
     return true;
@@ -3551,51 +3241,22 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     if (frames.length === 0) return;
     const state = get().state;
     if (!state?.danmakuBattle) return;
-    const next = cloneGameState(state);
-    next.danmakuBattle = { ...next.danmakuBattle!, inputFrames: [...next.danmakuBattle!.inputFrames, ...frames] };
-    set({ state: next });
+    const session = state.danmakuBattle;
+    set({ state: { ...state, danmakuBattle: { ...session, inputFrames: [...session.inputFrames, ...frames] } } });
   },
 
-  finishDanmakuBattleAction(outcome, playerLives) {
+  finishDanmakuBattleAction(outcome) {
     const state = get().state;
     const session = state?.danmakuBattle;
     if (!state || !session) return;
-    if (session.config.mode === "training") {
-      const withoutSession = cloneGameState(state);
-      withoutSession.danmakuBattle = null;
-      if (outcome === "aborted") { set({ state: withoutSession }); return; }
-      const eventLogLengthBeforeSettlement = withoutSession.eventLog.length;
-      const settled = applyIntent(withoutSession, { kind: "ISSUE_COMMAND", actor: 0, commandNo: 411, ...(session.config.target > 0 ? { target: session.config.target } : {}) });
-      if (session.kojoLines?.length) {
-        settled.state.eventLog = [
-          ...settled.state.eventLog.slice(0, eventLogLengthBeforeSettlement),
-          ...settled.state.eventLog.slice(eventLogLengthBeforeSettlement).filter((event) => event.kind !== "DIALOGUE_LINE"),
-        ];
-      }
-      set({ state: settled.state, error: null });
+    if (session.config.mode === "training" && outcome === "aborted") {
+      set({ state: { ...state, danmakuBattle: null } });
       return;
     }
-    const next = cloneGameState(state);
-    next.danmakuBattle = null;
-    const won = outcome === "victory";
-    const battle = settleDanmakuBattleCore(next, session.config.target, {
-      won,
-      opponentRemaining: won ? 0 : 1,
-      masterRemaining: won ? Math.max(1, playerLives) : 0,
-      turns: session.inputFrames.length,
-      log: [],
+    get().applyIntentAction({
+      kind: "ISSUE_COMMAND", actor: 0, commandNo: session.commandNo,
+      ...(session.config.target > 0 ? { target: session.config.target } : {}),
     });
-    if (battle.favorBonus !== 0) setTflag(next, TFLAG_ID.好感度BONUS, battle.favorBonus);
-    const name = session.config.targetName;
-    const events: ObservationEvent[] = [
-      { kind: "NARRATION", timestamp: NOW(), text: won ? `你赢得了和${name}的胜负！` : `你输给了${name}……` },
-      ...(battle.firstWin ? [{ kind: "NARRATION" as const, timestamp: NOW(), text: `【第一次战胜${name}】` }] : []),
-      ...(battle.strongEnemyBonus ? [{ kind: "NARRATION" as const, timestamp: NOW(), text: "【强敌BONUS！所获经验提高】" }] : []),
-      ...applySourceCheck(next, session.config.target, { [SOURCE_ID.歓楽]: battle.sourcePleasure }, 0, battle.trustSeed).events.map((event) => ({ ...event, timestamp: NOW() })),
-      ...advanceTimeTicks(next, 60).map((event) => ({ ...event, timestamp: NOW() })),
-    ];
-    next.eventLog = [...next.eventLog, ...events];
-    set({ state: finalizeActivityState(next, state.time.tickValue, 480), error: null });
   },
 
   finishFishingAction(outcome, remainingLine) {
@@ -3725,17 +3386,23 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         ? answer.value
         : answer.kind === "ask_yn"
           ? (answer.value ? 1 : 0)
-          : null;
+          : answer.kind === "free_text" ? answer.value : null;
     const promptAnswer: PromptAnswer =
       pp.staged && choice !== null
         ? { kind: "pick_sequence", values: [...(pp.selections ?? []), choice] }
         : answer;
+    // Self use must not be dispatched with the focused NPC as the recipient.
+    if (pp.commandNo === 490 && pp.target > 0 && !pp.selections?.length && choice === "self") {
+      get().applyIntentAction({ kind: "ISSUE_COMMAND", actor: 0, commandNo: 490, target: 0 });
+      return;
+    }
     // Re-issue with the answer. Staged handlers are intercepted again until
     // their prompt returns null; ordinary B9 handlers settle immediately.
     get().applyIntentAction({
       kind: "ISSUE_COMMAND",
       actor: 0,
       commandNo: pp.commandNo,
+      ...(pp.netCast ? { netCast: pp.netCast } : {}),
       target: pp.target,
       promptAnswer,
     });
@@ -3743,6 +3410,12 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
 
   cancelPrompt() {
     set({ pendingPrompt: null });
+  },
+
+  resolveMorningReplyAction(answer) {
+    const state = get().state;
+    if (!state?.morningReply) return;
+    set({ state: resolveMorningReply(state, answer, NOW) });
   },
 
   resolveFestivalEventAction(answer) {
@@ -3876,7 +3549,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     get().finishSleepAction();
   },
 
-  walkPathAction(rooms) {
+  walkPathAction(rooms, automaticEncounters) {
     const s = get().state;
     if (s === null || rooms.length === 0) return;
     if (hasPendingDeferringAi()) {
@@ -3895,7 +3568,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     const walkRouter = createInteractiveEventRouter(router, (session) => {
       if (!pendingEventKojo.current) pendingEventKojo.current = session;
     });
-    const { events } = startSkipMove(next, rooms, NOW, 0, { dialogueRouter: walkRouter, rng });
+    const { events } = startSkipMove(next, rooms, NOW, 0, { dialogueRouter: walkRouter, rng, automaticEncounters });
 
     const fmSeed = next.time.tickValue * 31 + routeSalt;
     const transition = detectEncounterTransition(s, next);
@@ -3920,15 +3593,11 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     // Use a deterministic seed keyed on the route so a replay always produces
     // the same choice-encounter sequence.
 
-    // Arrival-popup wiring (2026-07-04): if the destination has a present
-    // NPC, the player reached an occupied room — pull the destination-
-    // encounter kojo out of the eventLog tail and surface it via the
-    // InteractionBox modal instead of the scene band. Without a present
-    // NPC, the band handles narration as before.
+    // Keep destination dialogue in the reader and ordinary movement in the band.
     const dest = rooms[rooms.length - 1]!;
     let pendingArrivalEvents: ObservationEvent[] | null = null;
     let logEvents = allEvents;
-    if (hasNpcAt(next, dest)) {
+    if (next.master.location === dest && hasNpcAt(next, dest)) {
       const arrivalStart = allEvents.findIndex(
         (e) => e.kind === "DIALOGUE_LINE",
       );
@@ -3940,27 +3609,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
 
     const capturedEventKojo = pendingEventKojo.current;
     const pendingChoice: DialogueChoiceSession | null = capturedEventKojo
-      ? capturedEventKojo.kind === "event"
-        ? {
-            kind: "event",
-            charaNum: capturedEventKojo.charaNum,
-            arm: capturedEventKojo.arm,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed: fmSeed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          }
-        : {
-            kind: "diary",
-            charaNum: capturedEventKojo.charaNum,
-            page: capturedEventKojo.page,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed: fmSeed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          }
+      ? eventChoice(capturedEventKojo, fmSeed)
       : transition
         ? encounterChoiceSession(
             first,
@@ -3972,7 +3621,8 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         : null;
     const owner: DialogueSessionOwner = capturedEventKojo
       ? capturedEventKojo.kind === "event" ? "event" : "diary"
-      : first.pending ? "encounter" : "arrival";
+      : first.pending || first.events.some(event => event.kind === "DIALOGUE_LINE" && isInteractionVisibleEvent(event))
+        ? "encounter" : "arrival";
     set({
       state: { ...next, eventLog: [...next.eventLog, ...logEvents] },
       ...enqueueDialoguePatch(get(), owner, pendingArrivalEvents, pendingChoice),
@@ -3981,7 +3631,20 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
   },
 
   clearArrivalPopup() {
-    const continuationId = get().dialogueQueue[0]?.choice?.continuationId;
+    const active = get().dialogueQueue[0];
+    const state = get().state;
+    if (active?.choice?.kind === "date-confession" && state?.dateSession?.confession) {
+      const { confession: _abandoned, ...dateSession } = state.dateSession;
+      set({ state: { ...state, dateSession }, ...advanceDialoguePatch(get()), error: null });
+      return;
+    }
+    if (active?.choice?.commandReplay && state) {
+      const next = { ...state };
+      clearTurnContext(next);
+      set({ state: next, ...advanceDialoguePatch(get()), error: null });
+      return;
+    }
+    const continuationId = active?.choice?.continuationId;
     if (continuationId) currentIntentDeps().router?.cancelContinuation?.(continuationId);
     const requestId = get().dialogueQueue[0]?.aiRequestId;
     if (requestId) cancelRealtimeAiKojo(requestId);
@@ -3992,6 +3655,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
   },
 
   clearCompletedDialogueBeforeNavigationAction() {
+    cancelContinuation();
     const queue = get().dialogueQueue;
     if (queue.some((session) => session.choice !== null || session.aiRequestId !== undefined)) return false;
     if (queue.length === 0) return true;
@@ -4000,14 +3664,64 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     return true;
   },
 
+  turnDiaryPageAction(sessionId, slot) {
+    const ui = get();
+    const state = ui.state;
+    const active = ui.dialogueQueue[0];
+    if (!state || !active || active.id !== sessionId || active.choice || ui.pendingPrompt) return;
+    const pages = active.transcript.filter((e): e is Extract<ObservationEvent, { kind: "NARRATION" }> =>
+      e.kind === "NARRATION" && e.surface === "diary" && e.diary?.kind === "authored");
+    const current = pages.at(-1)?.diary;
+    const owner = current?.authorId;
+    if (!owner || !current?.contents?.some(ref => ref.slot === slot) || current.authoredSlot === slot) return;
+    const cached = pages.find(e => e.diary?.authorId === owner && e.diary?.authoredSlot === slot);
+    // A blocked unread page can become readable after a different chapter.
+    // Replace its placeholder on retry, but never replay a completed choice.
+    const history = cached ? active.transcript.filter(e => e !== cached) : active.transcript;
+    if (cached?.diary && !cached.diary.unread) {
+      const selected = { ...cached, diary: { ...cached.diary, contents: current.contents } };
+      set(replaceActiveDialoguePatch(ui, [...history, selected], null));
+      return;
+    }
+    const { router } = currentIntentDeps();
+    if (!router) return;
+    const seed = 406 * 100003 + state.time.tickValue + slot;
+    const rng = createRng(seed);
+    let captured: EventKojoPendingCapture | undefined;
+    const interactive = createInteractiveEventRouter(router, request => { captured = request; })!;
+    const opened = openAuthoredDiaryPage(state, owner, slot, interactive, rng);
+    if (!opened) return;
+    if (opened.passage.pending) {
+      if (!captured) return;
+      const choice = eventChoice(captured, seed);
+      choice.diaryHistory = history;
+      set(replaceActiveDialoguePatch(ui, kojoLinesToEvents(opened.passage.lines, owner), choice));
+      return;
+    }
+    const result = completeAuthoredDiaryPage(state, owner, opened.ref.page, slot, opened.passage, NOW);
+    if (result) set({ state: result.state, ...replaceActiveDialoguePatch(ui, [...history, result.event], null) });
+  },
+
   // KOJO-CHOICE-PLAN P3 — resume a paused first-meeting ENCOUNTER kojo.
   // Appends the picked option index to the session and replays the kojo
   // with the same seed. If it runs to completion, `pendingKojoChoice` is
   // cleared; if it pauses again, the new options replace the buffer.
-  resolveKojoChoiceAction(optionIndex) {
+  resolveKojoChoiceAction(optionIndex, expected) {
     const s = get().state;
     const session = get().pendingKojoChoice;
-    if (s === null || session === null) return;
+    if (s === null || session === null || (expected && expected !== session)) return;
+    if (session.commandReplay && (get().loading || session !== get().dialogueQueue[0]?.choice)) return;
+    if (typeof optionIndex === "number" && session.options[optionIndex]?.disabled) return;
+    if (session.kind === "date-confession") {
+      const prompt = s.dateSession?.confession;
+      if (!prompt || s.dateSession?.partner !== session.charaNum || get().loading ||
+          session !== get().dialogueQueue[0]?.choice) return;
+      if (optionIndex === prompt.options.length) { get().clearArrivalPopup(); return; }
+      if (optionIndex !== 0 && optionIndex !== 1) return;
+      get().applyIntentAction({ kind: "ISSUE_COMMAND", actor: 0, target: session.charaNum, commandNo: 19998,
+        promptAnswer: { kind: "pick_sequence", values: [prompt.step, optionIndex] } });
+      return;
+    }
     const next = cloneGameState(s);
     const { router } = currentIntentDeps();
     const legacyOptionIndex = typeof optionIndex === "number" ? optionIndex : null;
@@ -4028,7 +3742,15 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         beforeState: s,
         events: transcript,
       });
-      const prepared = prepareRealtimeAiKojo({
+      // Only the completed choice may invite an optional scene. Nested
+      // choices and unresolved branches return before this point.
+      const chosen = legacyOptionIndex === null ? undefined : session.options[legacyOptionIndex]?.label;
+      const after = chosen && get().dialogueQueue.length === 1 && !get().pendingPrompt
+        && !storyInteractionGrants(settled, session.charaNum).length
+        ? prepareEverydayFollowThrough(s, settled, [...transcript], history, resolution, { decided: true })
+        : null;
+      if (after) after.completion.user += "\nauthored_choice: " + JSON.stringify({ selected: chosen });
+      const prepared = after ?? prepareRealtimeAiKojo({
         target: session.charaNum,
         commandNo: session.commandNo!,
         outcome: "ok",
@@ -4040,7 +3762,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         seed: session.seed,
         authoredResolution: resolution,
       });
-      if (prepared && startResolvedCommandChoiceAi(prepared, settled, transcript)) return;
+      if (prepared && startResolvedCommandChoiceAi(dialogueHost, prepared, settled, transcript)) return;
       set({
         state: settled,
         ...replaceActiveDialoguePatch(get(), transcript, null),
@@ -4084,11 +3806,12 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         return;
       }
       if (legacyOptionIndex === null) return;
+      if (session.commandReplay && (!Number.isInteger(legacyOptionIndex) || !session.options[legacyOptionIndex])) return;
       // IMPORTANT: the seed must be the same as the first call so the
       // replay deterministically retraces the pre-choice lines.
       const kojo = commandKojoEventsFromSession(
         {
-          state: next,
+          state: session.commandReplay ? withAiPresentation(next, currentAiSettings().enabled) : next,
           actor: 0,
           target: session.charaNum,
           commandNo: session.commandNo,
@@ -4097,7 +3820,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           now: NOW,
           dialogueRouter: router,
         },
-        { charaNum: session.charaNum, commandNo: session.commandNo, choices },
+        { charaNum: session.charaNum, commandNo: session.commandNo, choices, kojoTimeMs: session.kojoTimeMs, replay: session.commandReplay },
       );
       const baseEvents = mergeReplayedTranscript(
         get().pendingArrivalEvents ?? [],
@@ -4108,6 +3831,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         const nextChoice: DialogueChoiceSession = {
           ...session,
           choices,
+          commandReplay: kojo.pendingKojoChoice.replay ?? session.commandReplay,
           options: [...kojo.pendingKojoChoice.options],
         };
         set({
@@ -4117,14 +3841,28 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         });
         return;
       }
+      if (session.commandReplay && (!kojo.resolution || kojo.resolution.status === "unsupported" ||
+          kojo.resolution.status === "not-authored")) {
+        // Do not offer a replacement AI reply or accept a partial result.
+        // In 4.980 LoveOver belongs to another character's relationship.
+        const otherOwner = kojo.resolution?.diagnostics.some(item => /\bLoveOver\b/i.test(item.detail));
+        const text = otherOwner
+          ? "这段口上引用了其他角色的剧情，已停止执行。双方的关系保持不变。"
+          : "这段口上暂时无法继续，未结算本次选择。";
+        clearTurnContext(next);
+        const transcript = [...(get().pendingArrivalEvents ?? []), { kind: "NARRATION" as const, text, timestamp: NOW() }];
+        set({ state: next, ...replaceActiveDialoguePatch(get(), transcript, null), error: null });
+        return;
+      }
       const settled = kojo.effects.length > 0 ? applyKojoEffects(next, kojo.effects) : next;
       finishCommandChoice(settled, baseEvents, kojo.resolution);
       return;
     }
+    const replayState = session.eventReplay?.state ?? next;
     if (session.kind === "dayevent" && session.subid !== undefined) {
       if (legacyOptionIndex === null) return;
       const kojo = dayEventKojoEventsFromSession(
-        next,
+        replayState,
         {
           charaNum: session.charaNum,
           subid: session.subid,
@@ -4166,7 +3904,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         ? router.resolveEventKojoInteractive(
           session.charaNum,
           session.arm,
-          next,
+          replayState,
           rng,
           session.args,
           choices,
@@ -4175,14 +3913,14 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
             const detailed = router?.resolveEventKojoDetailed?.(
               session.charaNum,
               session.arm,
-              next,
+              replayState,
               rng,
               session.args ? [...session.args] : undefined,
             );
             return {
               status: detailed?.status ?? "not-authored",
               lines: detailed?.lines ??
-                router?.resolveEventKojo(session.charaNum, session.arm, next, rng, session.args) ??
+                router?.resolveEventKojo(session.charaNum, session.arm, replayState, rng, session.args) ??
                 [],
               pending: null,
               effects: detailed?.effects ?? [],
@@ -4217,28 +3955,30 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       return;
     }
     if (session.kind === "diary" && session.page !== undefined) {
-      if (legacyOptionIndex === null) return;
+      if (legacyOptionIndex === null || !Number.isSafeInteger(legacyOptionIndex) || !session.options[legacyOptionIndex]) return;
       const r = router?.resolveDiaryKojoInteractive
         ? router.resolveDiaryKojoInteractive(
           session.charaNum,
           session.page,
-          next,
+          replayState,
           rng,
           session.args,
           choices,
+          session.eventReplay?.mode,
         )
         : (() => {
             const detailed = router?.resolveDiaryKojoDetailed?.(
               session.charaNum,
               session.page,
-              next,
+              replayState,
               rng,
               session.args ? [...session.args] : undefined,
+              session.eventReplay?.mode,
             );
             return {
               status: detailed?.status ?? "not-authored",
               lines: detailed?.lines ??
-                router?.resolveDiaryKojo?.(session.charaNum, session.page, next, rng, session.args) ??
+                router?.resolveDiaryKojo?.(session.charaNum, session.page, replayState, rng, session.args, session.eventReplay?.mode) ??
                 [],
               pending: null,
               effects: detailed?.effects ?? [],
@@ -4265,8 +4005,21 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         });
         return;
       }
+      const slot = session.args?.[1];
+      if (slot && session.eventReplay?.mode === "指令") {
+        const result = completeAuthoredDiaryPage(next, session.charaNum, session.page, slot, r, NOW);
+        const history = session.diaryHistory ?? [];
+        const pages = result ? [...history, result.event] : history;
+        set({ state: result?.state ?? next, ...replaceActiveDialoguePatch(get(), pages, null), error: null });
+        return;
+      }
+      const managedNight = slot && session.eventReplay?.mode === "デイリー"
+        && readDiaryFlag(replayState, session.charaNum, session.page) === 2;
+      const settled = managedNight
+        ? completeNightlyDiaryPage(next, router ?? {}, session.charaNum, session.page, slot!, rng, r)
+        : r.status === "resolved" && r.effects?.length ? applyKojoEffects(next, r.effects) : next;
       set({
-        state: r.effects?.length ? applyKojoEffects(next, r.effects) : next,
+        state: settled,
         ...replaceActiveDialoguePatch(get(), baseEvents, null),
         error: null,
       });
@@ -4384,9 +4137,15 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     });
   },
 
-  resolveWalkEncounterAction(choice) {
+  resolveWalkEncounterAction(choice, expected) {
     const s = get().state;
     if (s === null || !s.walkSession) return;
+    if (s.walkSession.privateDoor) {
+      if (get().pendingDoorVisit === s.walkSession.privateDoor && choice !== "door-leave") return;
+      if (!expected || !("doorVisitId" in expected) || expected.doorVisitId !== s.walkSession.privateDoor.id
+        || expected.revision !== s.walkSession.privateDoor.revision) return;
+      if (hasPendingDeferringAi() || get().dialogueQueue.some(session => session.choice !== null || session.aiRequestId !== undefined)) return;
+    } else if (expected && s.walkSession.encounter !== expected) return;
     const next = cloneGameState(s);
     const { router } = currentIntentDeps();
     const ws = next.walkSession;
@@ -4395,14 +4154,61 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     // seed the RNG from whichever owner is present so 潜入's wake roll is stable.
     const owner = ws.lockedDoor?.ownerCharaNum ?? ws.encounter?.charaNum ?? 0;
     const choiceSalt =
-      choice === "stop" ? 1 : choice === "ignore" ? 2 : choice === "sneak" ? 4 : choice === "giveup" ? 5 : 3;
+      choice === "stop" || choice === "engage" ? 1
+        : choice === "greet" ? 3 : choice === "sneak" ? 4 : choice === "giveup" ? 5 : 2;
     const seed = next.time.tickValue * 31 + owner * 7 + choiceSalt;
     const rng = createRng(seed);
     const pendingEventKojo: { current: EventKojoPendingCapture | null } = { current: null };
     const walkRouter = createInteractiveEventRouter(router, (session) => {
       if (!pendingEventKojo.current) pendingEventKojo.current = session;
     });
-    const { events, eventKojoMeta } = resolveWalkEncounter(next, choice, NOW, 0, { dialogueRouter: walkRouter, rng });
+    const { events, eventKojoMeta, doorSpeech } = resolveWalkEncounter(next, choice, NOW, 0, { dialogueRouter: walkRouter, rng });
+    const visit = next.walkSession?.privateDoor;
+    if (visit && doorSpeech && !pendingEventKojo.current) {
+      const prepared = prepareDoorReply(next, doorSpeech);
+      const original = events[doorSpeech.eventIndex];
+      if (prepared && (original?.kind === "NARRATION" || original?.kind === "DIALOGUE_LINE")) {
+        const feedback = visit.feedback;
+        // A save or departure during generation retains only the public outcome.
+        visit.feedback = doorSpeech.opened ? "里面传来脚步声，门开了。"
+          : choice === "door-identify" ? "对方没有同意你进门。"
+          : doorSpeech.identified ? doorSpeech.fact : "门里传来了回应。";
+        const placeholder = { kind: "NARRATION" as const, text: doorSpeech.opened ? "对方同意你进门。" : visit.feedback, timestamp: original.timestamp };
+        events[doorSpeech.eventIndex] = placeholder;
+        next.eventLog = [...next.eventLog, ...events];
+        set({ state: next, pendingDoorVisit: visit, error: null });
+        const owns = () => get().pendingDoorVisit === visit && get().state?.walkSession?.privateDoor === visit;
+        const enabled = () => currentAiSettings().enabled && currentAiSettings().kojoEnabled
+          && currentAiCharacterProfile(doorSpeech.target).enabled;
+        const cancel = () => cancelRealtimeAiKojo(prepared.requestId);
+        const stop = useGameStateStore.subscribe(() => { if (!owns()) cancel(); });
+        const stopSettings = useAiStore.subscribe(() => { if (!enabled()) cancel(); });
+        void generateRealtimeAiKojo(prepared).then(lines => {
+          const line = lines[0];
+          if (!enabled() || lines.length !== 1 || !line || line.aiChoice || line.form === "PRINTFORMDL") return;
+          const text = line.text.trim().replace(/^[「“"]|[」”"]$/gu, "");
+          if (!text || text.length > 50 || /[\r\n]/u.test(text)) return;
+          if (!doorSpeech.identified && next.master.callName && text.includes(next.master.callName)) return;
+          return text;
+        }).catch(() => undefined).then(text => {
+          stop();
+          stopSettings();
+          if (!owns()) {
+            if (get().pendingDoorVisit === visit) set({ pendingDoorVisit: undefined });
+            return;
+          }
+          const live = get().state!;
+          const question = text ? (doorSpeech.identified ? "" : "门内传来一声回应：") + "「" + text + "」"
+            + (doorSpeech.opened ? "里面传来脚步声，门开了。" : "") : feedback;
+          const event: ObservationEvent = !text ? original : original.kind === "DIALOGUE_LINE"
+            ? { ...original, origin: "ai", text } : { ...original, text: question };
+          set({ pendingDoorVisit: undefined, state: { ...live,
+            walkSession: { ...live.walkSession!, privateDoor: { ...visit, feedback: question } },
+            eventLog: live.eventLog.map(e => e === placeholder ? event : e) } });
+        });
+        return;
+      }
+    }
 
     // EVENT kojo AI fallback: when a world event (sneak-in) has no authored
     // dialogue, trigger L1 AI completion (same pattern as command kojo).
@@ -4448,27 +4254,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
 
     const capturedEventKojo = pendingEventKojo.current;
     if (capturedEventKojo) {
-      const pendingChoice: DialogueChoiceSession = capturedEventKojo.kind === "event"
-        ? {
-            kind: "event",
-            charaNum: capturedEventKojo.charaNum,
-            arm: capturedEventKojo.arm,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          }
-        : {
-            kind: "diary",
-            charaNum: capturedEventKojo.charaNum,
-            page: capturedEventKojo.page,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          };
+      const pendingChoice: DialogueChoiceSession = eventChoice(capturedEventKojo, seed);
       set({
         state: { ...next, eventLog: [...next.eventLog, ...events] },
         ...enqueueDialoguePatch(
@@ -4513,6 +4299,72 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     });
   },
 
+  setPrivateAccessAction(enabled) {
+    const state = get().state;
+    if (!state || state.walkSession || state.privateAccess?.enabled === enabled) return;
+    const next = cloneGameState(state);
+    configurePrivateAccess(next, enabled);
+    set({ state: next });
+  },
+
+  setLifePlayAction(enabled) {
+    const state = get().state;
+    if (!state || state.walkSession || state.lifePlay?.enabled === enabled) return;
+    const next = cloneGameState(state);
+    configureLifePlay(next, enabled);
+    set({ state: next });
+  },
+
+  decideLifePlayAction(cause, accept, recipeId) {
+    const state = get().state;
+    if (!state) return false;
+    const next = cloneGameState(state);
+    if (!decideLivePlayOffer(next, cause, accept, canUseLifePlayCommand, recipeId)) return false;
+    set({ state: next });
+    return true;
+  },
+
+  acceptGeneratedLifePlayAction(proposal) {
+    const state = get().state;
+    if (!state) return false;
+    const next = cloneGameState(state);
+    if (!acceptGeneratedLivePlay(next, proposal, canUseLifePlayCommand)) return false;
+    set({ state: next });
+    return true;
+  },
+
+  importLifePlayRecipeAction(value) {
+    const state = get().state;
+    if (!state) return false;
+    const next = cloneGameState(state);
+    if (!importPlayRecipe(next, value)) return false;
+    set({ state: next });
+    return true;
+  },
+
+  toggleLifePlayRecipeFavoriteAction(id) {
+    const state = get().state;
+    if (!state) return false;
+    const next = cloneGameState(state);
+    if (!togglePlayRecipeFavorite(next, id)) return false;
+    set({ state: next });
+    return true;
+  },
+
+  resolveLifePlayChoiceAction(id, revision, ref) {
+    const state = get().state;
+    return state ? resolveLivePlayChoice(state, id, revision, ref, canUseLifePlayCommand) : undefined;
+  },
+
+  dismissLifePlayAction(id, revision) {
+    const state = get().state;
+    if (!state) return false;
+    const next = cloneGameState(state);
+    if (!dismissLivePlay(next, id, revision, canUseLifePlayCommand)) return false;
+    set({ state: next });
+    return true;
+  },
+
   finishSleepAction(dailyEventAnswer) {
     const s = get().state;
     if (s === null) return;
@@ -4530,12 +4382,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     const { router } = currentIntentDeps();
     const sleepSeed = activeDailyEvent?.sleepSeed ?? ((next.time.dayIndex + 1) * 31 + 7 + Math.floor(Math.random() * 1000000));
     const rng = createRng(sleepSeed);
-    const pendingDayEventKojo: { current: {
-      charaNum: number;
-      subid: number;
-      args?: number[];
-      pending: PendingKojoChoice;
-    } | null } = { current: null };
+    const pendingDayEventKojo: { current: DayEventKojoPendingCapture | null } = { current: null };
     const pendingEventKojo: { current: EventKojoPendingCapture | null } = { current: null };
     const eventRouter = createInteractiveEventRouter(router, (session) => {
       if (!pendingEventKojo.current) pendingEventKojo.current = session;
@@ -4607,16 +4454,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       : null;
     const capturedDayEventKojo = pendingDayEventKojo.current;
     if (capturedDayEventKojo) {
-      const pendingChoice: DialogueChoiceSession = {
-        kind: "dayevent",
-        charaNum: capturedDayEventKojo.charaNum,
-        subid: capturedDayEventKojo.subid,
-        args: capturedDayEventKojo.args ? [...capturedDayEventKojo.args] : undefined,
-        seed: sleepSeed,
-        choices: [],
-        options: [...capturedDayEventKojo.pending.options],
-        transcriptStart: 0,
-      };
+      const pendingChoice = eventChoice(capturedDayEventKojo, sleepSeed);
       set({
         state: { ...next, eventLog: [...next.eventLog, ...settlementHistory] },
         ...enqueueDialoguePatch(
@@ -4635,27 +4473,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     }
     const capturedEventKojo = pendingEventKojo.current;
     if (capturedEventKojo) {
-      const pendingChoice: DialogueChoiceSession = capturedEventKojo.kind === "event"
-        ? {
-            kind: "event",
-            charaNum: capturedEventKojo.charaNum,
-            arm: capturedEventKojo.arm,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed: sleepSeed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          }
-        : {
-            kind: "diary",
-            charaNum: capturedEventKojo.charaNum,
-            page: capturedEventKojo.page,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed: sleepSeed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          };
+      const pendingChoice: DialogueChoiceSession = eventChoice(capturedEventKojo, sleepSeed);
       set({
         state: { ...next, eventLog: [...next.eventLog, ...settlementHistory] },
         ...enqueueDialoguePatch(
@@ -4717,7 +4535,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       // InteractionBox.  Encounter popup lines follow them when present.
       ...enqueueDialoguePatch(
         get(),
-        popup && popup.length > 0 ? "encounter" : "event",
+        pendingChoice || popup?.length ? "encounter" : "event",
          [...settlementMorningDialogue, ...(popup ?? [])],
         pendingChoice,
         next.time.dayIndex,
@@ -4733,8 +4551,8 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     // automatic L3 Director owns the fourth; both must settle before the
     // morning gate opens, so L3 cannot become stale because play resumed.
     const aiSettings = useAiStore.getState().settings;
-    setTimeout(() => {
-      const current = get().state;
+    setTimeout(async () => {
+      let current = get().state;
       if (!current || current.time.dayIndex !== next.time.dayIndex) {
         settleNightCycle();
         return;
@@ -4742,6 +4560,16 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       if (nightGeneration !== agentNightGeneration) {
         settleNightCycle();
         return;
+      }
+      // This deterministic storage work also runs with no model configured.
+      // Gather the Night snapshot only after a successfully published root.
+      if (current.agentRuntime?.pendingWorldEvidence?.length) {
+        await flushCurrentWorldMemory(() => nightGeneration === agentNightGeneration);
+        current = get().state;
+        if (!current || current.time.dayIndex !== next.time.dayIndex || nightGeneration !== agentNightGeneration) {
+          settleNightCycle();
+          return;
+        }
       }
       const generation = nightGeneration;
       const requestDay = next.time.dayIndex;
@@ -4876,6 +4704,10 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
   openEyesAction() {
     const s = get().state;
     if (s === null) return;
+    // Loading a manual save visits the morning menu even mid-date. The
+    // pending trip is already awake. Do not move the party or drop its
+    // owner-bound question by starting a new morning here.
+    if (s.dateSession?.confession) return;
     // The agent-night sidecar is NO LONGER truncated here: the [100] 睁开眼睛
     // handler awaits `awaitNightCycle()` before calling this action, so the
     // night's reflections/diaries/plans have already committed (or were
@@ -4912,12 +4744,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     const openEyesSeed = (next.time.dayIndex + 1) * 31 + 7 + Math.floor(Math.random() * 1000000);
     const rng = createRng(openEyesSeed);
     const { router } = currentIntentDeps();
-    const pendingDayEventKojo: { current: {
-      charaNum: number;
-      subid: number;
-      args?: number[];
-      pending: PendingKojoChoice;
-    } | null } = { current: null };
+    const pendingDayEventKojo: { current: DayEventKojoPendingCapture | null } = { current: null };
     const pendingEventKojo: { current: EventKojoPendingCapture | null } = { current: null };
     const eventRouter = createInteractiveEventRouter(router, (session) => {
       if (!pendingEventKojo.current) pendingEventKojo.current = session;
@@ -4932,16 +4759,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
 
     const capturedDayEventKojo = pendingDayEventKojo.current;
     if (capturedDayEventKojo) {
-      const pendingChoice: DialogueChoiceSession = {
-        kind: "dayevent",
-        charaNum: capturedDayEventKojo.charaNum,
-        subid: capturedDayEventKojo.subid,
-        args: capturedDayEventKojo.args ? [...capturedDayEventKojo.args] : undefined,
-        seed: openEyesSeed,
-        choices: [],
-        options: [...capturedDayEventKojo.pending.options],
-        transcriptStart: 0,
-      };
+      const pendingChoice = eventChoice(capturedDayEventKojo, openEyesSeed);
       set({
         state: { ...next, eventLog: logEvents },
         ...enqueueDialoguePatch(
@@ -4957,27 +4775,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     }
     const capturedEventKojo = pendingEventKojo.current;
     if (capturedEventKojo) {
-      const pendingChoice: DialogueChoiceSession = capturedEventKojo.kind === "event"
-        ? {
-            kind: "event",
-            charaNum: capturedEventKojo.charaNum,
-            arm: capturedEventKojo.arm,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed: openEyesSeed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          }
-        : {
-            kind: "diary",
-            charaNum: capturedEventKojo.charaNum,
-            page: capturedEventKojo.page,
-            args: capturedEventKojo.args ? [...capturedEventKojo.args] : undefined,
-            seed: openEyesSeed,
-            choices: [],
-            options: [...capturedEventKojo.pending.options],
-            transcriptStart: 0,
-          };
+      const pendingChoice: DialogueChoiceSession = eventChoice(capturedEventKojo, openEyesSeed);
       set({
         state: { ...next, eventLog: logEvents },
         ...enqueueDialoguePatch(
@@ -5004,13 +4802,12 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
           dialogueSessionAvailable: encounterSessionAvailable(get()),
         },
       );
-      if (first.events.length > 0) {
+      if (first.events.length > 0 || first.pending) {
         // Same split as applyIntentAction/walkPathAction: greeting地文 → band,
-        // encounter 口上 → InteractionBox modal, so waking up next to an unmet
-        // NPC pops the kojo consistently instead of burying it in the log.
+        // encounter 口上 → the same scene reader after the morning dialogue.
         const { inline, popup } = splitArrivalKojo(first.events);
         logEvents = [...logEvents, ...inline];
-        if (popup) {
+        if (popup || first.pending) {
           const pendingChoice = encounterChoiceSession(
             first,
             wakeTransition,
@@ -5022,7 +4819,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
             state: { ...next, eventLog: logEvents },
             ...enqueueDialogueRequestsPatch(get(), [
               { owner: "event", transcript: morningDialogue, dayIndex: next.time.dayIndex },
-              { owner: "encounter", transcript: popup, choice: pendingChoice, dayIndex: next.time.dayIndex },
+              { owner: "encounter", transcript: popup ?? [], choice: pendingChoice, dayIndex: next.time.dayIndex },
             ], next.time.dayIndex),
             error: null,
           });
@@ -5060,6 +4857,21 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       };
       set({ state: { ...next, eventLog: [...next.eventLog, event] }, error: null });
     }
+    return result;
+  },
+
+  buyCatalogBatchAction(lines) {
+    const current = get().state;
+    if (!current) return { ok: false, code: ITEM_STOCK_CODE.NO_ITEM };
+    const { state, result } = shopBuyBatch(current, lines);
+    if (!result.ok) return result;
+    const details = lines.map(({ itemId, qty }) => `${catalogEntry(itemId)!.name} ×${qty}`).join("、");
+    state.eventLog = [...state.eventLog, {
+      kind: "NARRATION",
+      timestamp: NOW(),
+      text: `在隙间商店买了${details}（合计 ${result.total.toLocaleString()} 円）。`,
+    }];
+    set({ state, error: null });
     return result;
   },
 
@@ -5180,6 +4992,14 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     set({ state: next, error: null });
   },
 
+  setFamilyDisplayAction(enabled) {
+    const s = get().state;
+    if (s === null) return;
+    const next = cloneGameState(s);
+    setFamilyDisplay(next, enabled);
+    set({ state: next, error: null });
+  },
+
   togglePortraitKindAction() {
     const s = get().state;
     if (s === null) return;
@@ -5219,6 +5039,17 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     return true;
   },
 
+  readTutorialTopicAction(id) {
+    const state = get().state;
+    if (!state) return null;
+    const next = cloneGameState(state);
+    const result = readTutorialTopic(next, id);
+    if (!result) return null;
+    if (result.reward?.quantity) next.eventLog = [...next.eventLog, { kind: "NARRATION", timestamp: NOW(), text: `单独指导奖励：获得${result.reward.name} ×${result.reward.quantity}。` }];
+    set({ state: next, error: null });
+    return result;
+  },
+
   sellPantyDuplicatesAction() {
     const state = get().state;
     if (!state) return 0;
@@ -5234,6 +5065,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
   },
 
   updateAgentSettingsAction(patch) {
+    settleBeforeModeChange();
     const state = get().state;
     if (!state) return;
     const next = cloneGameState(state);
@@ -5392,6 +5224,24 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     }
   },
 
+  submitStoryReplyAction(programId, beatId, text, table) {
+    const { state, dialogueQueue } = get();
+    const active = dialogueQueue[0];
+    if (!state || active?.owner !== "story" || active.id !== programId || active.choice?.storyBeatId !== beatId
+      || !currentAiSettings().enabled || !currentAiSettings().narrativeEnabled) return false;
+    const rows = table ? conversationRows(state, table, NOW(), state.storyProgram?.actorIds)?.rows : null;
+    if (table && !rows) return false;
+    const next = submitOpenStoryReply(state, programId, beatId, text, table);
+    if (!next) return false;
+    const transcript: ObservationEvent[] = [...active.transcript, ...(rows ?? [
+      { kind: "DIALOGUE_LINE" as const, charaNum: 0, text: text.trim(), form: "PRINTFORMDL" as const, timestamp: NOW() }])];
+    const queue = replaceActiveDialogueSession(dialogueQueue, transcript, null);
+    if (table) queue[0]!.tableAdopted = true;
+    set({ state: next, error: null, ...dialogueQueueMirrors(queue) });
+    scheduleNarrativeReadiness("command-settled");
+    return true;
+  },
+
   resolveStoryChoiceAction(choiceId) {
     const state = get().state;
     const active = get().dialogueQueue[0];
@@ -5403,7 +5253,15 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       set({ state: result.state, error: result.diagnostics.join("; ") });
       return;
     }
-    const transcript = [...active.transcript, ...result.events];
+    const pickedIndex = active.choice?.storyChoiceIds?.indexOf(choiceId) ?? -1;
+    const picked = active.choice?.options[pickedIndex]?.label;
+    const activeStoryId = state.storyProgram.version === 2 ? state.storyProgram.arcId : undefined;
+    const openStory = activeStoryId && state.storyArcs?.some(arc =>
+      arc.id === activeStoryId && arc.templateId === "free-story");
+    const transcript = [...active.transcript];
+    if (picked && openStory) transcript.push({ kind: "DIALOGUE_LINE", charaNum: 0, text: picked,
+      form: "PRINTFORMDL", timestamp: NOW() });
+    transcript.push(...result.events);
     const choice = result.pendingChoice
       ? storyChoiceSession(result.pendingChoice, state.storyProgram.id, state.storyProgram.actorIds[0]!, transcript.length)
       : null;
@@ -5419,13 +5277,15 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
   recoverStoryProgramAction() {
     const state = get().state;
     const pendingProgram = state?.storyProgram;
+    const head = get().dialogueQueue[0];
+    const resume = head?.tableAdopted && !head.choice && head.owner === "story" && head.id === pendingProgram?.id ? head : undefined;
     if (!state || !pendingProgram || pendingProgram.status !== "active"
-      || get().dialogueQueue.some((session) => session.owner === "story")) return;
+      || get().dialogueQueue.some((session) => session.owner === "story" && session !== resume)) return;
     if (pendingProgram.version === 2 && state.storyArcs?.some(a => a.id === pendingProgram.arcId && hasPendingStoryInteraction(a))) {
       scheduleBackgroundNarrativeEvolution("important-fact");
       return;
     }
-    if (pendingProgram.version === 2 && get().dialogueQueue.length > 0
+    if (pendingProgram.version === 2 && get().dialogueQueue.length > (resume ? 1 : 0)
       && pendingProgram.nodes.some(node => node.id === pendingProgram.cursorNodeId && node.kind === "dialogue-hook")) return;
     const result = advanceStoryProgram(state);
     if (result.pendingDialogueHookId && result.events.length === 0 && result.diagnostics.length === 0) {
@@ -5438,9 +5298,9 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       return;
     }
     const program = result.state.storyProgram!;
-    const transcript = result.events.length > 0
-      ? result.events
-      : [{ kind: "NARRATION" as const, timestamp: NOW(), text: "短事件从存档中的选择处继续。" }];
+    const transcript = result.events.length > 0 || resume
+      ? [...(resume?.transcript ?? []), ...result.events]
+      : [{ kind: "NARRATION" as const, timestamp: NOW(), text: program.version === 2 ? `【${program.title}】` : "短事件从存档中的选择处继续。" }];
     const session: DialogueSession = {
       id: program.id,
       owner: "story",
@@ -5452,7 +5312,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
         ? storyChoiceSession(result.pendingChoice, program.id, program.actorIds[0]!, transcript.length)
         : null,
     };
-    const queue = enqueueDialogueSession(get().dialogueQueue, session);
+    const queue = resume ? [session, ...get().dialogueQueue.slice(1)] : enqueueDialogueSession(get().dialogueQueue, session);
     syncAgentFactsAndSchedule(result.state, program.actorIds);
     set({ state: result.state, error: null, ...dialogueQueueMirrors(queue) });
     if (result.pendingAutonomousChoice) void continueAutonomousStoryChoice(result.pendingAutonomousChoice);
@@ -5583,7 +5443,17 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       const next = closeUnavailableStoryArcs(applied.state, true, request.arcId);
       if (proposal.interactionUpdate?.frontier === "replan") arcWindowDirectorAttempts.delete(request.arcId);
       syncAgentFactsAndSchedule(next, request.participantIds);
-      set({ state: next, error: null });
+      const closed = next.storyArcs?.find(a => a.id === request.arcId && a.status === "completed");
+      const assessment = closed?.maintenance?.interaction?.lastAssessment;
+      if (closed && request.interaction?.pending && assessment?.frontier === "conclude"
+        && get().dialogueQueue.length === 0 && !get().pendingPrompt && !deterministicForegroundConflict(next)) {
+        const queue = enqueueDialogueSession([], {
+          id: `narrative-ending:${request.requestId}`, owner: "story", dayIndex: next.time.dayIndex,
+          priority: DIALOGUE_SESSION_PRIORITY.story, interruptible: false, choice: null,
+          transcript: [{ kind: "NARRATION", timestamp: NOW(), text: `【${closed.title} · 结局】${assessment.summary}` }],
+        });
+        set({ state: next, error: null, ...dialogueQueueMirrors(queue) });
+      } else set({ state: next, error: null });
       if (request.interaction?.pending) queueMicrotask(() => scheduleNarrativeReadiness("command-settled"));
       useAiStore.getState().patchDebugEntry(request.requestId, {
         status: "success",
@@ -5954,40 +5824,11 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       const next = closeUnavailableStoryArcs(accepted.state, true, request.arcId);
       next.narrativeSituationSession = null;
       const event = accepted.event!;
-      if (background) {
-        // This event is now a background opportunity. It has no transcript and
-        // no activeEventContext; its opening beat is recorded only if the
-        // player later enters it through the deterministic readiness path.
-        syncAgentFactsAndSchedule(next, event.participantIds.filter((id) => id > 0));
-        set({ state: next, error: null });
-        useAiStore.getState().patchDebugEntry(requestId, { status: "success", durationMs: Date.now() - startedAt, acceptedCount: 1 });
-        // Pre-authored window: if the player happens to already stand inside
-        // the promised places, promote the event right now instead of waiting
-        // for the next unrelated trigger.
-        if (session.arcId !== undefined) scheduleNarrativeReadiness("command-settled");
-        return true;
-      }
-      // The opening prose IS the scene. Objective and route live on the event
-      // and are read on demand from the story panel, so they are not pasted
-      // into the transcript as labelled lines.
-      const introSession: DialogueSession = {
-        id: `narrative-intro:${event.id}`,
-        owner: "story",
-        dayIndex: next.time.dayIndex,
-        priority: DIALOGUE_SESSION_PRIORITY.story,
-        interruptible: false,
-        transcript: [
-          { kind: "NARRATION", timestamp: NOW(), text: narrativeCastWaitReason(next, event.participantIds, event.locationIds[0])
-            ? `「${event.title}」已准备好。${narrativeCastWaitReason(next, event.participantIds, event.locationIds[0])}。`
-            : event.introText ?? event.title },
-        ],
-        choice: null,
-      };
-      const withoutOldStoryNotices = get().dialogueQueue.filter((session) => session.owner !== "story");
-      const queue = enqueueDialogueSession(withoutOldStoryNotices, introSession);
-      syncAgentFactsAndSchedule(next, event.participantIds);
-      set({ state: next, error: null, ...dialogueQueueMirrors(queue) });
+      // Scheduling only updates the journal. Play the opening once, on entry.
+      syncAgentFactsAndSchedule(next, event.participantIds.filter((id) => id > 0));
+      set({ state: next, error: null });
       useAiStore.getState().patchDebugEntry(requestId, { status: "success", durationMs: Date.now() - startedAt, acceptedCount: 1 });
+      if (background && session.arcId !== undefined) scheduleNarrativeReadiness("command-settled");
       return true;
     } catch (error) {
       if (!controller.signal.aborted && !(typeof error === "object" && error !== null && "name" in error && error.name === "AbortError")) {
@@ -6100,14 +5941,11 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
       syncAgentFactsAndSchedule(accepted.state, program.actorIds);
       set({ state: accepted.state, error: null });
       useAiStore.getState().patchDebugEntry(requestId, { status: "success", durationMs: Date.now() - startedAt, acceptedCount: 1 });
-      // The previous round's session has served its purpose. Clearing it lets
-      // the new round open through the normal advance path instead of tripping
-      // the "another story session is already open" guard.
-      const staleStorySessions = get().dialogueQueue.filter((session) => session.owner === "story");
-      if (staleStorySessions.length > 0) {
-        const queue = get().dialogueQueue.filter((session) => session.owner !== "story");
-        set({ ...dialogueQueueMirrors(queue) });
-      }
+      // Never demount a live reader between an adopted action and its answer.
+      const readers = get().dialogueQueue;
+      const queue = readers.filter((s, i) => s.owner !== "story"
+        || (i === 0 && s.tableAdopted && !s.choice && s.id === programId));
+      if (queue.length !== readers.length) set(dialogueQueueMirrors(queue));
       // The new round opens immediately: the player is already in the scene.
       get().recoverStoryProgramAction();
       return true;
@@ -6251,6 +6089,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     cancelLazyMaterializationFromStore("clear-ai");
     cancelStoryRequests();
     cancelNarrativeDirector("clear-ai");
+    dialogueHost.modeChange.discard();
     cancelAllRealtimeAiKojo();
     resetSceneAmbientRuntime();
     cancelVmDialogueContinuations(get().dialogueQueue);
@@ -6273,12 +6112,13 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     cancelLazyMaterializationFromStore("new game");
     cancelStoryRequests();
     cancelNarrativeDirector("new game");
+    dialogueHost.modeChange.discard();
     cancelAllRealtimeAiKojo();
     resetSceneAmbientRuntime();
     cancelVmDialogueContinuations(get().dialogueQueue);
     useAiStore.getState().resetEphemeral();
     set({
-      state: buildInitialState(NOW(), draft),
+      state: withAiPresentation(buildInitialState(NOW(), draft), currentAiSettings().enabled),
       loading: false,
       error: null,
       farmScreenOpen: false,
@@ -6316,6 +6156,7 @@ export const useGameStateStore = create<GameStateStore>((set, get) => ({
     cancelStoryRequests();
     cancelNarrativeDirector("reset");
     clearNarrativeSkip();
+    dialogueHost.modeChange.discard();
     cancelAllRealtimeAiKojo();
     resetSceneAmbientRuntime();
     cancelVmDialogueContinuations(get().dialogueQueue);
@@ -6465,8 +6306,8 @@ const lazyMaterializationHost: LazyMaterializationHost = {
             ...compileAiCharacterSemanticContext(next, id, "npc-public").lines,
             ...buildAgentL1Context(next, id),
           ],
-          relationToSubject: relationOf(id, characterId),
-          relationFromSubject: relationOf(characterId, id),
+          relationToSubject: relationOf(id, characterId, next),
+          relationFromSubject: relationOf(characterId, id, next),
         })),
     });
     if (materialization.requestKeys.includes(context.requestKey)) {
@@ -6876,14 +6717,20 @@ useGameStateStore.subscribe((current, previous) => {
 });
 
 useAiStore.subscribe((current, previous) => {
-  const state = useGameStateStore.getState().state;
-  if (state?.aiDialogueAccompany && (!current.settings.enabled || !current.settings.dialogueActionsEnabled
-    || Object.keys(state.aiDialogueAccompany).some(id => current.settings.characterProfiles[id]?.enabled === false))) {
+  if (current.settings.enabled !== previous.settings.enabled) settleBeforeModeChange();
+  let state = useGameStateStore.getState().state;
+  if (state && current.settings.enabled !== previous.settings.enabled) {
+    const bound = withAiPresentation(state, current.settings.enabled);
+    if (bound !== state) useGameStateStore.setState({ state: bound });
+    state = bound;
+  }
+  const unavailable = Object.values(state?.aiDialogueAccompany ?? {}).filter(permit => !current.settings.enabled
+    || current.settings.characterProfiles[permit.target]?.enabled === false
+    || !(permit.npcCommand === 351 ? current.settings.continuationEnabled : current.settings.dialogueActionsEnabled));
+  if (state && unavailable.length) {
     const next = cloneGameState(state);
-    if (!current.settings.enabled || !current.settings.dialogueActionsEnabled) delete next.aiDialogueAccompany;
-    else for (const id of Object.keys(next.aiDialogueAccompany!)) {
-      if (current.settings.characterProfiles[id]?.enabled === false) delete next.aiDialogueAccompany![Number(id)];
-    }
+    for (const permit of unavailable) delete next.aiDialogueAccompany![permit.target];
+    if (!Object.keys(next.aiDialogueAccompany!).length) delete next.aiDialogueAccompany;
     useGameStateStore.setState({ state: next });
   }
   if ((previous.settings.enabled && !current.settings.enabled)
@@ -6908,6 +6755,28 @@ useAiStore.subscribe((current, previous) => {
     cancelDaytimeReactions("AI or daytime reactions disabled");
   }
 });
+
+/** Candidate blocks are immutable and can outlive a cancelled request. Only
+ * publish a root into the exact state that supplied the pending observations.
+ * On failure or supersession keep the serialized outbox for a later retry. */
+async function flushCurrentWorldMemory(isCurrent: () => boolean = () => true): Promise<void> {
+  const snapshot = useGameStateStore.getState().state;
+  const runtime = snapshot?.agentRuntime;
+  if (!snapshot || !runtime?.pendingWorldEvidence?.length || !isCurrent() || hasPendingRealtimeAi()) return;
+  try {
+    const archive = await trackMemoryCommit(preparePendingWorldMemory(runtime));
+    const live = useGameStateStore.getState();
+    if (!isCurrent() || live.loading || live.state !== snapshot || hasPendingRealtimeAi()) return;
+    const next = cloneGameState(snapshot);
+    next.agentRuntime!.memoryArchive = archive;
+    next.agentRuntime!.pendingWorldEvidence = [];
+    useGameStateStore.setState({ state: next });
+  } catch {
+    // Saving gameplay is still allowed with the pending receipts in GameState.
+    // Do not silently publish a partially persisted head.
+    console.warn("[world-memory] archive publication deferred");
+  }
+}
 
 function saveSummary(state: GameState): SaveSummary {
   return {

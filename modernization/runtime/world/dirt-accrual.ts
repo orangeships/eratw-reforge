@@ -32,7 +32,7 @@
  */
 
 import type { CharaSlot, GameState } from "../state/game-state.js";
-import { ABL_ID, EXP_ID } from "../state/settlement.js";
+import { ABL_ID, EXP_ID } from "../state/settlement-ids.js";
 import { getYogore, setYogore } from "../state/yogore.js";
 import { hasPlace, PLACE_PUBLIC } from "./place-flags.js";
 import { placeFlagsOf, mapKeyOf } from "./location-predicates.js";

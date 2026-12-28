@@ -29,9 +29,24 @@
 
 import type { GameState } from "./game-state.js";
 import { canAfford, pay } from "./money.js";
+import { allowOriginalEffects } from "./original-effects.js";
 
 /** Canonical item ids used by runtime helpers. */
 export const ITEM_ID = {
+  ペニスバンド: 12,
+  测定仪: 19,
+  平价食材: 81,
+  保温壺: 35,
+  攪拌機: 39,
+  即時結界: 401,
+  女僕服: 800,
+  護士服: 801,
+  聖誕服: 802,
+  防音墙: 992,
+  绷帯: 520,
+  毒气花园: 516,
+  劇毒身軀: 517,
+  結婚指輪: 989,
   BOOK: 213,
   ICE_CREAM: 213,
   APHRODISIAC: 41,
@@ -49,9 +64,31 @@ export const ITEM_ID = {
   /** クリスマスプレゼント — the Christmas present `@GIFT` offers at the end of
    *  a date on Dec 24 (DATE_CMN.ERB:248). CSV/Item.als id=94. */
   聖誕禮物: 94,
+  點心盒: 95,
+  戦術指南書: 101,
+  字典: 103,
+  御伽草子: 104,
+  紙芝居: 106,
+  お気に入り道具: 141,
+  演奏指南書: 105,
+  採集指南: 108,
+  作業: 214,
   /** 簡易泳池 — without it the player cannot take chara 93 out (CAN_DATE,
    *  DATE_CMN.ERB / 外出先から帰宅.ERB:190). CSV/Item.als id=38. */
   簡易泳池: 38,
+  角虫养成外骨骼: 28,
+  三粒の天滴: 402,
+  大角虫养成外骨骼: 403,
+  月の羽衣: 405,
+  避水の玉: 406,
+  私達だけが知る哀嘆: 407,
+  リバースフェザー: 531,
+  タックルボックス: 993,
+  レインコート: 994,
+  ウェザー・リポート: 995,
+  永久凍土欠片: 998,
+  瓶: 990,
+  ミルク瓶: 991,
   避孕套: 45,
   姜黄飲料: 510,
   /** プレイマット / 塑料地墊 — enables normal sex in a bathroom. */
@@ -67,13 +104,35 @@ export const ITEM_ID = {
   手制布丁: 127,
   装饰蛋糕: 128,
   跳蛋巧克力: 129,
+  開運大紋: 130,
   守矢之守札: 131,
+  桐木床: 903,
+  榉木桌椅: 905,
+  栎木沙发: 906,
+  清扫魔法: 977,
   /** COM304 / COM410 cleaning-power bonus. */
   特制竹箒: 907,
   槲葉糕: 212,
   冰淇淋: 213,
   折畳傘: 36,
   壊掉的傘: 140,
+  眼罩: 15,
+  昆虫採集套装: 25,
+  西瓜: 364,
+  红酒: 54,
+  龍之爪: 606,
+  薬草: 607,
+  高級薬草: 608,
+  山菜: 611,
+  高麗人参: 618,
+  苦根: 619,
+  竹笋: 629,
+  滑石: 633,
+  辰砂: 635,
+  鱼粕: 642,
+  野雞肉: 701,
+  獣肉: 702,
+  鳥肉: 703,
   魚: 707,
   好吃的魚: 708,
   虫: 709,
@@ -84,6 +143,7 @@ export const ITEM_ID = {
   大回復薬: 503,
   万能药: 511,
   仙香玉兎: 514,
+  易書: 521,
   八目鰻烤串: 550,
   來歷不明的肉: 705,
   賢者の石: 854,
@@ -111,6 +171,16 @@ export const ITEM_ID = {
  */
 export function itemCount(state: GameState, id: number): number {
   return state.items?.[id] ?? 0;
+}
+
+/** COM403/412/417 check the player's own room, not the entire base.
+ * Furniture is a tier in the existing ITEM bag, never consumed here. */
+export function homeFurnitureTier(
+  state: GameState, id: typeof ITEM_ID.桐木床 | typeof ITEM_ID.榉木桌椅 | typeof ITEM_ID.栎木沙发,
+): number {
+  const home = state.homeLocation ?? state.master.homeLocation;
+  if (!allowOriginalEffects(state) || !home || home !== state.master.location) return 0;
+  return Math.max(0, Math.min(3, Math.trunc(itemCount(state, id))));
 }
 
 /**

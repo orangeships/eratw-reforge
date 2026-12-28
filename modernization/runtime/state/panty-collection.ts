@@ -8,7 +8,8 @@
  */
 
 import type { GameState } from "./game-state.js";
-import { BASE_ID, EQUIP_SLOT, TALENT_ID } from "./settlement.js";
+import { recomputeExposure } from "./clothing-exposure.js";
+import { BASE_ID, CFLAG_ID, EQUIP_SLOT, TALENT_ID } from "./settlement-ids.js";
 import { charaOutfit } from "./clothing-outfits.js";
 import { clothingName } from "./clothing-catalog.js";
 import { ITEM_ID, addItem, itemCount, removeItem } from "./items.js";
@@ -47,6 +48,39 @@ function ensureTemp(state: GameState, charaNum: number): Record<number, number> 
 /** Get the count of a panty type currently carried in PANTS_TEMP. */
 export function getPantsTemp(state: GameState, charaNum: number, pieceId: number): number {
   return state.pantsTemp?.[charaNum]?.[pieceId] ?? 0;
+}
+
+/** EVENT_K36_9 offers exactly one currently worn piece. The unsuccessful
+ * temporary offer is always reclaimed before CLEAR_HAVE_COLLECTION. Never
+ * let this offer smuggle an existing transit bucket into the collection. */
+export function canAcceptOrinGift(state: GameState, piece: number): boolean {
+  const slot = state.charas[36];
+  if (!slot || !Number.isSafeInteger(piece) || piece <= 0 || piece >= MAXPANTS) return false;
+  return piece === slot.state.EQUIP[EQUIP_SLOT.下半身内衣２]
+    && !slot.state.CFLAG[CFLAG_ID.没穿内裤]
+    && ![1, 2].includes(slot.state.CFLAG[CFLAG_ID.K36_收藏赠与] ?? 0)
+    && !hasOrinTransit(state) && hasPantyGapCharge(state);
+}
+
+function hasOrinTransit(state: GameState): boolean {
+  for (let id = 1; id < MAXPANTS; id++) {
+    if (getPantsTemp(state, 36, id) > 0) return true;
+  }
+  return false;
+}
+
+/** Validate again at commit in case the prompt is stale or replayed. */
+export function commitOrinGift(state: GameState, piece: number): boolean {
+  if (!canAcceptOrinGift(state, piece)) return false;
+  const slot = state.charas[36]!;
+  addPantsTemp(state, 36, piece);
+  transferPantsToGap(state, 36, piece);
+  slot.state.CFLAG[CFLAG_ID.没穿内裤] = 1;
+  slot.state.EQUIP[EQUIP_SLOT.下半身内衣２] = 0;
+  recomputeExposure(slot);
+  if (slot.state.CFLAG[CFLAG_ID.睡衣] === 1) slot.state.CFLAG[CFLAG_ID.睡衣胖次] = 0;
+  slot.state.CFLAG[CFLAG_ID.K36_收藏赠与] = 2;
+  return true;
 }
 
 /** Whether any non-zero PANTS_TEMP bucket exists. */
@@ -100,7 +134,9 @@ export function hasPantsInTransit(state: Readonly<GameState>): boolean {
 
 /** Resolve the authored/catalog name used by PANTSNAME for a collected type. */
 export function pantyPieceName(_state: Readonly<GameState>, charaNum: number, pieceId: number): string {
-  if (pieceId === 0) {
+  // 4.980 CLOTHES_METH:459 uses 18 for the personal piece. Some
+  // legacy saves encode the same authored outfit at slot zero.
+  if (pieceId === 0 || pieceId === 18) {
     return charaOutfit(charaNum)?.lowerUnderwear ?? "固有胖次";
   }
   return clothingName(EQUIP_SLOT.下半身内衣２, pieceId) || `胖次 #${pieceId}`;
@@ -368,6 +404,35 @@ export function getCollectionCount(state: GameState, charaNum: number, pieceId: 
   return state.charas[charaNum]?.state.CFLAG[pieceId + PANTS_MGMT_OFFSET] ?? 0;
 }
 
+/** @IKENIE spends permanent pieces only, in piece order, duplicates first. */
+export function offeringStock(state: GameState, charaNum: number) {
+  let total = 0;
+  let duplicates = 0;
+  for (let id = 0; id < MAXPANTS; id++) {
+    const count = getCollectionCount(state, charaNum, id);
+    total += count;
+    duplicates += Math.max(0, count - 1);
+  }
+  return { total, duplicates };
+}
+
+export function spendOffering(state: GameState, charaNum: number, count: number): boolean {
+  const slot = state.charas[charaNum];
+  if (!slot || !Number.isSafeInteger(count) || count <= 0 || offeringStock(state, charaNum).total < count)
+    return false;
+  for (const keep of [1, 0]) {
+    for (let id = 0; id < MAXPANTS && count; id++) {
+      const held = getCollectionCount(state, charaNum, id);
+      const spent = Math.min(count, held - keep);
+      if (spent <= 0) continue;
+      slot.state.CFLAG[PANTS_MGMT_OFFSET + id] = held - spent;
+      count -= spent;
+    }
+  }
+  recountSpecies(state);
+  return true;
+}
+
 /** Transfer a single temp bucket without location/item checks (COM401 helper). */
 export function transferPantsTemp(state: GameState, charaNum: number, pieceId: number): number {
   const temp = getPantsTemp(state, charaNum, pieceId);
@@ -385,29 +450,34 @@ export interface PantyGapReplenishResult {
   amount: number;
   total: number;
   period: number;
+  bookAmount: number;
+  bookTotal: number;
 }
 
 /**
- * Reproduce `BEFORETRAIN.ERB:443-456` for the ordinary game path.
- * The first morning grants 200 charges; a missed interval grants 40 per
- * elapsed period, capped at 1500.  This is a system refill only — it does not
- * model a gift, shop purchase, or new-game inventory seed.
+ * Reproduce the two `BEFORETRAIN.ERB:443-456` replenishments using the
+ * existing deterministic game-day period. The common period marker is
+ * updated once for both item types.
  */
 export function replenishPantyGap(state: GameState): PantyGapReplenishResult {
   const period = Math.max(1, state.time.dayIndex + 1);
   const last = state.flagStore[FLAG_PANTY_GAP] ?? 0;
   if (last === period) {
-    return { amount: 0, total: itemCount(state, ITEM_PANTY_GAP), period };
+    return { amount: 0, total: itemCount(state, ITEM_PANTY_GAP), period, bookAmount: 0, bookTotal: itemCount(state, ITEM_ID.易書) };
   }
 
   const amount = last < period ? 200 : Math.max(0, (last - period) * 40);
   const before = itemCount(state, ITEM_PANTY_GAP);
+  const beforeBook = itemCount(state, ITEM_ID.易書);
   addItem(state, ITEM_PANTY_GAP, amount, 1500);
+  addItem(state, ITEM_ID.易書, last < period ? 20 : Math.max(0, (last - period) * 10), 500);
   state.flagStore[FLAG_PANTY_GAP] = period;
   return {
     amount: Math.max(0, itemCount(state, ITEM_PANTY_GAP) - before),
     total: itemCount(state, ITEM_PANTY_GAP),
     period,
+    bookAmount: Math.max(0, itemCount(state, ITEM_ID.易書) - beforeBook),
+    bookTotal: itemCount(state, ITEM_ID.易書),
   };
 }
 

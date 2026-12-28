@@ -61,7 +61,7 @@ import { MEAL_ASSEMBLY_MAX_COST, roomPathDistance, roomsAdjacent } from "./map-d
  * not 睡眠 / 陪睡中 / 烂醉 / 衰弱. (The `TFLAG:102 > 1` → 2 arm is left out:
  * `AssembleForMeal` only distinguishes `== 1`.)
  */
-function shirahu(state: GameState, slot: CharaSlot): number {
+export function shirahu(state: GameState, slot: CharaSlot): number {
   if (
     (state.flagStore[FLAG_ID.時間停止] ?? 0) !== 0 &&
     (slot.state.CFLAG[CFLAG_ID.時間停止行動] ?? 0) === 0

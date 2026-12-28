@@ -1,0 +1,23 @@
+{
+  "id": "sanchou-832-room",
+  "location": "天界:有頂天街",
+  "displayName": "天界 有頂天街",
+  "intro": "天界:有頂天街。",
+  "exits": [
+    {
+      "commandNo": 80091,
+      "toLocation": "天界:玄雲海",
+      "label": "前往 玄雲海"
+    },
+    {
+      "commandNo": 80092,
+      "toLocation": "比那名居邸:比那名居邸前",
+      "label": "前往 比那名居邸前"
+    },
+    {
+      "commandNo": 80093,
+      "toLocation": "天界:桃園",
+      "label": "前往 桃園"
+    }
+  ]
+}

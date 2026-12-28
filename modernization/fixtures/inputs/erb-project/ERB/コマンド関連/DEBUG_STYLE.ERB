@@ -1,0 +1,29 @@
+;FileName_DEBUG_STYLE.ERB
+;Phase 2.3.1 fixture — comma-style argument declarations (`@NAME, ARG`).
+;This style appears throughout the eraTW DLC debug menu (DEBUG.ERB):
+;  @SHOW_SLAVE_DEBUG, ARG
+;  @TALENT_DEBUG, ARG
+;  @DEBUG_CHANGE_MONEY(ARG)
+;Phase 2.3's regex `^@([^\s(;]+)` did not treat `,` as a terminator, so
+;the stored `name` ended up as `"SHOW_SLAVE_DEBUG,"` instead of
+;`"SHOW_SLAVE_DEBUG"`. 2.3.1 added `,` to the stop class.
+
+@DEBUG_FUNC_A, ARG
+#FUNCTION
+RETURNF 0
+
+@DEBUG_FUNC_B, ARG:1, ARG:2
+#FUNCTION
+RETURNF ARG + ARG:2
+
+@DEBUG_FUNC_C  ; trailing comment
+RETURN 0
+
+@重置素质_DEBUG, ARG
+#FUNCTION
+RETURNF 0
+
+; Mixed with paren-style on purpose, to make sure we don't regress
+; the (ARG) case that 2.3 already handled correctly.
+@DEBUG_FUNC_D(ARG)
+RETURN 0

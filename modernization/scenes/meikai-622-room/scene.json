@@ -1,0 +1,43 @@
+{
+  "id": "meikai-622-room",
+  "location": "白玉楼:廊下",
+  "displayName": "白玉楼 廊下",
+  "intro": "白玉楼:廊下。",
+  "exits": [
+    {
+      "commandNo": 60049,
+      "toLocation": "白玉楼:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 60050,
+      "toLocation": "白玉楼:幽幽子私室",
+      "label": "前往 幽幽子私室"
+    },
+    {
+      "commandNo": 60051,
+      "toLocation": "白玉楼:妖夢私室",
+      "label": "前往 妖夢私室"
+    },
+    {
+      "commandNo": 60052,
+      "toLocation": "白玉楼:空室",
+      "label": "前往 空室"
+    },
+    {
+      "commandNo": 60053,
+      "toLocation": "白玉楼:廚房",
+      "label": "前往 廚房"
+    },
+    {
+      "commandNo": 60054,
+      "toLocation": "白玉楼:風呂",
+      "label": "前往 風呂"
+    },
+    {
+      "commandNo": 60055,
+      "toLocation": "白玉楼:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

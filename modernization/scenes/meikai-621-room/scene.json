@@ -1,0 +1,28 @@
+{
+  "id": "meikai-621-room",
+  "location": "白玉楼:庭",
+  "displayName": "白玉楼 庭",
+  "intro": "白玉楼:庭。",
+  "exits": [
+    {
+      "commandNo": 60045,
+      "toLocation": "白玉楼:冥界の門",
+      "label": "前往 冥界の門"
+    },
+    {
+      "commandNo": 60046,
+      "toLocation": "白玉楼:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 60047,
+      "toLocation": "白玉楼:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 60048,
+      "toLocation": "白玉楼:西行妖",
+      "label": "前往 西行妖"
+    }
+  ]
+}

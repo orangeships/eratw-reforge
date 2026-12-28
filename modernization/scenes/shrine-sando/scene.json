@@ -1,0 +1,28 @@
+﻿{
+  "id": "shrine-sando",
+  "location": "神社:参道",
+  "displayName": "博麗神社 参道",
+  "intro": "长长的石阶通向山顶。鸟居矗立在晨雾中。石阶尽头便是通往幻想乡各地的山道。",
+  "exits": [
+    {
+      "commandNo": 10711,
+      "toLocation": "神社:鳥居",
+      "label": "前往 鳥居"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    { "commandNo": 10772, "toLocation": "神社:鎮守之森", "label": "前往 鎮守之森" },
+    { "commandNo": 10784, "toLocation": "神社:夢幻遺跡前", "label": "前往 夢幻遺跡" },
+    { "commandNo": 10801, "toLocation": "神社:温泉・脱衣所", "label": "前往 温泉" },
+    { "commandNo": 10837, "toLocation": "神社:大广场", "label": "前往 大广场" }
+  ],
+  "backgroundImage": "scenes/shrine-sando.webp"
+}

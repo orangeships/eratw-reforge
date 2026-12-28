@@ -307,14 +307,17 @@ export function stepFishingGame(
   }
   const rodDirection: -1 | 0 | 1 = input.left === input.right ? 0 : input.left ? -1 : 1;
   const aligned = rodDirection === fishDirection;
-  const tensionRate = aligned ? -42 - session.rodControl * 6 : 31 + session.difficulty * .11;
+  // Ordinary drift keeps the original curve. Pulling hard trades safety for speed.
+  const tensionRate = (aligned ? -42 - session.rodControl * 6 : 31 + session.difficulty * .11) + (input.reel ? 65 : 0);
   const tension = Math.max(9, Math.min(100, state.tension + tensionRate * dt / 1000));
   const staminaDrain = 8.8 + session.rodControl * 1.7;
   const expectedFightSeconds = state.fishMaxStamina / staminaDrain;
   const lineForgiveness = Math.min(.84, .55 + (session.lineTension - 1) * .5 + (Math.sqrt(session.lineDurability / 100) - 1) * .12);
   const damageRate = session.lineDurability / Math.max(1, expectedFightSeconds * lineForgiveness) * burst;
-  const lineHealth = aligned ? state.lineHealth : state.lineHealth - damageRate * dt / 1000;
-  const fishStamina = Math.max(0, state.fishStamina - staminaDrain * dt / 1000);
+  const strain = input.reel && tension >= 80 ? 1.4 : 0;
+  const wear = (aligned ? 0 : input.reel ? 1.5 : 1) + strain;
+  const lineHealth = state.lineHealth - wear * damageRate * dt / 1000;
+  const fishStamina = Math.max(0, state.fishStamina - staminaDrain * (input.reel && aligned ? 1.75 : 1) * dt / 1000);
   const fishY = Math.max(20, Math.min(73, state.aimY + Math.sin(state.phaseMs * .0035 + session.seed) * 6));
   const lineLength = Math.max(0, Math.min(100, 35 + Math.hypot(fishX - 50, fishY - FAN_ORIGIN_Y)));
   const splashTick = Math.floor(state.phaseMs / 330) !== Math.floor((state.phaseMs - dt) / 330);

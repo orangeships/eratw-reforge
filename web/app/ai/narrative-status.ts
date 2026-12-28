@@ -16,6 +16,7 @@ export type NarrativeDirectorView = {
   /** Optional supplementary line for the settings panel. */
   detail?: string;
   arcId?: string;
+  exhausted?: boolean;
 };
 
 export type DirectorStatus = NonNullable<ReturnType<typeof useGameStateStore.getState>["narrativeDirectorStatus"]>;
@@ -37,6 +38,13 @@ export function formatNarrativeWindow(startTick: number, endTick: number): strin
     return `第 ${Math.floor(tick / 1440) + 1} 日 ${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
   };
   return `${time(startTick)} 至 ${time(endTick)}`;
+}
+
+/** The same accepted window supplies directions in the status panel and memo. */
+export function nextPublicStoryWindow(state: Readonly<GameState>) {
+  return (state.narrativeEvents ?? [])
+    .filter((event) => (event.status === "scheduled" || event.status === "ready") && state.time.tickValue <= event.windowEndTick)
+    .sort((a, b) => a.windowStartTick - b.windowStartTick || a.id.localeCompare(b.id))[0];
 }
 
 /** Derive what the player should be told about the L3 narrative director.
@@ -61,18 +69,16 @@ export function describeNarrativeDirectorStatus(
   if (changing) {
     const budget = changing.maintenance?.evolution;
     const exhausted = budget?.attemptsDayIndex === state.time.dayIndex && (budget.attemptsToday ?? 0) >= NARRATIVE_ARC_EVOLUTION_DAILY_LIMIT;
-    return { state: "preparing", label: exhausted ? "互动已保存，等待后续剧情推演" : "剧情正在接收刚才的互动",
+    return { state: "preparing", exhausted, label: exhausted ? "互动已保存，等待后续剧情推演" : "剧情正在接收刚才的互动",
       detail: exhausted ? "本日自动推演次数已用完，已发生的互动不会丢失。" : `「${changing.title}」将依据实际沟通调整后续发展。`, arcId: changing.id };
   }
   if (state.narrativeSituationSession != null) {
     return {
       state: "awaiting-choice",
-      label: state.narrativeSituationSession.autoSelect ? "叙事导演正在选择剧情…" : "有一个剧情选择等待你决定",
+      label: state.narrativeSituationSession.autoSelect ? "正在选择故事的开头…" : "有一个剧情选择等待你决定",
     };
   }
-  const pending = (state.narrativeEvents ?? [])
-    .filter((event) => (event.status === "scheduled" || event.status === "ready") && now <= event.windowEndTick)
-    .sort((a, b) => a.windowStartTick - b.windowStartTick || a.id.localeCompare(b.id))[0];
+  const pending = nextPublicStoryWindow(state);
   if (pending) {
     const places = pending.locationIds.join("、");
     const waitReason = narrativeCastWaitReason(state, pending.participantIds, pending.locationIds[0]);

@@ -1,0 +1,28 @@
+{
+  "id": "chitei",
+  "location": "地灵殿",
+  "displayName": "縦穴底部",
+  "intro": "地灵殿。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 90097,
+      "toLocation": "旧都:橋",
+      "label": "前往 橋"
+    }
+  ]
+}

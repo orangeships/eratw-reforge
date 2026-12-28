@@ -35,6 +35,8 @@ export type KojoPrintForm =
   | "PRINTL";
 
 export interface KojoLine {
+  /** HPH_PRINT over a dynamic LOCALS buffer. Applied only after interpolation. */
+  hph?: true;
   text: string;
   form: KojoPrintForm;
   line: number;
@@ -98,12 +100,15 @@ export type KojoStringValue =
  */
 export type StringTemplatePart =
   | { kind: "literal"; text: string }
+  | { kind: "string-conditional"; predicate: KojoPredicate; yes: readonly StringTemplatePart[]; no: readonly StringTemplatePart[] }
   | { kind: "callname"; scope: string }
+  | { kind: "master-name"; observer: number }
   | { kind: "name"; scope: string }
   | { kind: "locals"; index: number }
+  | { kind: "locals-at-result"; index: number }
   | { kind: "results"; index: number }
   | { kind: "string-arg"; index: number }
-  | { kind: "formatter"; name: string; args: readonly string[] };
+  | { kind: "formatter"; name: string; args: readonly string[]; source?: string };
 export type KojoValue =
   | { kind: "number"; value: number }
   /** A literal text with embedded `%TOKEN%` and `%FUNC(args)%` placeholders.
@@ -126,6 +131,8 @@ export type KojoValue =
   | { kind: "string_local"; index: number }
   | { kind: "named_string_local"; name: string }
   | { kind: "named_local"; name: string }
+  | { kind: "eiki_diary"; field: number; numeric: boolean }
+  | { kind: "indirect_local"; index: KojoValue }
   | { kind: "named_array"; name: string; index: KojoValue }
   | { kind: "subject"; scope: "TARGET" | "MASTER" }
   | { kind: "subject_alias"; name: string }
@@ -149,6 +156,8 @@ export type KojoValue =
   | { kind: "string_literal"; value: string }
   /** The string-valued ARGS/ARGS:N binding used by authored check hooks. */
   | { kind: "string_arg"; index: number }
+  | { kind: "civil_time" }
+  | { kind: "linked-function"; node: KojoNode }
   | { kind: "state"; field: "money" | "main_map" | "casino_chips" }
   | { kind: "room_owner" }
   | { kind: "line-count" }
@@ -215,7 +224,10 @@ export type KojoValue =
   | {
       kind: "authored_state_helper";
       name: "stellaris_falldown_k98" | "k78_excessive_stature_gap" | "k78_basic_condition_in_mating" |
-        "k111_fukigen" | "k111_junko_kurashi" | "moon_watch_point" | "k17_grt" |
+        "k111_fukigen" | "k111_junko_kurashi" | "moon_watch_point" | "k17_grt" | "k17_grt_ex" | "k17_rt_fg" | "k17_anger" |
+        "k17_percent" | "k17_lower_rand" | "k17_max_rand" | "k17_range_rand" | "k17_friend" | "k17_friend_here" |
+        "k17_friend_room" | "k17_targets_id" | "k17_posnum" | "k17_check_stop" | "k17_random_event" |
+        "k17_lucky" | "k17_abl_rank" |
         "k70_suzunaan" | "get_map_replacement";
       args: KojoValue[];
     }
@@ -232,6 +244,8 @@ export type KojoValue =
       groups: Array<{ spec: string; condition: KojoPredicate }>;
     }
   | { kind: "palam_level"; level: number }
+  | { kind: "level_threshold"; table: "EXP" | "PALAM"; index: KojoValue }
+  | { kind: "level_of"; table: "EXP" | "PALAM"; amount: KojoValue; cap: KojoValue }
   | { kind: "rand"; max: number }
   | { kind: "get_bit"; value: KojoValue; bit: KojoValue }
   | { kind: "map_id"; value: KojoValue }
@@ -286,6 +300,13 @@ export type KojoValue =
   | { kind: "at_home"; subject: KojoValue }
   | { kind: "date_now"; mapId: KojoValue }
   | { kind: "target_count" }
+  | { kind: "alice_read_index" }
+  | { kind: "suika_setting"; key: "MOMO_LOOPS_MARK_OF_SUIKA" | "MOMO_UPDATE_MARK_OF_SUIKA" }
+  | { kind: "npc_affinity"; from: number; to: number | "LOCAL" }
+  | { kind: "room_target"; index: KojoValue }
+  | { kind: "cstr"; subject: KojoValue; key: string }
+  | { kind: "gift_field"; subject: KojoValue; record: "todayIdx" | "latestIdx" | "favoriteIdx";
+      field: "count" | "score" | "day" | "area" | "adject" | "main" }
   /** Upstream CHARANUM, normalized to the highest valid character id. */
   | { kind: "chara_count" }
   | {
@@ -308,6 +329,8 @@ export interface KojoEffectTarget {
   ns: "CFLAG" | "TFLAG" | "TCVAR" | "EXP" | "MARK" | "ABL" | "TALENT" | "BASE" | "MAXBASE" | "DOWNBASE" | "PALAM" | "FLAG" | "MONEY" | "ITEM" | "JUEL" | "EX" | "EQUIP" | "STAIN" | "TEQUIP" | "CUP" | "CDOWN" | "SOURCE" | "NOWEX" | "TIME" | "DIARY" | "MAX_DIARY_PAGE" | "PAGESET";
   scope: KojoVarScope;
   id: number;
+  /** Evaluated and bounds-checked before an effect is staged. */
+  dynamicId?: KojoValue;
 }
 
 export interface KojoStringEffectTarget {
@@ -317,6 +340,7 @@ export interface KojoStringEffectTarget {
 }
 
 export type KojoEffect =
+  | { kind: "personal-success"; helper: "mokou" | "koishi" | "koishi-scene"; line: number }
   | { kind: "set"; target: KojoEffectTarget; value: KojoValue; line: number }
   | { kind: "add"; target: KojoEffectTarget; value: KojoValue; line: number }
   | { kind: "or"; target: KojoEffectTarget; value: KojoValue; line: number }
@@ -326,8 +350,17 @@ export type KojoEffect =
   | { kind: "mod"; target: KojoEffectTarget; value: KojoValue; line: number }
   | { kind: "set-bit"; target: KojoEffectTarget; bit: KojoValue; line: number }
   | { kind: "clear-bit"; target: KojoEffectTarget; bit: KojoValue; line: number }
-  | { kind: "display-name"; observer: number; subject: number; value: string | KojoStringValue; line: number }
+  | { kind: "display-name"; observer: number; subject: number; append?: true; value: string | KojoStringValue; line: number }
   | { kind: "string-set"; target: KojoStringEffectTarget; value: KojoStringValue; line: number }
+  | { kind: "kagerou-visit"; accepted: boolean; line: number }
+  | { kind: "kagerou-retrieve"; line: number }
+  | { kind: "eiki-collection"; action: "hold" | "lecture" | "deliver"; line: number }
+  | { kind: "orin-collection"; line: number }
+  | { kind: "alice-read-reset"; line: number }
+  | { kind: "suika-setting"; key: "MOMO_LOOPS_MARK_OF_SUIKA" | "MOMO_UPDATE_MARK_OF_SUIKA"; value: KojoValue; line: number }
+  | { kind: "npc-affinity"; from: number; to: number | "LOCAL"; value: number; line: number }
+  | { kind: "alice-voice"; args: readonly KojoValue[]; line: number }
+  | { kind: "eiki-diary"; page: number; manual: boolean; line: number }
   | { kind: "fish-ledger"; field: "count" | "record"; fishId: KojoValue; op: "set" | "add"; value: KojoValue; line: number };
 
 export type KojoStagedEffect =
@@ -337,11 +370,21 @@ export type KojoStagedEffect =
       value: number;
       line: number;
     }
+  | { kind: "eiki-collection"; action: "deliver"; amount: number; pending: number; line: number }
+  | { kind: "eiki-collection"; action: "hold" | "lecture"; amount: number; line: number }
+  | { kind: "orin-collection"; piece: number; line: number }
+  | { kind: "dialogue-progress"; charaNum: number; key: string; value: number | string; line: number }
   | { kind: "memory"; memory: "FIRSTTIME" | "ONCE"; charaNum: number; key: string }
   /** An authored observer's display name for a subject, e.g.
    * `MASTERNAME:42` means character 42's name for MASTER. */
   | { kind: "display-name"; observer: number; subject: number; value: string; line: number }
   | { kind: "string-set"; target: KojoStringEffectTarget; value: string; line: number }
+  | { kind: "kagerou-visit"; accepted: boolean; line: number }
+  | { kind: "kagerou-retrieve"; receipt: import("../state/kagerou.js").KagerouRetrieval; line: number }
+  | { kind: "suika-setting"; key: "MOMO_LOOPS_MARK_OF_SUIKA" | "MOMO_UPDATE_MARK_OF_SUIKA"; value: number; line: number }
+  | { kind: "npc-affinity"; from: number; to: number; value: number; line: number }
+  | { kind: "alice-voice"; rank: number; part: number; style: number; counted: boolean; line: number }
+  | { kind: "eiki-diary"; entry: import("./eiki-diary.js").EikiDiaryEntry; line: number }
   | { kind: "fish-ledger"; field: "count" | "record"; fishId: number; op: "set" | "add"; value: number; line: number }
   /** Set a per-target `DOUBLE_MESSAGE_BLOCKED` bit in the active command
    * frame's `doubleMessageBlockedByChara` map. Persisted effects are
@@ -433,12 +476,22 @@ export interface KojoArm {
 }
 
 /** The nested AST of a kojo @-func body (mirror of the importer type). */
+
+/** One argument is evaluated once in the caller, then copied into the
+ * callee. There is no implicit access to the caller's LOCAL/ARG slots. */
+export interface KojoCallBinding {
+  target: { kind: "arg" | "args"; index: number } | { kind: "named" | "named-string"; name: string };
+  value: KojoValue;
+}
+
 export type KojoNode =
+  | { type: "call"; name: string; line: number; bindings: KojoCallBinding[]; body: KojoNode }
   | { type: "lines"; lines: KojoLine[] }
-  | { type: "seq"; children: KojoNode[] }
+  | { type: "seq"; children: KojoNode[]; labels?: Record<string, number>; frame?: { numbers: string[]; strings: string[]; revision?: string } }
+  | { type: "goto"; label: string; line: number }
   | { type: "if"; arms: KojoArm[] }
   | { type: "rand"; cases: KojoNode[] }
-  | { type: "select"; selector: KojoValue; cases: KojoSelectCase[]; defaultCase: KojoNode | null; line: number }
+  | { type: "select"; selector: KojoValue; stringSelector?: boolean; cases: KojoSelectCase[]; defaultCase: KojoNode | null; line: number }
   | { type: "choice"; options: KojoChoiceOption[]; line: number }
   | { type: "input"; inputMode: "number" | "string"; values?: readonly (number | string)[]; options: KojoInputOption[]; line: number }
   | { type: "for"; target: KojoLocalTarget; start: KojoValue; end: KojoValue; step: KojoValue; body: KojoNode; line: number }
@@ -446,9 +499,9 @@ export type KojoNode =
   | { type: "while"; predicate: KojoPredicate; body: KojoNode; line: number; doWhile?: boolean }
   | { type: "break" }
   | { type: "continue" }
-  | { type: "local-set"; target: KojoLocalTarget; op: "set" | "add" | "divide"; value: KojoValue; line: number }
+  | { type: "local-set"; target: KojoLocalTarget; clearArray?: true; op: "set" | "add" | "divide"; value: KojoValue; line: number }
   | { type: "result-set"; index: number; op: "set" | "add"; value: KojoValue; line: number }
-  | { type: "return"; value: KojoValue; line: number }
+  | { type: "return"; value: KojoValue; extra?: KojoValue[]; line: number }
   /** Static lowering of the upstream CHARA_DIARY_PAGESETTING helper. */
   | { type: "diary-page-setting"; chara: KojoValue; page: KojoValue; line: number }
   | { type: "effect"; effect: KojoEffect }
@@ -459,12 +512,16 @@ export type KojoLocalTarget =
   | { kind: "named"; name: string }
   | { kind: "named-index"; name: string; index: KojoValue }
   | { kind: "string-slot"; index: number }
+  | { kind: "string-result"; index: number }
   | { kind: "named-string"; name: string };
 
 /** One selectable option of a `choice` node (mirror of the importer type).
  *  `value` = the `PRINTBUTTON` value its `CASE "value"` branches on;
  *  `label` is shown to the player; `body` is emitted when picked. */
 export interface KojoChoiceOption {
+  /** ASK_M evaluates the availability expression once in the caller. */
+  enabledWhen?: KojoValue;
+  disabled?: boolean;
   label: string;
   value: string;
   body: KojoNode;
@@ -508,7 +565,7 @@ export interface KojoSelectRange {
  *  reaches a `choice` node with no pre-supplied pick. The UI renders
  *  `options[].label` and re-invokes with the chosen index appended. */
 export interface PendingKojoChoice {
-  options: { label: string }[];
+  options: { label: string; disabled?: boolean }[];
   /** VM INPUT values are not necessarily zero-based UI option indexes. */
   values?: readonly (number | string)[];
   /** A VM INPUT without PRINTBUTTONs requires a direct, session-owned value. */
@@ -542,7 +599,16 @@ export type KojoHostEvent =
     stringArgs: readonly string[];
   };
 
+/** IRAI 16 is a pure question provider. Never expose arbitrary result
+ * registers or execute script mutations as part of prompt construction. */
+export type KojoAdvice =
+  | { kind: "rate"; percent: number; excluded: number[] }
+  | { kind: "topic"; question: string; options: string[]; preferred: number; fixed: boolean; branch?: number };
+
 export interface KojoResolution {
+  /** Source and linked dependencies of one replayable invocation. */
+  sourceRevision?: string;
+  advice?: KojoAdvice;
   status: KojoResolutionStatus;
   lines: KojoLine[];
   /** Authored function RETURN when this resolution directly owns a function
@@ -568,6 +634,7 @@ export interface KojoFunctionResolution extends KojoResolution {
 }
 
 export interface InteractiveKojoResolution {
+  sourceRevision?: string;
   status: KojoResolutionStatus;
   lines: KojoLine[];
   pending: PendingKojoChoice | null;
@@ -658,6 +725,18 @@ export interface FuncLocation {
   comType: string;
   /** Stable source-content fingerprint emitted by the index generator. */
   contentFingerprint?: string;
+  /** Only the files needed by this route's reviewed call graph. Relative
+   * paths point to files belonging to the same character and variant. */
+  callLinks?: Record<string, string>;
+  /** Legacy callers may opt into a verified group of frame-isolated
+   * procedures while keeping their other existing host adapters. */
+  linkedHelpers?: string[];
+  /** A reviewed route executes calls in isolated frames instead of
+   * silently ignoring unrecognised external helpers. */
+  strictCalls?: boolean;
+  /** An empty _00 declaration contains no authored fallback. Only the
+   * declaration and comments are present. Keep it indexed for the audit. */
+  emptyCatchAll?: true;
 }
 
 /** One string-selected scene branch inside a commission (`IRAI`) function.
@@ -702,6 +781,8 @@ export interface VariantIndex {
   /** DAILY event personal kojo (`M_KOJO[_suffix]_DAILY_EVENT_K{n}_{id}`),
    * keyed `"DAILY:{id}"`. Only the selected event/target is resolved. */
   dailyEvents?: Record<string, FuncLocation>;
+  successes?: Record<string, FuncLocation>;
+  minigames?: Record<string, FuncLocation>;
   /** SP_EVENT kojo funcs (`M_KOJO[_suffix]_SPEVENT_K{n}_{subid}`), keyed
    *  `"SP_EVENT:{subid}"`. Dispatched upstream by
    *  `KOJO_MESSAGE_SEND("SP_EVENT", subid, target, …)` →
@@ -777,6 +858,9 @@ export interface EventMsgIndex {
  * body lives. ~50-150KB, built once, loaded at boot by `KojoCache`.
  */
 export interface KojoCommandIndex {
+  /** Local Studio cache only. Exact source bytes for validated marked
+   * exports and their transitive dependencies, encoded as base64. */
+  studioSources?: Record<string, string>;
   generatedAt: string;
   projectRoot: string;
   charaNums: number[];
@@ -823,6 +907,10 @@ export interface DialogueRouter {
     rng: Rng,
     options?: { probeReadonly?: boolean },
   ): KojoResolution;
+
+  /** Metadata-only dispatch check for a command that owns a replayable
+   * call frame. No random draws, effect staging, or dialogue execution. */
+  usesLinkedCommand?(charaNum: number, commandNo: number, state: Readonly<GameState>): boolean;
 
   collectInteractive?(
     charaNum: number,
@@ -900,6 +988,23 @@ export interface DialogueRouter {
     rng: Rng,
     args?: readonly number[],
   ): KojoContinuationResolution;
+
+  /** Read the selected author's pre-command decision, before applying the
+   * handler's one deterministic settlement. No state is committed here. */
+  resolveSuccessKojoDetailed?(
+    charaNum: number, commandNo: number, state: Readonly<GameState>, rng: Rng,
+  ): KojoResolution;
+
+  /** Original COM480 personal script. The battle owner supplies stage and remaining lives. */
+  resolveDanmakuKojoDetailed?(
+    charaNum: number, stage: string, state: Readonly<GameState>, rng: Rng, remaining: number, extra?: number,
+    choices?: readonly number[],
+  ): KojoResolution & { pending?: PendingKojoChoice | null };
+  /** Personal results from SUIKA / MUSHI_BATTLE. ARGS selects the stage. */
+  resolveMinigameKojoDetailed?(
+    charaNum: number, category: "SUIKA" | "MUSHI_BATTLE", stage: string,
+    state: Readonly<GameState>, rng: Rng, argument?: number, bugName?: string,
+  ): KojoResolution;
 
   /** Personal reaction for `KOJO_MESSAGE_SEND("DAILY", eventId, target)`.
    * This is distinct from DAYEVENT/SP_EVENT. */
@@ -1177,7 +1282,7 @@ export interface DialogueRouter {
    *
    * The compact runtime call uses `[PAGENUM, PAGECOUNT]`; the optional
    * `mode` argument carries the authored `MODE` string (`"デイリー"` for the
-   * nightly diary and `"コマンド"` for the diary screen). The adapter
+   * nightly diary and `"指令"` for the 4980 diary screen). The adapter
    * materialises the named `#DIM PAGENUM`, `#DIMS MODE`, and `#DIM PAGECOUNT`
    * frame before walking the static tree. `args[0]` overrides the requested
    * page and `args[1]` is the visible PAGESET slot when supplied.

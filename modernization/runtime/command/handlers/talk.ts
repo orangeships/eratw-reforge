@@ -22,29 +22,51 @@
  * **Outcome roll** (ERB 39-67): `roll = RAND:100`; `< 5` → 大成功,
  * `>= 90` → 失敗 (GET_SUCCESS_RATE deferred → 0), else 通常.
  *
- * **DEFERRED to Phase 7 (documented):** `TCVAR:302` (会話累積 fail gate),
- * `MARK:反発刻印` early-out, `REVEAL_YOUKAI`, the 陪睡/约会/烂醉/催眠/
- * 時止め branches, `DOWNBASE:気力` (master+target), 約會経験, every
- * `MAGIC_DLC_*` arm.
+ * The 4.980 route also consumes the personal decision, conversation fatigue,
+ * date progression and DOWNBASE. AI keeps its previous settlement.
  */
 
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { setTflag, TFLAG_ID } from "../../state/tflag.js";
+import { datingPlayer, originalDailyOutcome } from "../comf/daily-outcome.js";
 import type { HandlerEntry } from "../types.js";
 import { cloneGameState } from "../../state/game-state.js";
-import { ABL_ID, EXP_ID, MARK_ID, SOURCE_ID, TCVAR_ID } from "../../state/settlement.js";
+import { ABL_ID, BASE_ID, CFLAG_ID, EXP_ID, FLAG_ID, MARK_ID, SOURCE_ID, TALENT_ID, TCVAR_ID, advanceTimeTicks } from "../../state/settlement.js";
 import {
   makeComfHandler,
 } from "../comf/make-comf-handler.js";
-import { MUL_PLEASURE, MUL_POSITIVE, type ComfDef } from "../comf/comf-def.js";
+import { compileGate, mergedGateFor } from "../comf/compile-gate.js";
+import { MUL_NONE, MUL_PLEASURE, MUL_POSITIVE, type ComfDef } from "../comf/comf-def.js";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi));
 
+// The generated COM_ABLE300 condition allows a sleeping co-sleeper.
+// Keep the existing stricter restriction in either AI mode.
+const originalGate = compileGate(mergedGateFor(300), true, "会話")!;
+const aiGate = compileGate(mergedGateFor(300, { notWhileTargetSleeping: true }), true, "会話")!;
+
 const talkDef: ComfDef = {
   commandNo: 300,
+  resolveOutcome(ctx, next) {
+    const result = originalDailyOutcome(ctx, next);
+    if (!result || result.returnEarly) return result;
+    // COM300:149,180-199. MOVEMENT_SUB sees the full count, then deducts
+    // this turn's elapsed minutes. A great result can cross 100 in one turn.
+    const strength = next.flagStore[FLAG_ID.催眠強度] ?? 0;
+    const extra = [25, 50, 75].filter(n => strength > n).length;
+    const localDiv = 4 + Math.min((next.master.state.ABL[ABL_ID.話術技能] ?? 0) + extra, 6);
+    const amount = datingPlayer(next, ctx.target) ? 150 : 300;
+    const markers = next.charas[ctx.target]!.state.TCVAR;
+    markers[TCVAR_ID.会話累計] = (markers[TCVAR_ID.会話累計] ?? 0)
+      + Math.trunc(amount / localDiv) + (result.outcome === 1 ? 50 : 0);
+    return result;
+  },
   label: "会話",
-  // @COM_ABLE300: sleeping targets cannot be talked to in the ordinary
-  // Act_COM flow (the sleep/prank commands occupy that state instead).
-  gate: { notWhileTargetSleeping: true },
+  gateOverride: ctx => (allowOriginalEffects(ctx.state) ? originalGate : aiGate)(ctx),
   timeCost: 10,
+  downbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next)
+    ? c.tCflag(CFLAG_ID.陪睡中) ? 10 : 20 : 0 }),
+  targetDownbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next) && !c.tCflag(CFLAG_ID.陪睡中) ? 20 : 0 }),
   maxRoll: 100,
   greatThreshold: 5, // roll < 5 → 大成功
   failThreshold: 90,
@@ -63,15 +85,18 @@ const talkDef: ComfDef = {
 
     const judou = 100 + 100 * c.tAbl(ABL_ID.従順);
     const seifuku = 100 + 100 * c.tAbl(ABL_ID.施虐属性);
-    return {
+    const sources: Record<number, number> = {
       [SOURCE_ID.歓楽]: kanraku,
       [SOURCE_ID.受動]: judou,
       [SOURCE_ID.征服]: seifuku,
     };
+    if (allowOriginalEffects(c.next) && c.tCflag(CFLAG_ID.陪睡中)) sources[SOURCE_ID.情愛] = 200;
+    return sources;
   },
 
   // Outcome multiplier (ERB 137-151): 歓楽 ×2/×0.1, 受動/征服 ×2/×0.5.
   outcomeMul: {
+    [SOURCE_ID.情愛]: MUL_NONE,
     [SOURCE_ID.歓楽]: MUL_PLEASURE,
     [SOURCE_ID.受動]: MUL_POSITIVE,
     [SOURCE_ID.征服]: MUL_POSITIVE,
@@ -84,14 +109,14 @@ const talkDef: ComfDef = {
     sourceIds: [SOURCE_ID.歓楽, SOURCE_ID.受動, SOURCE_ID.征服],
   },
 
-  // 会話累計 (ERB 180-191) + EXP (ERB 205). IS_DATING_WITH_PLAYER deferred
-  // → the 300/LOCAL branch; great success adds the +50 bonus (ERB 137-151).
+  // 会話累計 (ERB 180-191). Time spent on a date contributes half.
   body: (c) => {
-    const wajutsu = c.mAbl(ABL_ID.話術技能);
-    const localDiv = 4 + Math.min(wajutsu, 6);
-    const tcvar = c.t.state.TCVAR;
-    tcvar[TCVAR_ID.会話累計] =
-      (tcvar[TCVAR_ID.会話累計] ?? 0) + Math.trunc(300 / localDiv) + (c.outcome === 1 ? 50 : 0);
+    if (!allowOriginalEffects(c.next)) {
+      const tcvar = c.t.state.TCVAR;
+      const localDiv = 4 + Math.min(c.mAbl(ABL_ID.話術技能), 6);
+      tcvar[TCVAR_ID.会話累計] = (tcvar[TCVAR_ID.会話累計] ?? 0)
+        + Math.trunc(300 / localDiv) + (c.outcome === 1 ? 50 : 0);
+    }
     c.master.state.EXP[EXP_ID.会話経験] = (c.master.state.EXP[EXP_ID.会話経験] ?? 0) + 1;
   },
 
@@ -116,6 +141,21 @@ export const talkHandlerEntry: HandlerEntry = {
   commandNo: talkDef.commandNo,
   ...(normalTalkHandler.execCheck ? { execCheck: normalTalkHandler.execCheck } : {}),
   handler: (ctx) => {
+    const target = ctx.state.charas[ctx.target];
+    if (target?.state.TCVAR[TCVAR_ID.会話不能] && !target.state.TALENT[TALENT_ID.恋慕]
+      && allowOriginalEffects(ctx.state)) {
+      const next = cloneGameState(ctx.state);
+      const cost = target.state.CFLAG[CFLAG_ID.约会中] ? 50 : 100;
+      for (const who of [next.master, next.charas[ctx.target]!]) {
+        who.state.BASE[BASE_ID.気力] = Math.max(0, (who.state.BASE[BASE_ID.気力] ?? 0) - cost);
+      }
+      setTflag(next, TFLAG_ID.SELECTCOM的分岐, -1);
+      const elapsed = advanceTimeTicks(next, 10);
+      return { state: next, outcome: "ok", events: [
+        { kind: "NARRATION", timestamp: ctx.now(), text: "一时想不到新的话题，两人沉默了一会儿。" },
+        ...(elapsed ?? []),
+      ] };
+    }
     // @COM300 lines 31-36: a third-level rebellion brand ends the command
     // before its ordinary outcome roll, settlement, dialogue, or time cost.
     const brand = ctx.state.charas[ctx.target]?.state.MARK[MARK_ID.反発刻印] ?? 0;

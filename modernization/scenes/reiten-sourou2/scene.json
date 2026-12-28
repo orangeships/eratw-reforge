@@ -1,0 +1,58 @@
+{
+  "id": "reiten-sourou2",
+  "location": "命蓮寺:廊下(別館)",
+  "displayName": "命蓮寺 廊下(別館)",
+  "intro": "別館的走廊，連接著各個私室，安靜平和。",
+  "exits": [
+    {
+      "commandNo": 11036,
+      "toLocation": "命蓮寺:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 11040,
+      "toLocation": "命蓮寺:女苑私室",
+      "label": "前往 女苑私室"
+    },
+    {
+      "commandNo": 11046,
+      "toLocation": "命蓮寺:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 11050,
+      "toLocation": "命蓮寺:納茲琳私室",
+      "label": "前往 納茲琳私室"
+    },
+    {
+      "commandNo": 11056,
+      "toLocation": "命蓮寺:村紗私室",
+      "label": "前往 村紗私室"
+    },
+    {
+      "commandNo": 11060,
+      "toLocation": "命蓮寺:星私室",
+      "label": "前往 星私室"
+    },
+    {
+      "commandNo": 11062,
+      "toLocation": "命蓮寺:一輪私室",
+      "label": "前往 一輪私室"
+    },
+    {
+      "commandNo": 11066,
+      "toLocation": "命蓮寺:鵺私室",
+      "label": "前往 鵺私室"
+    },
+    {
+      "commandNo": 11068,
+      "toLocation": "命蓮寺:白蓮私室",
+      "label": "前往 白蓮私室"
+    },
+    {
+      "commandNo": 11099,
+      "toLocation": "命蓮寺:響子私室",
+      "label": "前往 響子私室"
+    }
+  ]
+}

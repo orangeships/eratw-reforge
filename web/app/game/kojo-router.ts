@@ -1,11 +1,15 @@
 import {
+  resolveEventNode,
   resolveKojoNode,
   resolveKojoNodeDetailed,
   resolveKojoFunctionDetailed,
   resolveKojoNodeWithChoices,
+  resolveMinigameKojoNode,
+  resolveDanmakuKojoNode,
   hasActionableKojoNode,
   palamKojoKey,
   iraiKojoSelectorKeys,
+  resolveIraiNodeDetailed,
   mergeIraiKojoResolutions,
   resolveActiveKojoVariantCode,
 } from "../../../modernization/runtime";
@@ -26,9 +30,7 @@ import { CFLAG_ID, FLAG_ID } from "../../../modernization/runtime/state/settleme
 import { getTflag, TFLAG_ID } from "../../../modernization/runtime/state/tflag.js";
 import { withMarkKojoContext } from "../../../modernization/runtime/kojo/mark-kojo.js";
 import {
-  DEFAULT_KOJO_SYMBOLS,
-  SCOPED_KOJO_SYMBOLS,
-  mergeKojoSymbolTables,
+  kojoSymbolsFor,
 } from "../../../modernization/runtime/kojo/symbol-table.js";
 
 export interface BrowserKojoVariant {
@@ -39,8 +41,12 @@ export interface BrowserKojoVariant {
   byCommand: Record<string, KojoNode>;
   /** Personal SCOM trees selected by upstream TFLAG:50 dispatch. */
   byScom?: Record<string, KojoNode>;
+  /** Only a missing command may try the authored _00 function. */
+  byCatchAll?: KojoNode;
   byEventArm?: Record<string, KojoNode>;
   byDailyEvent?: Record<string, KojoNode>;
+  bySuccess?: Record<string, KojoNode>;
+  byMinigame?: Record<string, KojoNode>;
   bySpEvent?: Record<string, KojoNode>;
   /** Authored DAYEVENT_COND return hook for this character/variant. */
   byDayEventCondition?: KojoNode;
@@ -77,6 +83,7 @@ export interface BrowserKojoChara extends BrowserKojoVariant {
 
 export interface BrowserKojoBundle {
   byChara: Record<string, BrowserKojoChara>;
+  guestSpeakers?: Record<string, BrowserKojoChara>;
 }
 
 function roleplayEnabledForTarget(state: Readonly<GameState>, charaNum: number): boolean {
@@ -155,9 +162,10 @@ function commandNodeFor(
 ): KojoNode | undefined {
   if (!variant) return undefined;
   const key = String(commandNo);
-  return getTflag(state, TFLAG_ID.派生コマンド) !== 0
+  const exact = getTflag(state, TFLAG_ID.派生コマンド) !== 0
     ? variant.byScom?.[key]
     : variant.byCommand?.[key];
+  return exact ?? variant.byCatchAll;
 }
 
 export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRouter {
@@ -199,7 +207,7 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
     rng: Rng,
   ): KojoResolution => {
     if (!roleplayEnabledForTarget(state, charaNum)) return emptyKojoResolution("gated");
-    const chara = bundle.byChara[String(charaNum)];
+    const chara = bundle.byChara[String(charaNum)] ?? bundle.guestSpeakers?.[String(charaNum)];
     const variant = activeKojoVariant(chara, state, charaNum);
     const clientId = iraiIdToClient(iraiId);
     const targetName = state.charas[charaNum]?.callName ?? chara?.callName ?? "对方";
@@ -212,13 +220,14 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
           : undefined,
       callNameAliases: { CHARA: targetName, CLIENT_ID: clientName },
       subjectAliases: { CLIENT_ID: clientId },
+      iraiRole: role,
       targetName,
     };
     const resolutions: KojoResolution[] = [];
     for (const selector of iraiKojoSelectorKeys(iraiId)) {
       const byRole = variant?.byIrai?.[selector];
       const node = byRole?.[role]?.[scene] ?? byRole?.["*"]?.[scene];
-      if (node) resolutions.push(resolveKojoNodeDetailed(node, charaNum, state, rng, [], context));
+      if (node) resolutions.push(resolveIraiNodeDetailed(node, charaNum, state, rng, context, scene, iraiId));
     }
     return mergeIraiKojoResolutions(resolutions);
   };
@@ -237,12 +246,19 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
       const chara = bundle.byChara[String(charaNum)];
       const node = activeKojoVariant(chara, state, charaNum)?.byUpdate;
       if (!node) return emptyInteractiveKojoResolution("not-authored");
-      return resolveKojoNodeWithChoices(node, charaNum, state, rng, [], choices);
+      // Match KojoCache's update-only branch for optional legacy
+      // portrait recommendations. Normal routes still require a manifest.
+      return resolveKojoNodeWithChoices(node, charaNum, state, rng, [], choices, { resourceExists: () => false });
     },
     collect(charaNum: number, commandNo: number, state: Readonly<GameState>, rng: Rng): KojoLine[] {
       return resolveCommandDetailed(charaNum, commandNo, state, rng).lines;
     },
     collectDetailed: resolveCommandDetailed,
+    usesLinkedCommand(charaNum, commandNo, state) {
+      const variant = activeKojoVariant(bundle.byChara[String(charaNum)], state, charaNum);
+      const node = commandNodeFor(variant, commandNo, state);
+      return node?.type === "seq" && !!node.frame;
+    },
     collectInteractive(
       charaNum: number,
       commandNo: number,
@@ -271,7 +287,7 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
       const variant = activeKojoVariant(chara, state, charaNum);
       const node = variant?.byEventArm?.[String(arm)];
       if (!node) return [];
-      return resolveKojoNode(node, charaNum, state, rng, args);
+      return resolveEventNode(node, charaNum, arm, state, rng, args).lines;
     },
     resolveEventKojoDetailed(charaNum, arm, state, rng, args = []) {
       if (!roleplayEnabledForTarget(state, charaNum)) {
@@ -283,7 +299,7 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
       if (!node) {
         return emptyKojoResolution("not-authored");
       }
-      return resolveKojoNodeDetailed(node, charaNum, state, rng, args);
+      return resolveEventNode(node, charaNum, arm, state, rng, args);
     },
     resolveEventKojoInteractive(charaNum, arm, state, rng, args, choices) {
       if (!roleplayEnabledForTarget(state, charaNum)) {
@@ -294,6 +310,27 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
       const node = variant?.byEventArm?.[String(arm)];
       if (!node) return emptyInteractiveKojoResolution("not-authored");
       return resolveKojoNodeWithChoices(node, charaNum, state, rng, args ?? [], choices);
+    },
+    resolveSuccessKojoDetailed(charaNum, commandNo, state, rng) {
+      if (!roleplayEnabledForTarget(state, charaNum)) return emptyKojoResolution("gated");
+      const variant = activeKojoVariant(bundle.byChara[String(charaNum)], state, charaNum);
+      const node = variant?.bySuccess?.[commandNo];
+      return node ? resolveKojoNodeDetailed(node, charaNum, state, rng, [], { commandSuccess: true })
+        : emptyKojoResolution("not-authored");
+    },
+    resolveDanmakuKojoDetailed(charaNum, stage, state, rng, remaining, extra, choices) {
+      if (!roleplayEnabledForTarget(state, charaNum)) return emptyKojoResolution("gated");
+      const variant = activeKojoVariant(bundle.byChara[String(charaNum)], state, charaNum);
+      const node = variant?.byMinigame?.DANMAKU;
+      return node ? resolveDanmakuKojoNode(node, charaNum, stage, state, rng, remaining, extra, choices)
+        : emptyKojoResolution("not-authored");
+    },
+    resolveMinigameKojoDetailed(charaNum, category, stage, state, rng, argument = 0, bugName) {
+      if (!roleplayEnabledForTarget(state, charaNum)) return emptyKojoResolution("gated");
+      const chara = bundle.byChara[String(charaNum)] ?? bundle.guestSpeakers?.[String(charaNum)];
+      const node = activeKojoVariant(chara, state, charaNum)?.byMinigame?.[category];
+      return node ? resolveMinigameKojoNode(node, charaNum, stage, state, rng, argument, bugName)
+        : emptyKojoResolution("not-authored");
     },
     resolveDailyKojo(charaNum, eventId, state, rng, args = []) {
       if (!roleplayEnabledForTarget(state, charaNum)) return [];
@@ -614,7 +651,8 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
         page,
         args,
         mode,
-        mergeKojoSymbolTables(DEFAULT_KOJO_SYMBOLS, SCOPED_KOJO_SYMBOLS[String(charaNum)]),
+        kojoSymbolsFor(charaNum),
+        (id) => state.charas[id]?.callName ?? bundle.byChara[String(id)]?.callName,
       );
       return resolveKojoNode(node, charaNum, state, rng, call.args, call.context);
     },
@@ -632,7 +670,8 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
         page,
         args,
         mode,
-        mergeKojoSymbolTables(DEFAULT_KOJO_SYMBOLS, SCOPED_KOJO_SYMBOLS[String(charaNum)]),
+        kojoSymbolsFor(charaNum),
+        (id) => state.charas[id]?.callName ?? bundle.byChara[String(id)]?.callName,
       );
       return resolveKojoNodeDetailed(node, charaNum, state, rng, call.args, call.context);
     },
@@ -648,7 +687,8 @@ export function createBrowserKojoRouter(bundle: BrowserKojoBundle): DialogueRout
         page,
         args,
         mode,
-        mergeKojoSymbolTables(DEFAULT_KOJO_SYMBOLS, SCOPED_KOJO_SYMBOLS[String(charaNum)]),
+        kojoSymbolsFor(charaNum),
+        (id) => state.charas[id]?.callName ?? bundle.byChara[String(id)]?.callName,
       );
       return resolveKojoNodeWithChoices(node, charaNum, state, rng, call.args, choices, call.context);
     },

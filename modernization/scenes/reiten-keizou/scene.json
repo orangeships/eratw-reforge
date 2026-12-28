@@ -1,0 +1,13 @@
+{
+  "id": "reiten-keizou",
+  "location": "命蓮寺:経蔵",
+  "displayName": "命蓮寺 経蔵",
+  "intro": "經藏內收藏著大量佛經，古舊的書卷散發著墨香。",
+  "exits": [
+    {
+      "commandNo": 11008,
+      "toLocation": "命蓮寺:境内",
+      "label": "前往 境内"
+    }
+  ]
+}

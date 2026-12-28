@@ -34,11 +34,7 @@
  * `BASE:MASTER:TSP -= cost*3` (the time-stop arm). Both modeled.
  *
  * **DEFERRED (documented, faithful-not-fabricated):**
- *   - 自动洒水 (action 4): needs ITEM:簡易泳池 38 + FLAG:泳池 bit2 — the
- *     pool subsystem is unbuilt, so the option never appears.
  *   - IS_GAP_GUEST / GMF 幻想乡大地图 arms of `@家庭菜園可`.
- *   - 三粒の天滴 (402) arms are in the engine but the item is not yet
- *     obtainable (諏訪子 gift event unbuilt) → dormant.
  */
 
 import type { GameState } from "../../state/game-state.js";
@@ -55,9 +51,7 @@ import {
   setMasterBase,
 } from "../../state/settlement.js";
 import { pickOne, requirePickOne } from "../prompt.js";
-import { weatherIndexNow } from "../../state/weather.js";
-import { hasPlace, PLACE_GARDEN } from "../../world/place-flags.js";
-import { placeFlagsOf } from "../../world/location-predicates.js";
+import { canManageHomeGarden } from "../../world/location-predicates.js";
 import {
   FARM_ITEM,
   SEEDLINGS,
@@ -76,6 +70,7 @@ import {
   type FarmRng,
 } from "../../state/farm.js";
 import { hasItem } from "../../state/items.js";
+import { hasPoolSprinkler } from "../../state/pool.js";
 
 /**
  * Build the flattened action menu. Only the usable-plot prefix
@@ -85,12 +80,11 @@ function farmPrompt(state: GameState): PromptSpec {
   const farm = getFarm(state);
   const count = plotCount(state);
   const options: PromptOption[] = [];
-  const hasWater = Boolean(state.varWater);
+  const sprinkler = hasPoolSprinkler(state);
+  const hasWater = Boolean(state.varWater) || sprinkler;
   const hasFertilizer = hasItem(state, FARM_ITEM.肥料);
-  // COMF470 weather gate: plant / water / fertilize blocked in severe weather
-  // (snow/storm/extreme; weatherIndex NOT in {0,1,2,3,4,6,7}). Harvest and
-  // uproot are always allowed — you can salvage crops in any weather.
-  const badWeather = ![0, 1, 2, 3, 4, 6, 7].includes(weatherIndexNow(state.time));
+  // COM418 allows tending the garden in all weather. COM470's weather
+  // restriction is specific to field work. Weather still affects growth.
   // Distinct owned 苗 (for the 種苗 expansion), stable Item.csv order.
   const ownedSeedlings = SEEDLINGS.filter((e) => hasItem(state, e.seedlingId));
   let harvestable = 0;
@@ -104,8 +98,7 @@ function farmPrompt(state: GameState): PromptSpec {
         options.push({
           id: `plant:${n}:${e.seedlingId}`,
           label: `畑${n}：种${e.seedlingName}`,
-          detail: badWeather ? "恶劣天气无法种植" : "空闲",
-          disabled: badWeather,
+          detail: "空闲",
         });
       }
       continue;
@@ -117,8 +110,8 @@ function farmPrompt(state: GameState): PromptSpec {
       options.push({
         id: `water:${n}`,
         label: `${tag}：浇水`,
-        detail: badWeather ? "恶劣天气无法浇水" : hasWater ? undefined : "还没有打水",
-        disabled: badWeather || !hasWater,
+        detail: sprinkler ? "喷淋装置一次浇灌所有菜地" : hasWater ? undefined : "还没有打水",
+        disabled: !hasWater,
       });
     }
     // 收获 — when harvestable.
@@ -139,8 +132,6 @@ function farmPrompt(state: GameState): PromptSpec {
       options.push({
         id: `fertilize:${n}`,
         label: `${tag}：施肥`,
-        detail: badWeather ? "恶劣天气无法施肥" : undefined,
-        disabled: badWeather,
       });
     }
   }
@@ -157,7 +148,7 @@ function checkEligible(
   state: GameState,
 ): { ok: true } | { ok: false; reason: { kind: "precondition"; message: string } } {
   // 場所_菜園 (PLACE_GARDEN). IS_GAP_GUEST deferred.
-  if (!hasPlace(placeFlagsOf(state.master.location), PLACE_GARDEN)) {
+  if (!canManageHomeGarden(state)) {
     return { ok: false, reason: { kind: "precondition", message: "这里没有可以耕种的菜园。" } };
   }
   // ITEM:150 園芸用品一式.
@@ -198,7 +189,8 @@ function runAction(state: GameState, id: string, rng: FarmRng): FarmActionResult
 
 export const farm418HandlerEntry: HandlerEntry = {
   commandNo: 418,
-  prompt: (ctx) => farmPrompt(ctx.state),
+  displayCheck: ctx => ({ shown: canManageHomeGarden(ctx.state) }),
+  prompt: ctx => canManageHomeGarden(ctx.state) ? farmPrompt(ctx.state) : null,
   execCheck: (ctx) => {
     const r = checkEligible(ctx.state);
     return r.ok ? { ok: true } : { ok: false, reason: r.reason };

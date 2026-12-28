@@ -1,0 +1,23 @@
+{
+  "id": "village-benben",
+  "location": "人間之里:弁弁的房間",
+  "displayName": "人間之里 弁弁的房間",
+  "intro": "长屋中的一间房，琴弦声若有若无。",
+  "exits": [
+    {
+      "commandNo": 12088,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12114,
+      "toLocation": "人間之里:雷鼓的房間",
+      "label": "前往 雷鼓的房間"
+    },
+    {
+      "commandNo": 12116,
+      "toLocation": "人間之里:八橋的房間",
+      "label": "前往 八橋的房間"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "chitei-923-room",
+  "location": "地灵殿:後院",
+  "displayName": "地灵殿 後院",
+  "intro": "地灵殿:後院。",
+  "exits": [
+    {
+      "commandNo": 90045,
+      "toLocation": "地灵殿:一階廊下",
+      "label": "前往 一階廊下"
+    },
+    {
+      "commandNo": 90046,
+      "toLocation": "地灵殿:食堂",
+      "label": "前往 食堂"
+    },
+    {
+      "commandNo": 90047,
+      "toLocation": "地灵殿:薔薇園",
+      "label": "前往 薔薇園"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "tikurin-yakitori-stall",
+  "location": "迷途竹林:夜雀的小攤",
+  "displayName": "迷途竹林 夜雀的小攤",
+  "intro": "米斯蒂娅的烤七鳃鳗小摊，夜里灯火与歌声交织。",
+  "exits": [
+    {
+      "commandNo": 14114,
+      "toLocation": "迷途竹林:斜角的竹林",
+      "label": "前往 斜角的竹林"
+    },
+    {
+      "commandNo": 14115,
+      "toLocation": "迷途竹林:空的小屋",
+      "label": "前往 空的小屋"
+    },
+    {
+      "commandNo": 14116,
+      "toLocation": "迷途竹林:米斯蒂亜的家",
+      "label": "前往 米斯蒂亜的家"
+    },
+    {
+      "commandNo": 14117,
+      "toLocation": "迷途竹林:祠",
+      "label": "前往 祠"
+    },
+    {
+      "commandNo": 14118,
+      "toLocation": "迷途竹林",
+      "label": "前往 竹林入口"
+    }
+  ]
+}

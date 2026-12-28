@@ -3,7 +3,7 @@ import { pixelEllipse, pixelLine } from '../pixel/primitives.js';
 import { drawPixelSprite } from '../pixel/sprites.js';
 
 /** Original pixel performance on a plain black field; no gameplay changes. */
-export function drawFishing(canvas: HTMLCanvasElement, game: FishingGameState, catchSize: number, _spotName: string) {
+export function drawFishing(canvas: HTMLCanvasElement, game: FishingGameState, catchSize: number, spotName: string, scenery = { night: false, reduced: false }) {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const rect = canvas.getBoundingClientRect();
   // A fixed art width keeps fish/rod pixels proportional across resolutions.
@@ -15,6 +15,30 @@ export function drawFishing(canvas: HTMLCanvasElement, game: FishingGameState, c
   const px = (n: number) => n / 100 * width, py = (n: number) => n / 100 * height;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);
+  // Keep the skyline above the cast fan. All positions derive from the same
+  // session clock, never the gameplay RNG or the host wall clock.
+  const horizon = Math.round(height * .19);
+  const sun = /湖/.test(spotName) ? 281 : 93;
+  const time = scenery.reduced ? 0 : game.elapsedMs / 1000;
+  const steep = /川|河|溪|渓|瀑/.test(spotName);
+  const radius = Math.min(11, Math.round(horizon * .32));
+  pixelEllipse(ctx, sun, Math.round(horizon * .5), radius, radius, scenery.night ? '#b4d9e4' : '#ffbe71', true);
+  for (let x = 0; x < width; x += 2) {
+    const h = Math.round(horizon * (.22 + .09 * Math.sin(x / 16) + .06 * Math.cos(x / 7) + (x % 7) * .012
+      + (steep ? .48 : .14) * Math.abs(x - 192) / 192));
+    ctx.fillStyle = scenery.night ? '#122336' : '#1b3b4c';
+    ctx.fillRect(x, horizon - h, 2, h);
+    ctx.fillStyle = '#0c1d23';
+    const trees = Math.round(h * .48 + x % 3);
+    ctx.fillRect(x, horizon - trees, 2, trees);
+  }
+  for (let i = 0; i < 130; i++) {
+    const glint = i < 30;
+    const y = horizon + 2 + (glint ? i : (i * 71) % (height - horizon));
+    const x = glint ? sun + Math.sin(i * 9) * (5 + i * .32) : (137 * i) % width;
+    ctx.fillStyle = glint ? (scenery.night ? '#345265' : '#775635') : '#16323e';
+    ctx.fillRect(Math.round(x + Math.sin(time + i) * 4), y, 2 + (i % 10), 1);
+  }
   // The exact Runtime fan is outlined without painting over the fish shadows.
   if (game.phase === 'casting') {
     let previous: { x: number; y: number } | undefined;

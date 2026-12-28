@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { DEFAULT_SCENE_TRACE_LIMIT, sceneTraceLimits } from "../../../modernization/runtime/world/scene-trace-limits.js";
 import { configureStateTopics, resetStateTopics } from "../../../modernization/runtime/ai-state/context.js";
 import { LazyStore } from "@tauri-apps/plugin-store";
 import { DEFAULT_AI_CHARACTER_LORE } from "./character-lore.generated.js";
@@ -19,8 +20,8 @@ import {
   type S4LazyEvaluationRecord,
 } from "./s4-evaluation.js";
 
-const STORAGE_KEY = "eratw:ai-settings:v1";
-const TAURI_STORE_KEY = "ai_kojo_settings_v1";
+const LEGACY_STORAGE_KEY = "eratw:ai-settings:v1";
+const LEGACY_TAURI_KEY = "ai_kojo_settings_v1";
 const S4_EVALUATION_STORAGE_KEY = "eratw:s4-evaluation:v1";
 const tauriStore = new LazyStore("settings.json");
 let tauriPersistQueue: Promise<void> = Promise.resolve();
@@ -42,7 +43,27 @@ const LEGACY_SHIPPED_DEFAULT_MODEL = "MiniMax-M3";
 const SHIPPED_DEFAULT_BASE_URL = "https://uuapi.io/v1";
 const SHIPPED_DEFAULT_MODEL = "gemini-3.8-flash";
 const LEGACY_DEFAULT_MAX_TOKENS = 260;
-export const AI_MAX_TOKENS_LIMIT = 16_384;
+// Release builds carry only opaque handles. Rust resolves them at the fixed endpoints.
+export const BUNDLED_AI = import.meta.env.VITE_PLAYER_BUILD === "1" && import.meta.env.VITE_BUNDLED_AI === "1";
+// Windows Dev and the standalone player share the same Tauri app identifier.
+const standaloneWindows = BUNDLED_AI && import.meta.env.VITE_BUNDLED_MODEL === "minimax";
+const STORAGE_KEY = standaloneWindows ? "eratw:ai-settings:win-player:v1" : LEGACY_STORAGE_KEY;
+const TAURI_STORE_KEY = standaloneWindows ? "ai_kojo_settings_win_player_v1" : LEGACY_TAURI_KEY;
+export const AI_MAX_TOKENS_LIMIT = BUNDLED_AI ? 32_768 : 16_384;
+export const bundledConnection = {
+  ...(import.meta.env.VITE_BUNDLED_MODEL === "minimax" ? {
+    baseUrl: "https://api.minimax.cn/v1",
+    model: "MiniMax-M3.1-Flash",
+    apiKey: "builtin-minimax",
+  } : {
+    baseUrl: "https://uuapi.io/v1",
+    model: "gemini-4-neon",
+    apiKey: "builtin-neon",
+  }),
+  reasoningEffort: "low",
+  maxTokens: 32_768,
+  temperature: 1,
+} as const;
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   // 用户拍板：开关默认为开，开箱即有模型 API（key 由 .env.local 构建注入，
@@ -50,12 +71,17 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   enabled: true,
   kojoEnabled: true,
   fullAiKojoEnabled: false,
+  gmCommandsEnabled: false,
   relationshipChangesEnabled: false,
   dialogueActionsEnabled: false,
+  continuationEnabled: false,
+  personalPlansEnabled: false,
   dialogueActionProvider: "chat",
   dialogueActionApiKey: "",
   stateQueryEnabled: false,
   ambientEnabled: false,
+  sceneTracesEnabled: false,
+  sceneTraceLimit: DEFAULT_SCENE_TRACE_LIMIT,
   lazyMaterializationEnabled: false,
   storyEnabled: false,
   narrativeEnabled: false,
@@ -68,7 +94,7 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   allowUnsupportedAuthored: false,
   baseUrl: SHIPPED_DEFAULT_BASE_URL,
   model: SHIPPED_DEFAULT_MODEL,
-  apiKey: "",
+  apiKey: import.meta.env.VITE_AI_DEFAULT_API_KEY ?? "",
   timeoutMs: 90_000,
   temperature: 0.75,
   maxTokens: 1_024,
@@ -77,6 +103,7 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   characterCardOverrides: {},
   presetCardDefaultsVersion: PRESET_CARD_DEFAULTS_VERSION,
   presetCardDisabledFields: {},
+  ...(BUNDLED_AI ? { ...bundledConnection, dialogueActionProvider: "jev" as const, dialogueActionApiKey: "builtin-jev" } : {}),
 };
 
 function clampCharacterProfile(value: Partial<AiCharacterProfile> | undefined): AiCharacterProfile {
@@ -125,14 +152,14 @@ function migrateLegacyShippedConnection(value: PersistedAiSettings): PersistedAi
     ...value,
     baseUrl: SHIPPED_DEFAULT_BASE_URL,
     model: SHIPPED_DEFAULT_MODEL,
-    apiKey: "",
+    apiKey: import.meta.env.VITE_AI_DEFAULT_API_KEY ?? "",
   };
 }
 
 export function normalizeAiSettings(value: PersistedAiSettings): AiSettings {
   try { if (value.stateTopics !== undefined) configureStateTopics(value.stateTopics); else resetStateTopics(); }
   catch { value = { ...value, stateTopics: undefined }; resetStateTopics(); }
-  value = migrateLegacyShippedConnection(value);
+  if (!BUNDLED_AI) value = migrateLegacyShippedConnection(value);
   const currentValue = { ...value };
   delete currentValue.kojoFamilies;
   delete currentValue.promptLayers;
@@ -166,14 +193,19 @@ export function normalizeAiSettings(value: PersistedAiSettings): AiSettings {
     // Replacement is separately consented and must remain off for settings
     // persisted before this field existed.
     fullAiKojoEnabled: value.fullAiKojoEnabled === true,
+    gmCommandsEnabled: value.gmCommandsEnabled === true,
     relationshipChangesEnabled: value.relationshipChangesEnabled === true,
     dialogueActionsEnabled: value.dialogueActionsEnabled === true,
+    continuationEnabled: value.continuationEnabled === true,
+    personalPlansEnabled: value.personalPlansEnabled === true,
     dialogueActionProvider: value.dialogueActionProvider === "jev" ? "jev" : "chat",
     dialogueActionApiKey: typeof value.dialogueActionApiKey === "string" ? value.dialogueActionApiKey : "",
     stateQueryEnabled: value.stateQueryEnabled === true,
     // This is a new, independently consented feature. Old settings that do
     // not carry the field must remain off even when the master switch is on.
     ambientEnabled: value.ambientEnabled === true,
+    sceneTracesEnabled: value.sceneTracesEnabled === true,
+    sceneTraceLimit: sceneTraceLimits(value.sceneTraceLimit).total,
     lazyMaterializationEnabled: value.lazyMaterializationEnabled === true,
     storyEnabled: value.storyEnabled === true,
     narrativeEnabled: value.narrativeEnabled === true,
@@ -198,6 +230,8 @@ export function normalizeAiSettings(value: PersistedAiSettings): AiSettings {
       : Math.max(1_000, Math.min(180_000, Number(value.timeoutMs) || DEFAULT_AI_SETTINGS.timeoutMs)),
     temperature: Math.max(0, Math.min(2, Number(value.temperature) || DEFAULT_AI_SETTINGS.temperature)),
     maxTokens: Math.max(128, Math.min(AI_MAX_TOKENS_LIMIT, requestedMaxTokens)),
+    ...(BUNDLED_AI && (value.apiKey == null || value.apiKey === "builtin-minimax" || value.apiKey === "builtin-neon")
+      ? bundledConnection : {}),
     promptOverrides: normalizeAiPromptOverrides(value.promptOverrides),
     characterProfiles,
     characterCardOverrides,
@@ -211,10 +245,20 @@ export function normalizeAiSettings(value: PersistedAiSettings): AiSettings {
   };
 }
 
+function inheritPlayerPreferences(previous: PersistedAiSettings): AiSettings {
+  return normalizeAiSettings({
+    ...previous, ...bundledConnection, dialogueActionProvider: "jev", dialogueActionApiKey: "builtin-jev",
+  });
+}
+
 function loadSettings(): AiSettings {
   if (typeof window === "undefined") return DEFAULT_AI_SETTINGS;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw && standaloneWindows) {
+      const previous = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (previous) return inheritPlayerPreferences(JSON.parse(previous));
+    }
     return raw ? normalizeAiSettings(JSON.parse(raw) as PersistedAiSettings) : DEFAULT_AI_SETTINGS;
   } catch {
     return DEFAULT_AI_SETTINGS;
@@ -258,8 +302,12 @@ function persistS4EvaluationEntries(entries: readonly S4LazyEvaluationRecord[]):
 
 interface AiState {
   settings: AiSettings;
+  /** Live command controls only. Independent of dialogue and debug history. */
+  continuationPhase: "judging" | "voicing" | null;
   debugEntries: AiDebugEntry[];
   interactionHistory: AiInteractionHistoryEntry[];
+  /** Session-only pacing shared by commands and arrivals, including silent misses. */
+  scenePressure?: import("../../../modernization/runtime/story/scene-rolls.js").ScenePressure;
   s4EvaluationEntries: S4LazyEvaluationRecord[];
   updateSettings: (patch: Partial<AiSettings>) => void;
   updateCharacterProfile: (charaNum: number, patch: Partial<AiCharacterProfile>) => void;
@@ -269,7 +317,7 @@ interface AiState {
   addInteractionHistory: (entry: AiInteractionHistoryEntry) => void;
   patchCommandHistory: (
     id: string,
-    patch: Partial<Pick<AiCommandHistoryEntry, "aiLines" | "visibleLines">>,
+    patch: Partial<Pick<AiCommandHistoryEntry, "aiLines" | "visibleLines" | "visibleForms" | "everydayBeat" | "everydaySource" | "everydayObserver">>,
   ) => void;
   clearDebug: () => void;
   clearS4Evaluation: () => void;
@@ -281,6 +329,7 @@ interface AiState {
 
 export const useAiStore = create<AiState>((set) => ({
   settings: loadSettings(),
+  continuationPhase: null,
   debugEntries: [],
   interactionHistory: [],
   s4EvaluationEntries: loadS4EvaluationEntries(),
@@ -380,7 +429,7 @@ export const useAiStore = create<AiState>((set) => ({
     });
   },
   resetEphemeral() {
-    set({ debugEntries: [], interactionHistory: [] });
+    set({ debugEntries: [], interactionHistory: [], scenePressure: undefined, continuationPhase: null });
   },
 }));
 
@@ -396,7 +445,11 @@ export function currentAiCharacterProfile(charaNum: number): AiCharacterProfile 
  *  builds transparently retain the localStorage fallback. */
 export async function hydrateAiSettings(): Promise<void> {
   try {
-    const saved = await tauriStore.get<Partial<AiSettings>>(TAURI_STORE_KEY);
+    let saved = await tauriStore.get<Partial<AiSettings>>(TAURI_STORE_KEY);
+    if (!saved && standaloneWindows && !window.localStorage.getItem(STORAGE_KEY)) {
+      const previous = await tauriStore.get<Partial<AiSettings>>(LEGACY_TAURI_KEY);
+      if (previous) saved = inheritPlayerPreferences(previous);
+    }
     if (!saved || typeof saved !== "object") return;
     const settings = normalizeAiSettings(saved);
     if (typeof window !== "undefined") {

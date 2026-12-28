@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-eientei-store",
+  "location": "永遠亭:庫房",
+  "displayName": "永遠亭 庫房",
+  "intro": "永远亭的库房，堆放着旧物与储备。",
+  "exits": [
+    {
+      "commandNo": 14072,
+      "toLocation": "永遠亭:走廊",
+      "label": "前往 走廊"
+    }
+  ]
+}

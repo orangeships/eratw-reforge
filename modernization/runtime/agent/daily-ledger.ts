@@ -1,7 +1,7 @@
 import type { GameState } from "../state/game-state.js";
 import { deriveRelationshipAuthority } from "../state/attitude.js";
 import { deriveDialogueRelationshipStage } from "../state/dialogue-context.js";
-import { CFLAG_ID, TALENT_ID } from "../state/settlement.js";
+import { CFLAG_ID, TALENT_ID } from "../state/settlement-ids.js";
 import { eligibleAgentCharaNums } from "./roster.js";
 import type {
   AgentDailyActivity,

@@ -197,14 +197,16 @@ function previewInteractiveBranch(ctx: CommandContext): number | null {
 }
 
 function fortunePrompt(ctx: CommandContext): PromptSpec | null {
-  if (!canAfford(ctx.state, COST_OMIKUJI)) return null;
+  if (!checkOmikujiEligible(ctx).ok || !canAfford(ctx.state, COST_OMIKUJI)) return null;
   const values = sequence(ctx.promptAnswer);
-  if (values.length === 0) return OMIKUJI_CHOICE;
-  if (Number(values[0]) !== 1) return null;
+  if (values.length === 0) return ((ctx.state.flagStore[FLAG_ID.おみくじ] ?? 0) & BIT_NOTICE_READ)
+    ? OMIKUJI_CHOICE : { ...OMIKUJI_CHOICE, question: "赛钱箱的一角贴着告示。\n「幻想御神签　为了幻想存续」\n每天限抽一次，请把钱放在这里。\n" + OMIKUJI_CHOICE.question };
+  if (values.length !== 1 || values[0] !== 1) return null;
   const branch = previewInteractiveBranch(ctx);
-  if (branch === 68) return SELF_DECIDED_FORTUNE;
-  if (branch === 108) return GUESS_FORTUNE;
-  return null;
+  if (branch === null) return null;
+  const prompt = branch === 68 ? SELF_DECIDED_FORTUNE : GUESS_FORTUNE;
+  const title = fortuneSlip(branch + 1)?.lines.slice(0, 3).join("\n") || `第${branch + 1}签`;
+  return { ...prompt, question: title + "\n" + prompt.question };
 }
 
 function setMoodMiracle(next: ReturnType<typeof cloneGameState>): void {
@@ -355,6 +357,8 @@ export const omikujiHandlerEntry: HandlerEntry = {
   },
   handler: (ctx) => {
     const next = cloneGameState(ctx.state);
+    const eligible = checkOmikujiEligible(ctx);
+    if (!eligible.ok) return { state: next, events: [], outcome: "blocked", failReason: eligible.reason };
     const previous = next.flagStore[FLAG_ID.おみくじ] ?? 0;
     const notice = (previous & BIT_NOTICE_READ) === 0 ? firstVisitNotice() : [];
     next.flagStore[FLAG_ID.おみくじ] = previous | BIT_NOTICE_READ;
@@ -394,14 +398,17 @@ export const omikujiHandlerEntry: HandlerEntry = {
       };
     }
 
-    pay(next, COST_OMIKUJI);
-    advanceTimeTicks(next, TIME_COST);
-    next.flagStore[FLAG_ID.おみくじ] = (next.flagStore[FLAG_ID.おみくじ] ?? 0) | BIT_TODAY_DRAWN;
-
     const boxRoll = ctx.rng.int(18);
     const slipNumber = ctx.rng.int(fortuneMaxNum()) + 1;
     const adIndex = ctx.rng.int(FORTUNE_ADS.length);
     const interactiveChoice = values[1];
+    const second = slipNumber === 69 ? SELF_DECIDED_FORTUNE : slipNumber === 109 ? GUESS_FORTUNE : undefined;
+    if (values[0] !== 1 || (second ? values.length !== 2 || !second.options.some(o => o.id === interactiveChoice) : values.length !== 1)) {
+      return { state: cloneGameState(ctx.state), events: [], outcome: "blocked",
+        failReason: { kind: "precondition", message: "神签选择尚未完成或已经失效。" } };
+    }
+    pay(next, COST_OMIKUJI);
+    next.flagStore[FLAG_ID.おみくじ] = (next.flagStore[FLAG_ID.おみくじ] ?? 0) | BIT_TODAY_DRAWN;
     // A fresh command starts with a neutral fortune correction. Individual
     // FORTUNE cases then overwrite it exactly like the upstream SELECTCASE.
     setTflag(next, TFLAG_ID.幸運補正, 0);
@@ -427,17 +434,11 @@ export const omikujiHandlerEntry: HandlerEntry = {
       ? slip.lines
       : [`第${slipNumber}签`, `签文资料未载入（对应角色编号 ${fortuneCharacterId(slipNumber)}）。`];
     const resultTexts = [
-      ...notice,
-      ...drawPrelude(boxRoll),
-      "看了看拿到的幻存神签的内容。",
-      "……",
-      `今日的幻存神签：第${slipNumber}签。`,
-      ...slipLines,
+      drawPrelude(boxRoll).join("\n"),
+      ["今日的幻存神签", ...slipLines].join("\n"),
       `签后广告时间：${FORTUNE_ADS[adIndex] ?? FORTUNE_ADS[0]}`,
-      ...branchLines,
-      `今日的运势：${dailyFortuneLabel(score)}（${score}）。`,
-      "再提醒一句：根据这个去行动吧",
-      ...(won ? ["……", ...refundLines(refundRoll ?? 0)] : []),
+      [...branchLines, `今日的运势：${dailyFortuneLabel(score)}（${score}）。`, "再提醒一句：根据这个去行动吧"].join("\n"),
+      ...(won ? [refundLines(refundRoll ?? 0).join("\n")] : []),
     ];
     const events = resultTexts.map((text) => {
       const tone = text.startsWith("签后广告时间")
@@ -451,11 +452,11 @@ export const omikujiHandlerEntry: HandlerEntry = {
         kind: "NARRATION" as const,
         timestamp: ctx.now(),
         text: replaceMasterName(text, ctx),
-        surface: "omikuji" as const,
+        ...(text === resultTexts[0] ? {} : { surface: "omikuji" as const }),
         tone,
       };
     });
 
-    return { state: next, events, outcome: "ok" as const };
+    return { state: next, events: [...events, ...advanceTimeTicks(next, TIME_COST)], outcome: "ok" as const };
   },
 };

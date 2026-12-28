@@ -1,52 +1,100 @@
-# Dependencies and build output
-node_modules/
-target/
-dist/
-.vite/
-*.tsbuildinfo
+# Original 4.980 project (directory, junction or symlink) and personal content
+/eratw-sub-modding-main
+/user-mods
+/user-assets/*
+!/user-assets/packs/
+!/user-assets/sheets/
+/user-assets/packs/*
+/user-assets/sheets/*
+!/user-assets/packs/kourindou-shopkeeper.json
+!/user-assets/sheets/kourindou-shopkeeper.png
+/saves/
+/save/
+*.sav
+*.sav.gz
+*.era
+*.sqlite*
+**/player-seed-save.json
 
-# Local environment and credentials
+# Credentials and local tools
 .env
 .env.*
-!.env.player
+!/web/.env.player
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*uuapi*.py
 .mcp.json
-
-# Tooling and editor state
+.npmrc
 .agents/
-.claude/
 .codex/
-AGENTS.md
-CLAUDE.md
+.claude/
+.hermes/
 .code-review-graph/
-.tmp-tools/
-.vs/
 .vscode/
+.idea/
+.vs/
+.tmp*/
 *.log
+logs/
+*.bak
+*.tmp
+*.sw?
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Local packaging output
-deploy/
-release/
+# Dependency and build output
+node_modules/
+target/
+.vite/
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+dist/
+dist-*/
+artifacts/
+/web/deploy/
+/web/modernization/
+/web/src-tauri/gen/
+/web/embedding.local/
+/web/public/kojo-vm/
+/web/app/game/kojo.bundle.json
+/web/app/game/*.native-dialogue.json
+!/web/app/game/suika-momo.native-dialogue.json
+!/web/app/game/hakurei-reimu.native-dialogue.json
+!/web/app/game/aunn-overseas-source.native-dialogue.json
+!/web/app/game/shared-counter.native-dialogue.json
+!/web/app/game/shared-event.native-dialogue.json
+!/web/app/game/shared-palam.native-dialogue.json
+!/web/app/game/shared-spevent.native-dialogue.json
+!/web/app/game/shared-mark.native-dialogue.json
+!/web/app/game/luna.native-dialogue.json
 
-# Development-only Kojo VM oracle shards (not used by the player bootstrap)
-web/public/kojo-vm/
-
-# Private development records and reproducible generated output
-modernization/.hermes/
-modernization/docs/
-modernization/fixtures/
-modernization/glossary/
-modernization/local-model-tasks/
-modernization/oracle/
-modernization/out/
-modernization/scenes/
-modernization/scripts/
-modernization/tests/
-skills/
-scripts/
-
-# Local one-off API probes must never carry credentials into a public branch
-**/*uuapi*.py
-**/test-uuapi-*.py
+# Local extraction and audit output. Keep required small reference inputs.
+/modernization/out/
+/modernization/incoming-bgi/
+/modernization/characters/*
+!/modernization/characters/_roles_meta.json
+/modernization/glossary/*.jsonl
+/modernization/docs/KOJO-*-COVERAGE.json
+/modernization/docs/KOJO-*-COVERAGE.md
+/modernization/docs/KOJO-EFFECT-CLASSIFICATION.md
+/modernization/docs/KOJO-CAPABILITY-INVENTORY.json
+/modernization/docs/KOJO-CAPABILITY-INVENTORY.md
+/modernization/docs/KOJO-ROSTER-ACCEPTANCE.json
+/modernization/docs/KOJO-ROSTER-ACCEPTANCE.md
+/modernization/docs/KOJO-FOUR-CHARACTER-CLOSURE.md
+/modernization/docs/STONE-CONTEST-TEXT-COVERAGE.md
+/modernization/docs/KOJO-*-MATRIX.json
+/modernization/docs/KOJO-*-CLOSURE.json
+/modernization/docs/STONE-*.json
+/modernization/docs/STATE-FIELD-USAGE.json
+/modernization/docs/KOJO-CATEGORY-ROUTES.json
+/emuera.em.doc-master-docs/
+/SillyTavernPresets-main/
+/demo-3d-kojo/

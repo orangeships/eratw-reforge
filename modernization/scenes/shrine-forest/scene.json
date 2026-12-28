@@ -1,0 +1,12 @@
+{
+  "id": "shrine-forest",
+  "location": "神社:鎮守之森",
+  "displayName": "博麗神社 鎮守之森",
+  "intro": "参道旁的镇守之森，林间道路通往三妖精之家。",
+  "exits": [
+    { "commandNo": 10773, "toLocation": "神社:参道", "label": "前往 参道" },
+    { "commandNo": 10774, "toLocation": "神社:三妖精之家・大廳", "label": "前往 三妖精之家" },
+    { "commandNo": 10805, "toLocation": "神社:温泉・脱衣所", "label": "前往 温泉" }
+  ],
+  "backgroundImage": "scenes/shrine-forest.webp"
+}

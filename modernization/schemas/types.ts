@@ -149,6 +149,37 @@ export interface StatusMessage {
  */
 export interface Narration {
   kind: "NARRATION";
+  /** Public, session-only check receipt in the dialogue reader. */
+  tableCheck?: true;
+  /** Session-only selected prose, separate from a character's speech. */
+  tableProse?: true;
+  /** COM496 reception at command time. null = unintelligible, absent = legacy/other prose.
+   * Weather stays in text. Other stations expose a separate public writing brief. */
+  radio?: {
+    weatherIntro: string;
+    airDate?: string;
+    schedule?: {
+      channel: "news" | "notice" | "letters";
+      hours: string;
+      nextStart?: string;
+    }[];
+    programs: {
+      channel: "news" | "notice" | "letters";
+      /** Only this field, never a quest title, objective or fallback script, goes to L1. */
+      brief?: string;
+      title: string;
+      script: string;
+      lead: string;
+      highlight?: string;
+    }[];
+  } | null;
+  /** Optional public outcome. Kept separate from successful command execution. */
+  commandResult?:
+    | { commandNo: 416; listenerId: number; instrument: string; grade: -1 | 0 | 1; part: number }
+    | { commandNo: 413; helperId: number; dish: string; quality: number; practice: boolean }
+    | { commandNo: 483; group?: { mode: "team" | "royale"; playerRank: number; targetRank: number }; playerWon: boolean; opponentId: number; rounds: number; playerLead: string; opponentLead: string }
+    | { commandNo: 480; playerWon: boolean; opponentId: number }
+    | { commandNo: 449; catcherId: number | null; species?: string };
   timestamp: number;
   /** The narrative line to display. */
   text: string;
@@ -165,7 +196,9 @@ export interface Narration {
    * the count-delta line in green via `SETCOLOR 0x00FF00` then the item's
    * 地文 introduction after a `DRAWLINE`).
    */
-  surface?: "omikuji" | "gather" | "diary" | "item-use" | "stall";
+  /** Distinguish a handover from a character using their own stock. */
+  npcItemAction?: "receive" | "consume";
+  surface?: "omikuji" | "gather" | "diary" | "item-use" | "stall" | "bug-report" | "player-change";
   /**
    * Structured COM406 page data. The fallback `text` remains printable in
    * minimal/history views; the immersive client uses this payload to render
@@ -182,6 +215,9 @@ export interface Narration {
     sequence?: number;
     /** Authored DIARY slot, distinct from the source page number. */
     authoredSlot?: number;
+    /** Only unlocked slot labels. Text and choices resolve on first open. */
+    authorId?: number;
+    contents?: readonly { slot: number; unread: boolean }[];
     unread?: boolean;
   };
   tone?: "plain" | "auspicious" | "ominous" | "notice";
@@ -205,7 +241,7 @@ export interface Narration {
    * `world-movement` keeps witnessed NPC arrivals/departures in AI fact context
    * even when they use the ambient display lane.
    */
-  origin?: "comf-fallback" | "counter" | "train-message" | "banquet" | "mark" | "world-movement";
+  origin?: "comf-fallback" | "counter" | "train-message" | "banquet" | "mark" | "world-movement" | "commission-reward";
 }
 
 /**
@@ -217,6 +253,10 @@ export interface Narration {
  */
 export interface DialogueLine {
   kind: "DIALOGUE_LINE";
+  /** Background activity speech is visible in the scene without opening a conversation. */
+  presentation?: "ambient";
+  /** Optional presentation metadata on transient speaker lines. */
+  performance?: import("./dialogue-performance.js").DialoguePerformance;
   timestamp: number;
   /** Whose mouth this comes from. 0 = MASTER; else chara num. */
   charaNum: number;
@@ -231,15 +271,19 @@ export interface DialogueLine {
   form?: string;
   /** Shell-only provenance marker. Authored lines omit it; AI text never
    *  changes state and remains distinguishable in UI/debug surfaces. */
-  origin?: "ai" | "counter" | "mark";
+  origin?: "ai" | "counter" | "mark" | "minigame";
   /** Validated AI continuation. A bound selection may supply narrative evidence;
    * it never enters the gameplay intent path or directly settles world effects. */
   aiChoice?: {
+    /** Bound by the game at publication, never read from provider JSON. */
+    diagonal?: 0 | 1;
     /** The current story this optional response addresses; not an execution grant. */
     storyArcId?: string;
     options: Array<{
       label: string;
-      lines: Array<{ text: string; form: "PRINTFORML" | "PRINTFORMDL" }>;
+      effects?: import("../runtime/state/dialogue-choice.js").ChoiceEffects;
+      action?: import("../runtime/agent/action-offers.js").AgentActionProposalV1;
+      lines: Array<{ text: string; form: "PRINTFORML" | "PRINTFORMDL"; performance?: import("./dialogue-performance.js").DialoguePerformance }>;
     }>;
   };
   /** Presentation hint; the deterministic event remains the authority. */
@@ -421,6 +465,8 @@ export interface IssueCommandIntent {
    * forwards it to `CommandContext.promptAnswer`. See `runtime/command/prompt.ts`.
    */
   promptAnswer?: import("../runtime/command/prompt.js").PromptAnswer;
+  /** Optional timed COM449 attempt. Omit for the original quick catch. */
+  netCast?: import("../runtime/state/bug-catching.js").NetCast;
 }
 
 export interface ProposeDialogueIntent {

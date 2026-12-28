@@ -9,12 +9,13 @@
  */
 
 import type { CommandContext, ExecCheck } from "../types.js";
-import { BASE_ID, CFLAG_ID, FLAG_ID, getMasterBase } from "../../state/settlement.js";
+import { BASE_ID, CFLAG_ID, FLAG_ID, TCVAR_ID, getMasterBase } from "../../state/settlement.js";
 import { computeShinchitsu } from "../../state/attitude.js";
 import { nemuke } from "../../state/nemuke.js";
 import { roomProps } from "../comable/room-props.js";
 import { hasPlace, PLACE_REST, PLACE_STUDY } from "../../world/place-flags.js";
-import { placeFlagsOf } from "../../world/location-predicates.js";
+import { homeFurnitureTier, ITEM_ID } from "../../state/items.js";
+import { isGapGuest, placeFlagsOf } from "../../world/location-predicates.js";
 import { canWaitHere } from "../../world/wait-spot.js";
 import type { ComfGate } from "./comf-def.js";
 import { COMABLE_GATES } from "./comable-gates.generated.js";
@@ -130,7 +131,8 @@ export function compileGate(
       if (gate.requiresTrainingRoom && !room.training) return block("这里无法进行训练。");
       // ROOMSETTING marks 神社:居間 as a study-capable room as well; rely on
       // the authoritative PLACE_STUDY bit without a location-name exception.
-      if (gate.requiresStudyRoom && !hasPlace(placeFlagsOf(ctx.state.master.location), PLACE_STUDY))
+      if (gate.requiresStudyRoom && !hasPlace(placeFlagsOf(ctx.state.master.location), PLACE_STUDY)
+          && !homeFurnitureTier(ctx.state, ITEM_ID.榉木桌椅) && !isGapGuest(ctx.state, 0))
         return block("这里不适合学习。");
       if (gate.requiresWaitSpot && !canWaitHere(ctx.state.master.location))
         return block("这里不适合等待。");
@@ -158,12 +160,14 @@ export function compileGate(
         event.kind === "banquet" &&
         event.phase === "active" &&
         event.participants.includes(ctx.target));
-      if (!banquet) return block("宴会还未正式开始。");
+      if (banquet?.kind !== "banquet") return block("宴会还未正式开始。");
+      if (ctx.state.master.location !== banquet.venue) return block("需要先到宴会场。");
+      if (t?.state.TCVAR[TCVAR_ID.泥酔]) return block("对方已经醉倒了。");
       if (cflag(CFLAG_ID.职种) !== 49) return block("对方没有在参加宴会。");
       if (cflag(CFLAG_ID.睡眠) !== 0) return block("对方正在睡觉。");
       if (cflag(CFLAG_ID.行动) !== 5) return block("对方尚未到宴会场。");
       if ((t?.state.BASE[BASE_ID.仕事量] ?? 0) <= 0) return block("对方已经结束宴会工作。");
-      if (t && banquet.kind === "banquet" && banquet.venue !== t.location) return block("对方不在宴会场地。");
+      if (t && banquet.venue !== t.location) return block("对方不在宴会场地。");
     }
     // 戦闘訓練 etc. blocked while target is in partner-led (逆推) H-mode.
     if (gate.notWhilePartnerLedH && cflag(CFLAG_ID.诶嘿嘿) === 2)

@@ -17,6 +17,7 @@
  * to the legacy flat picker's (same handler, same `runAction` decode).
  */
 
+import "./ascii/garden.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GameState } from "../../../modernization/runtime/state/index.js";
 import {
@@ -31,17 +32,11 @@ import {
   type FarmPlot,
 } from "../../../modernization/runtime/state/index.js";
 import { hasItem, itemCount } from "../../../modernization/runtime/state/items.js";
-import { weatherIndexNow, weatherName } from "../../../modernization/runtime/state/weather.js";
+import { hasPoolSprinkler } from "../../../modernization/runtime/state/pool.js";
+import { weatherIndexAtLocation, weatherName } from "../../../modernization/runtime/state/weather.js";
 import { useGameStateStore } from "../state/game-state-store.js";
 import { useSceneStore } from "../state/scene-store.js";
 import { pickOneAnswer } from "../../../modernization/runtime/command/prompt.js";
-
-/** The COMF470 weather gate the handler applies to plant/water/fertilize. */
-const WEATHER_GATE_OK = new Set([0, 1, 2, 3, 4, 6, 7]);
-
-function isBadWeather(index: number): boolean {
-  return !WEATHER_GATE_OK.has(index);
-}
 
 const STAGE_LABEL: Record<string, string> = {
   "": "空闲",
@@ -53,15 +48,32 @@ const STAGE_LABEL: Record<string, string> = {
   枯: "枯",
 };
 
-const STAGE_GLYPH: Record<string, string> = {
-  "": "·",
-  苗: "✿",
-  叶: "❀",
-  花: "❀",
-  果: "❀",
-  熟: "★",
-  枯: "✕",
-};
+function SeedBed({ plot, stage }: { plot: FarmPlot; stage: string }) {
+  const ripe = stage === "熟";
+  const wilted = stage === "枯";
+  const foliage = wilted ? "#96754c" : plot.dry ? "#bbb05c" : "#69b67b";
+  const fruit = ["#f38a62", "#b995e6", "#ffd168", "#95d4a1"][plot.type % 4];
+  return <svg className="seed-bed" viewBox="0 0 72 32" shapeRendering="crispEdges" aria-hidden="true">
+    <path d="M1 25h4v-3h62v3h4v5H1z" fill={plot.dry ? "#64412b" : "#47352b"} />
+    {Array.from({ length: 23 }, (_, i) => <rect key={i} x={4 + i * 3} y={23 + i * 7 % 6}
+      width="2" height="1" fill={plot.food && i % 3 === 0 ? "#f4cb73" : "#a47b53"} />)}
+    {stage && [14, 36, 58].map((x, i) => <g key={x} transform={`translate(${x} ${i === 1 ? 23 : 25})`}>
+      <g fill={foliage}>
+        <path d="M-1 0v-6h2v6zM-1-4h-5v-2h-2v-2h5v2h2zM1-3h4v-2h2v-2H3v2H1z" />
+        {!wilted && stage !== "苗" && <>
+          <path d="M-1-5v-10h2v10zM-1-9h-4v-2h-2v-4h4v2h2zM1-8v-4h3v-2h5v3H6v2H4v1z" />
+          <path fill="#b4db7a" d="M1-12h3v-2h5v1H5v2H1zM-7-15h4v2h-4z" />
+        </>}
+      </g>
+      {stage === "花" && <path fill="#f5e8bf" d="M-1-21h3v2h2v3H2v2h-3v-2h-2v-3h2z" />}
+      {(ripe || stage === "果") && <g transform={ripe ? undefined : "scale(.75)"}>
+        <path fill={ripe ? fruit : "#83a751"} d="M-3-21h6v2h2v5H3v2h-6v-2h-2v-5h2z" />
+        <rect x="-3" y="-19" width="2" height="2" fill="#fff4bb" />
+        <path fill={foliage} d="M-1-21h2v-2h3v2H2v1h-3z" />
+      </g>}
+    </g>)}
+  </svg>;
+}
 
 interface PlotCardProps {
   index: number;
@@ -69,7 +81,6 @@ interface PlotCardProps {
   seedlingCounts: ReadonlyMap<number, number>;
   hasWater: boolean;
   hasFertilizer: boolean;
-  dryWeather: boolean;
   enabled: boolean;
   onPlant: (plotIndex: number, seedlingId: number) => void;
   onWater: (plotIndex: number) => void;
@@ -79,12 +90,13 @@ interface PlotCardProps {
 }
 
 function PlotCard(props: PlotCardProps) {
-  const { index, plot, seedlingCounts, hasWater, hasFertilizer, dryWeather, enabled } = props;
+  const { index, plot, seedlingCounts, hasWater, hasFertilizer, enabled } = props;
   const stage = growthStage(plot);
   const isEmpty = plot.type <= 0;
   const withered = !isEmpty && isWithered(plot);
   const harvestable = !isEmpty && canHarvest(plot);
   const needsWater = !isEmpty && plot.dry > 0;
+  const progress = Math.max(0, Math.min(10, Math.trunc(plot.grow)));
   const [pickerOpen, setPickerOpen] = useState(false);
 
   if (!enabled) {
@@ -96,10 +108,11 @@ function PlotCard(props: PlotCardProps) {
         aria-disabled="true"
       >
         <header>
-          <h3>畑{index}</h3>
+          <h3>畦 · {"一二三四五"[index]}</h3>
           <span className="farm-plot__status">未开垦</span>
         </header>
-        <p className="farm-plot__hint">採集Lv 不足</p>
+        <SeedBed plot={plot} stage="" />
+        <p className="farm-plot__hint">{index === 4 ? "预留地块" : "采集等级不足"}</p>
       </article>
     );
   }
@@ -112,17 +125,21 @@ function PlotCard(props: PlotCardProps) {
       data-stage={stage}
     >
       <header>
-        <h3>畑{index}</h3>
-        <span className="farm-plot__visual" aria-hidden="true">{STAGE_GLYPH[stage] ?? "·"}</span>
+        <h3>畦 · {"一二三四五"[index]}</h3>
+        <span className="farm-plot__status">{harvestable ? "◆ 可收" : needsWater ? "▽ 缺水" : "· · ·"}</span>
       </header>
+      <SeedBed plot={plot} stage={stage} />
       <div className="farm-plot__body">
         <strong className="farm-plot__crop">{isEmpty ? "空地" : plot.name}</strong>
         <span className="farm-plot__stage">{STAGE_LABEL[stage] ?? stage}</span>
+        {!isEmpty && <span aria-hidden="true" className="farm-growth">
+          {"▰".repeat(progress)}{"▱".repeat(10 - progress)}
+        </span>}
         {!isEmpty && (
           <ul className="farm-plot__stats">
-            <li>生長 {plot.grow}</li>
-            <li>乾燥 {plot.dry}{needsWater ? " ⚠" : ""}</li>
-            <li>経過 {plot.days} 日</li>
+            <li>生长 {plot.grow}</li>
+            <li>干燥 {plot.dry}{needsWater ? " ⚠" : ""}</li>
+            <li>经过 {plot.days} 日</li>
             <li>肥料 {plot.food ? "✓" : "—"}</li>
           </ul>
         )}
@@ -136,8 +153,6 @@ function PlotCard(props: PlotCardProps) {
             type="button"
             className="farm-plot__btn farm-plot__btn--plant"
             data-testid={`farm-plant-${index}`}
-            disabled={dryWeather}
-            title={dryWeather ? "恶劣天气无法种植" : undefined}
             onClick={() => setPickerOpen((value) => !value)}
           >
             种苗
@@ -149,8 +164,8 @@ function PlotCard(props: PlotCardProps) {
                 type="button"
                 className="farm-plot__btn farm-plot__btn--water"
                 data-testid={`farm-water-${index}`}
-                disabled={!hasWater || dryWeather}
-                title={!hasWater ? "还没有打水" : dryWeather ? "恶劣天气无法浇水" : undefined}
+                disabled={!hasWater}
+                title={!hasWater ? "还没有打水" : undefined}
                 onClick={() => props.onWater(index)}
               >
                 浇水
@@ -180,8 +195,8 @@ function PlotCard(props: PlotCardProps) {
                 type="button"
                 className="farm-plot__btn farm-plot__btn--fertilize"
                 data-testid={`farm-fertilize-${index}`}
-                disabled={!hasFertilizer || dryWeather}
-                title={!hasFertilizer ? "没有肥料" : dryWeather ? "恶劣天气无法施肥" : undefined}
+                disabled={!hasFertilizer}
+                title={!hasFertilizer ? "没有肥料" : undefined}
                 onClick={() => props.onFertilize(index)}
               >
                 施肥
@@ -205,7 +220,6 @@ function PlotCard(props: PlotCardProps) {
                   type="button"
                   className="farm-plot__picker-btn"
                   data-testid={`farm-seedling-${index}-${seedlingId}`}
-                  disabled={dryWeather}
                   onClick={() => {
                     props.onPlant(index, seedlingId);
                     setPickerOpen(false);
@@ -240,16 +254,17 @@ function summarizeEvent(event: { kind: string; text?: string }): string | null {
 function FarmScreen({ state }: { state: GameState }) {
   const applyIntentAction = useGameStateStore((s) => s.applyIntentAction);
   const pendingPrompt = useGameStateStore((s) => s.pendingPrompt);
+  const cancelPrompt = useGameStateStore((s) => s.cancelPrompt);
   const setFarmScreenOpen = useGameStateStore((s) => s.setFarmScreenOpen);
   const setScreen = useSceneStore((s) => s.setScreen);
 
   const farm = getFarm(state);
   const enabled = plotCount(state);
-  const hasWater = Boolean(state.varWater);
+  const sprinkler = hasPoolSprinkler(state);
+  const hasWater = Boolean(state.varWater) || sprinkler;
   const hasFertilizer = hasItem(state, FARM_ITEM.肥料);
   const hasGardenKit = hasItem(state, FARM_ITEM.園芸用品一式);
-  const weatherIndex = weatherIndexNow(state.time);
-  const dryWeather = isBadWeather(weatherIndex);
+  const weatherIndex = weatherIndexAtLocation(state, state.master.location);
   const weatherLabel = weatherName(weatherIndex);
 
   const seedlingCounts = useMemo(() => {
@@ -271,6 +286,9 @@ function FarmScreen({ state }: { state: GameState }) {
 
   const dispatch = useCallback(
     (optionId: string) => {
+      // This screen dispatches self actions. Retire the old menu first so
+      // the next render can recompute the available actions after settlement.
+      if (spec) cancelPrompt();
       applyIntentAction({
         kind: "ISSUE_COMMAND",
         actor: 0,
@@ -278,7 +296,7 @@ function FarmScreen({ state }: { state: GameState }) {
         promptAnswer: pickOneAnswer(optionId),
       });
     },
-    [applyIntentAction],
+    [applyIntentAction, cancelPrompt, spec],
   );
 
   const exit = useCallback(() => {
@@ -319,7 +337,7 @@ function FarmScreen({ state }: { state: GameState }) {
 
   return (
     <main
-      className={`farm-screen${dryWeather ? " farm-screen--bad-weather" : ""}`}
+      className="farm-screen"
       data-testid="farm-screen"
       data-weather-index={weatherIndex}
     >
@@ -330,12 +348,11 @@ function FarmScreen({ state }: { state: GameState }) {
         </div>
         <div className="farm-screen__weather">
           <span data-testid="farm-weather-label">天气：{weatherLabel}</span>
-          {dryWeather && <em className="farm-screen__weather-warn">恶劣天气 · 暂缓种/浇/肥</em>}
         </div>
         <button type="button" onClick={exit} data-testid="farm-exit">退出</button>
       </header>
 
-      <section className="farm-screen__grid" data-testid="farm-grid">
+      <section className="farm-screen__grid" aria-label="五畦菜园" data-testid="farm-grid">
         {Array.from({ length: 5 }, (_, index) => (
           <PlotCard
             key={index}
@@ -344,7 +361,6 @@ function FarmScreen({ state }: { state: GameState }) {
             seedlingCounts={seedlingCounts}
             hasWater={hasWater}
             hasFertilizer={hasFertilizer}
-            dryWeather={dryWeather}
             enabled={index < enabled}
             onPlant={(plotIndex, seedlingId) => dispatch(`plant:${plotIndex}:${seedlingId}`)}
             onWater={(plotIndex) => dispatch(`water:${plotIndex}`)}
@@ -357,8 +373,8 @@ function FarmScreen({ state }: { state: GameState }) {
 
       <footer className="farm-screen__footer">
         <div className="farm-screen__resources">
-          <span data-testid="farm-resource-water">打水：{hasWater ? "✓" : "—"}</span>
-          <span data-testid="farm-resource-fertilizer">肥料：{hasFertilizer ? "✓" : "—"}</span>
+          <span data-testid="farm-resource-water">{sprinkler ? "喷淋装置" : "打水"}：{hasWater ? "✓" : "—"}</span>
+          <span data-testid="farm-resource-fertilizer">肥料：{hasFertilizer ? "✓" : "—"} ×{itemCount(state, FARM_ITEM.肥料)}</span>
           <span>苗：{seedlingCounts.size > 0 ? [...seedlingCounts.keys()].map((id) => SEEDLINGS.find((e) => e.seedlingId === id)?.seedlingName).join("、") : "—"}</span>
         </div>
         {hasHarvestAll && (
@@ -392,7 +408,6 @@ export interface FarmSpec {
   hasFertilizer: boolean;
   ownedSeedlings: number;
   weatherIndex: number;
-  dryWeather: boolean;
   canHarvestAll: boolean;
 }
 
@@ -400,14 +415,13 @@ export function deriveFarmSpec(state: GameState): FarmSpec {
   const enabled = plotCount(state);
   const farm = getFarm(state);
   const canHarvestAll = farm.slice(0, enabled).some((p) => p.type > 0 && canHarvest(p));
-  const weatherIndex = weatherIndexNow(state.time);
+  const weatherIndex = weatherIndexAtLocation(state, state.master.location);
   return {
     enabledPlots: enabled,
-    hasWater: Boolean(state.varWater),
+    hasWater: Boolean(state.varWater) || hasPoolSprinkler(state),
     hasFertilizer: hasItem(state, FARM_ITEM.肥料),
     ownedSeedlings: SEEDLINGS.filter((e) => hasItem(state, e.seedlingId)).length,
     weatherIndex,
-    dryWeather: isBadWeather(weatherIndex),
     canHarvestAll,
   };
 }

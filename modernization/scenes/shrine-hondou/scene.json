@@ -1,0 +1,19 @@
+﻿{
+  "id": "shrine-hondou",
+  "location": "神社:本堂",
+  "displayName": "博麗神社 本堂",
+  "intro": "烛火摇曳，木香淡淡。",
+  "exits": [
+    {
+      "commandNo": 10717,
+      "toLocation": "神社:賽銭箱",
+      "label": "前往 賽銭箱"
+    },
+    {
+      "commandNo": 10737,
+      "toLocation": "神社:土間",
+      "label": "前往 土間"
+    }
+  ],
+  "backgroundImage": "scenes/shrine-hondou.webp"
+}

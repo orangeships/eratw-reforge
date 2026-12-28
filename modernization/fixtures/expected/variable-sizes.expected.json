@@ -1,0 +1,12 @@
+{
+  "_comment": "Reference shape only — generatedAt is omitted (set at runtime). Tests inline-assert against this structure.",
+  "source": "fixtures/inputs/csv/variable-sizes.fixture.csv",
+  "count": 5,
+  "entries": [
+    { "name": "DAY",    "size": 100 },
+    { "name": "MONEY",  "size": 500 },
+    { "name": "ITEM",   "size": 1000 },
+    { "name": "FLAG",   "size": 10000 },
+    { "name": "TARGET", "size": 200 }
+  ]
+}

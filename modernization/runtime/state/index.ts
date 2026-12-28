@@ -311,6 +311,8 @@ export {
   danmakuBossMeterVisible,
   danmakuPhaseCount,
   danmakuPhaseLabel,
+  danmakuTrainingFrames,
+  danmakuTwinOffset,
   DANMAKU_PATTERNS,
   isRealtimeDanmakuTarget,
   patternForTarget,
@@ -328,6 +330,7 @@ export {
   type DanmakuPatternDefinition,
   type DanmakuPhaseDefinition,
 } from "./danmaku-game.js";
+export { danmakuConfigForCommand } from "./danmaku-progress.js";
 export {
   COMMISSION_MAX_SLOTS,
   COMMISSION_PROGRESS,

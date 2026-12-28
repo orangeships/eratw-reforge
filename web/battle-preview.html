@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>斗虫对战 · 实机预览</title>
+    <!-- The real in-game style sheet: --era-mono, #000 ground, house palette. -->
+    <link rel="stylesheet" href="/app/game/ascii/ascii-ui.css" />
+    <link rel="stylesheet" href="/battle-preview.css" />
+  </head>
+  <body>
+    <div class="ascii-ui preview">
+      <header class="preview__head">
+        <h1>斗虫对战 · 实机预览</h1>
+        <p class="preview__hint">
+          使用游戏本体的 <code>ascii-ui.css</code> 与 <code>runtime/state</code> 渲染，非另做一套样式。
+          <span id="stats"></span>
+        </p>
+      </header>
+      <main id="stage" class="preview__stage"></main>
+      <footer class="preview__foot">
+        <span>Space / ↓ 下一帧　·　Home 回开场　·　A 自动播放</span>
+      </footer>
+    </div>
+    <script type="module" src="/battle-preview.ts"></script>
+  </body>
+</html>

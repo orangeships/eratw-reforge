@@ -1,0 +1,38 @@
+{
+  "id": "koumakan-lakeside",
+  "location": "霧之湖:湖畔",
+  "displayName": "霧之湖 湖畔",
+  "intro": "雾之湖的湖畔，湖面飘着厚厚的雾气，能见度极低。",
+  "exits": [
+    {
+      "commandNo": 13008,
+      "toLocation": "紅魔館",
+      "label": "前往 正門"
+    },
+    {
+      "commandNo": 13077,
+      "toLocation": "廃洋館:廃洋館・入口",
+      "label": "前往 廃洋館・入口"
+    },
+    {
+      "commandNo": 13090,
+      "toLocation": "霧之湖:蕾蒂的冰屋",
+      "label": "前往 蕾蒂的冰屋"
+    },
+    {
+      "commandNo": 13092,
+      "toLocation": "霧之湖:琪露諾的冰屋",
+      "label": "前往 琪露諾的冰屋"
+    },
+    {
+      "commandNo": 13094,
+      "toLocation": "霧之湖:大妖精の棲家",
+      "label": "前往 大妖精の棲家"
+    },
+    {
+      "commandNo": 13096,
+      "toLocation": "霧之湖:霧之湖",
+      "label": "前往 霧之湖"
+    }
+  ]
+}

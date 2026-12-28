@@ -1,0 +1,10 @@
+{
+  "id": "shrine-onsen",
+  "location": "神社:温泉",
+  "displayName": "博麗神社 温泉",
+  "intro": "露天温泉，水汽蒸腾，能望见远处的山林。",
+  "exits": [
+    { "commandNo": 10803, "toLocation": "神社:温泉・脱衣所", "label": "返回 脱衣所" }
+  ],
+  "backgroundImage": "scenes/shrine-onsen.webp"
+}

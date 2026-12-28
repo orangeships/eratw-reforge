@@ -1,0 +1,10 @@
+{
+  "id": "shrine-ruins-warehouse",
+  "location": "神社:夢幻遺跡・倉庫",
+  "displayName": "夢幻遺跡 倉庫",
+  "intro": "遗迹的仓库，存放着各种备品。",
+  "exits": [
+    { "commandNo": 10833, "toLocation": "神社:夢幻遺跡・二階通路", "label": "返回 二階通路" }
+  ],
+  "backgroundImage": "scenes/shrine-ruins-warehouse.webp"
+}

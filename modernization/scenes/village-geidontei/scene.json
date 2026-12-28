@@ -1,0 +1,18 @@
+{
+  "id": "village-geidontei",
+  "location": "人間之里:鯢呑亭",
+  "displayName": "人間之里 鯢呑亭",
+  "intro": "西大街的鯢呑亭，食客推杯换盏，热闹非凡。",
+  "exits": [
+    {
+      "commandNo": 12078,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    },
+    {
+      "commandNo": 12127,
+      "toLocation": "人間之里:美宵的房間",
+      "label": "前往 美宵的房間"
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+;============================================================================
+; dump-state.erb  —  golden-trace oracle dump tool  (modernization A-track)
+;
+; This is a TOOL for the modernization oracle, NOT part of upstream eratw.
+; It is additive and read-only w.r.t. game state (it only reads variables and
+; writes one text file). Workflow + verification notes: see README.md.
+;
+; USAGE
+;   1. Copy this file into the eratw ERB directory (e.g. ERB/_oracle/).
+;   2. Trigger @DUMP_STATE from the game — bind it to a debug command, call it
+;      from the 幻想乡之主 debug menu, or add a one-off `CALL DUMP_STATE` at a
+;      breakpoint in your turn loop.
+;   3. It writes ONE single-line dump to text9901.sav in the save directory.
+;   4. Send that file to the modernization harness (parseDump in load-golden.ts).
+;
+; @DUMP_STATE_TO_STR builds the dump string into RESULTS (the eraTW string
+; return register) WITHOUT writing any file. Both the manual @DUMP_STATE
+; snapshot and the trace-state.erb recorder call it, so the dump format is
+; defined in exactly one place.
+;
+; FORMAT (single line — no newlines, to dodge SAVETEXT newline handling):
+;   records separated by '#', fields by '|':
+;     META|eraVer=..|label=..      TIME|<n>   DAY|<n>   MONEY|<n>
+;     C|<charaNum>                 (0 = master; opens a character block)
+;     <NS>|<id>|<value>            (BASE/MAXBASE/ABL/TALENT/EXP/CFLAG/TCVAR/
+;                                   PALAM/MARK/EX/EQUIP — non-zero entries only)
+;
+; ====== VERIFY-IN-EMUERA (confirm before trusting the output) ===============
+;  [V1] SAVETEXT signature. Assumed `SAVETEXT <string>, <fileNo>` → writes to
+;       text<fileNo>.sav in the save dir. Some builds use `SAVETEXT(str, no)`
+;       or a different file-number-to-name mapping. If nothing is written,
+;       check the config "Usable extension in LOADTEXT and SAVETEXT" and adjust.
+;  [V2] Single-string length. The whole dump is built into one string and
+;       written in one SAVETEXT. With ~30 charas it may be large; if it gets
+;       truncated, split per chara (write text9901, text9902, … one chara each)
+;       and concatenate the files before parsing.
+;  [V3] Character designation. `BASE:C:i` uses C = REGISTER INDEX (0..CHARANUM-1)
+;       and NO:C = that slot's charaNum (the CSV id). This matches eratw's own
+;       `FOR LOCAL,1,CHARANUM` loops; verify the player is NO==0 (= our master).
+;  [V4] eraVer source. GAMEBASE_VERSION may not be the right system var in your
+;       build; the label is cosmetic — hand-edit the META record if needed.
+;============================================================================
+
+;--- build the single-line dump into RESULTS (no file I/O) -----------------
+; SCOPE: by default dumps only MASTER(0) + TARGET — the two characters a command
+; actually mutates. Dumping all 168 registered charas iterates CFLAG(10000) +
+; TALENT(1000) + TCVAR(10000) per chara → millions of empty iterations → ~15s
+; "infinite loop" warning. Master+target covers ~95% of command diffs. Set
+; G_ORACLE_DUMP_ALL = 1 (oracle-vars.ERH) for a full 168-chara snapshot.
+@DUMP_STATE_TO_STR
+; LOCALS/C/i/v are Emuera-predefined locals (no declaration needed). sz is ours.
+#DIM sz
+#DIM didTarget
+
+LOCALS '= ""
+;--- meta + scalars ---------------------------------------------------------
+LOCALS '= LOCALS + "META|eraVer=" + TOSTR(GAMEBASE_VERSION) + "|label=manual#"
+LOCALS '= LOCALS + "TIME|" + TOSTR(TIME) + "#"
+LOCALS '= LOCALS + "DAY|" + TOSTR(DAY) + "#"
+LOCALS '= LOCALS + "MONEY|" + TOSTR(MONEY) + "#"
+
+;--- character loop: master(0) + target (or all 168 if G_ORACLE_DUMP_ALL) ---
+didTarget = 0
+FOR C, 0, CHARANUM
+	; Default scope: skip everyone except master(0) and TARGET.
+	IF !G_ORACLE_DUMP_ALL
+		IF C != 0 && NO:C != TARGET
+			CONTINUE
+		ENDIF
+		; Avoid dumping TARGET twice if TARGET == 0 (master).
+		IF C != 0 && NO:C == TARGET
+			didTarget = 1
+		ENDIF
+	ENDIF
+	LOCALS '= LOCALS + "C|" + TOSTR(NO:C) + "#"
+
+	;-- BASE
+	sz = VARSIZE("BASE")
+	FOR i, 0, sz
+		v = BASE:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "BASE|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- MAXBASE
+	sz = VARSIZE("MAXBASE")
+	FOR i, 0, sz
+		v = MAXBASE:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "MAXBASE|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- ABL
+	sz = VARSIZE("ABL")
+	FOR i, 0, sz
+		v = ABL:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "ABL|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- TALENT
+	sz = VARSIZE("TALENT")
+	FOR i, 0, sz
+		v = TALENT:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "TALENT|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- EXP
+	sz = VARSIZE("EXP")
+	FOR i, 0, sz
+		v = EXP:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "EXP|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- CFLAG
+	sz = VARSIZE("CFLAG")
+	FOR i, 0, sz
+		v = CFLAG:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "CFLAG|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- TCVAR
+	sz = VARSIZE("TCVAR")
+	FOR i, 0, sz
+		v = TCVAR:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "TCVAR|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- PALAM
+	sz = VARSIZE("PALAM")
+	FOR i, 0, sz
+		v = PALAM:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "PALAM|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- MARK
+	sz = VARSIZE("MARK")
+	FOR i, 0, sz
+		v = MARK:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "MARK|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- EX
+	sz = VARSIZE("EX")
+	FOR i, 0, sz
+		v = EX:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "EX|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+	;-- EQUIP
+	sz = VARSIZE("EQUIP")
+	FOR i, 0, sz
+		v = EQUIP:C:i
+		SIF v != 0
+			LOCALS '= LOCALS + "EQUIP|" + TOSTR(i) + "|" + TOSTR(v) + "#"
+	NEXT
+NEXT
+
+RESULTS '= LOCALS
+RETURN
+
+;--- thin wrapper: build + write the snapshot file --------------------------
+@DUMP_STATE
+CALL DUMP_STATE_TO_STR
+;[V1] verify SAVETEXT signature if nothing is written
+SAVETEXT RESULTS, 9901
+PRINTL [oracle] state dumped to text9901.sav  (send this file to the harness)

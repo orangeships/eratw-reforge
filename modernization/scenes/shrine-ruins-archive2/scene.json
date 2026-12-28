@@ -1,0 +1,9 @@
+{
+  "id": "shrine-ruins-archive2",
+  "location": "神社:夢幻遺跡・第二資料室",
+  "displayName": "夢幻遺跡 第二資料室",
+  "intro": "遗迹的第二资料室，尘封的卷宗堆满书架。",
+  "exits": [
+    { "commandNo": 10831, "toLocation": "神社:夢幻遺跡・二階通路", "label": "返回 二階通路" }
+  ]
+}

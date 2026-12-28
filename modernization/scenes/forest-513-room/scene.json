@@ -1,0 +1,13 @@
+{
+  "id": "forest-513-room",
+  "location": "魔理沙宅:魔理沙宅・研究部屋",
+  "displayName": "魔理沙宅 魔理沙宅・研究部屋",
+  "intro": "魔理沙宅:魔理沙宅・研究部屋。",
+  "exits": [
+    {
+      "commandNo": 50033,
+      "toLocation": "魔理沙宅:魔理沙宅・居間",
+      "label": "前往 魔理沙宅・居間"
+    }
+  ]
+}

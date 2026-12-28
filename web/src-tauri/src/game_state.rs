@@ -189,8 +189,8 @@ mod tests {
 
     #[test]
     fn project_root_hash_is_deterministic() {
-        let h1 = project_root_hash(r"F:\mattest\self-llm\claude playground\aigame\eratw-sub-modding-main");
-        let h2 = project_root_hash(r"F:\mattest\self-llm\claude playground\aigame\eratw-sub-modding-main");
+        let h1 = project_root_hash(r"D:\Games\eraTW test\eratw-sub-modding-main");
+        let h2 = project_root_hash(r"D:\Games\eraTW test\eratw-sub-modding-main");
         assert_eq!(h1, h2);
         assert!(!h1.is_empty());
         assert_eq!(h1.len(), 16, "16 hex chars expected; got {:?}", h1);
@@ -220,7 +220,7 @@ mod tests {
     fn validate_project_root_accepts_typical_paths() {
         assert!(validate_project_root(r"F:\foo").is_ok());
         assert!(validate_project_root("/home/user/project").is_ok());
-        assert!(validate_project_root(r"C:\Users\user\AppData\Roaming\eratw").is_ok());
+        assert!(validate_project_root(r"C:\Test Profiles\Sample User\AppData\Roaming\eratw").is_ok());
     }
 
     #[test]

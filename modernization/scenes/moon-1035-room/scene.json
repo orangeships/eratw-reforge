@@ -1,0 +1,18 @@
+{
+  "id": "moon-1035-room",
+  "location": "绵月亭:中庭",
+  "displayName": "绵月亭 中庭",
+  "intro": "绵月亭:中庭。",
+  "exits": [
+    {
+      "commandNo": 100071,
+      "toLocation": "绵月亭:一階回廊",
+      "label": "前往 一階回廊"
+    },
+    {
+      "commandNo": 100072,
+      "toLocation": "绵月亭:四阿",
+      "label": "前往 四阿"
+    }
+  ]
+}

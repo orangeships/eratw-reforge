@@ -1,0 +1,33 @@
+{
+  "id": "chitei-931-room",
+  "location": "旧都:大街",
+  "displayName": "旧都 大街",
+  "intro": "旧都:大街。",
+  "exits": [
+    {
+      "commandNo": 90061,
+      "toLocation": "旧都:地霊殿前",
+      "label": "前往 地霊殿前"
+    },
+    {
+      "commandNo": 90062,
+      "toLocation": "旧都:後街",
+      "label": "前往 後街"
+    },
+    {
+      "commandNo": 90063,
+      "toLocation": "旧都:酒場",
+      "label": "前往 酒場"
+    },
+    {
+      "commandNo": 90064,
+      "toLocation": "旧都:空屋",
+      "label": "前往 空屋"
+    },
+    {
+      "commandNo": 90065,
+      "toLocation": "旧都:街道",
+      "label": "前往 街道"
+    }
+  ]
+}

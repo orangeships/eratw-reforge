@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "id": "lost-book",
+  "title": "借来的书",
+  "premise": "一位朋友弄丢了借来的书。她想请玩家一起去人间之里的旧书摊问问，玩家也可以拒绝。到达之后只确认线索，不虚构购买或同行已经发生。",
+  "roles": ["伙伴"],
+  "places": ["神社", "村里"],
+  "start": "opening",
+  "scenes": [
+    {
+      "id": "opening",
+      "place": "神社",
+      "participants": ["伙伴"],
+      "trigger": { "kind": "immediate" },
+      "graph": {
+        "start": "notice",
+        "nodes": [
+          { "id": "notice", "kind": "narration", "text": "她似乎有件事情想说，几次望向你，又把话咽了回去。", "next": "end" },
+          { "id": "end", "kind": "end", "outcome": "noticed", "summary": "也许可以找她聊聊。" }
+        ]
+      },
+      "transitions": [{ "when": { "kind": "outcome", "id": "noticed" }, "next": "invitation" }]
+    },
+    {
+      "id": "invitation",
+      "place": "神社",
+      "participants": ["伙伴"],
+      "trigger": { "kind": "dialogue", "speaker": "伙伴" },
+      "hooks": [
+        {
+          "id": "ask",
+          "speaker": "伙伴",
+          "objective": "告诉玩家借来的书弄丢了，询问是否愿意去旧书摊问问；不要替玩家接受或宣称已同行。",
+          "relationship": { "minTrust": 0, "maxRebellion": 1 },
+          "fallback": ["我把借来的书弄丢了……人间之里的旧书摊也许有线索。你愿意帮我问问吗？"],
+          "completion": "player-response",
+          "responses": [
+            { "id": "accept", "label": "去旧书摊问问", "result": "accept", "lines": ["谢谢。那就拜托你了。"] },
+            { "id": "decline", "label": "这次帮不了忙", "result": "reject", "lines": ["没关系，我再想别的办法。"] }
+          ]
+        }
+      ],
+      "transitions": [
+        { "when": { "kind": "hook", "id": "ask", "status": "resolved" }, "next": "bookstall" },
+        { "when": { "kind": "hook", "id": "ask", "status": "declined" }, "next": "declined" }
+      ]
+    },
+    {
+      "id": "bookstall",
+      "place": "村里",
+      "participants": [],
+      "trigger": { "kind": "arrival", "place": "村里" },
+      "graph": {
+        "start": "stall",
+        "nodes": [
+          { "id": "stall", "kind": "narration", "text": "旧书摊上堆着几摞书，其中一本封面的颜色与她描述的相近。", "next": "look" },
+          { "id": "look", "kind": "choice", "question": "要仔细看看吗？", "options": [
+            { "id": "inspect", "label": "看看书名", "next": "found" },
+            { "id": "leave", "label": "先离开", "next": "left" }
+          ] },
+          { "id": "found", "kind": "end", "outcome": "lead-found", "summary": "确实是同名的书。你找到了值得回去告诉她的线索。" },
+          { "id": "left", "kind": "end", "outcome": "left", "summary": "这条线索暂时还没有得到确认。" }
+        ]
+      }
+    },
+    {
+      "id": "declined",
+      "place": "神社",
+      "participants": ["伙伴"],
+      "trigger": { "kind": "immediate" },
+      "graph": {
+        "start": "silence",
+        "nodes": [
+          { "id": "silence", "kind": "narration", "text": "她没有继续追问，只是又想起了那本书。", "next": "end" },
+          { "id": "end", "kind": "end", "outcome": "declined", "summary": "这次的请求就此结束。" }
+        ]
+      }
+    }
+  ]
+}

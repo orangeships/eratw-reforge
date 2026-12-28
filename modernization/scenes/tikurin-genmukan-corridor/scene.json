@@ -1,0 +1,33 @@
+{
+  "id": "tikurin-genmukan-corridor",
+  "location": "夢幻館:廊下",
+  "displayName": "夢幻館 廊下",
+  "intro": "梦幻馆的廊道，连接各个房间。",
+  "exits": [
+    {
+      "commandNo": 14141,
+      "toLocation": "夢幻館:夢月私室",
+      "label": "前往 夢月私室"
+    },
+    {
+      "commandNo": 14142,
+      "toLocation": "夢幻館:幻月私室",
+      "label": "前往 幻月私室"
+    },
+    {
+      "commandNo": 14143,
+      "toLocation": "夢幻館:生活間",
+      "label": "前往 生活間"
+    },
+    {
+      "commandNo": 14144,
+      "toLocation": "夢幻館:幽香私室",
+      "label": "前往 幽香私室"
+    },
+    {
+      "commandNo": 14145,
+      "toLocation": "夢幻館:大堂",
+      "label": "前往 大堂"
+    }
+  ]
+}

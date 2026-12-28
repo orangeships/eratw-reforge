@@ -1,0 +1,10 @@
+{
+  "id": "shrine-aunn-home",
+  "location": "神社:阿吽の棲家",
+  "displayName": "博麗神社 阿吽の棲家",
+  "intro": "境内一侧的守护兽住处。这里可以望见鸟居和参拜道，阿吽随时留意着来客。",
+  "exits": [
+    { "commandNo": 10759, "toLocation": "神社:境内", "label": "前往 境内" }
+  ],
+  "backgroundImage": "scenes/shrine-aunn-home.webp"
+}

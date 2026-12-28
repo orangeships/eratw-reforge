@@ -1,0 +1,15 @@
+{
+  "id": "shrine-ruins-corridor",
+  "location": "神社:夢幻遺跡・一階通路",
+  "displayName": "夢幻遺跡 一階通路",
+  "intro": "梦幻遗迹的一层通路，通往梦美与千百合的房间。",
+  "exits": [
+    { "commandNo": 10787, "toLocation": "神社:夢幻遺跡前", "label": "前往 遺跡前" },
+    { "commandNo": 10788, "toLocation": "神社:夢美私室", "label": "前往 夢美私室" },
+    { "commandNo": 10790, "toLocation": "神社:千百合私室", "label": "前往 千百合私室" },
+    { "commandNo": 10813, "toLocation": "神社:夢幻遺跡・洗面所", "label": "前往 洗面所" },
+    { "commandNo": 10819, "toLocation": "神社:夢幻遺跡・食堂兼談話室", "label": "前往 食堂" },
+    { "commandNo": 10823, "toLocation": "神社:夢幻遺跡・二階通路", "label": "前往 二階通路" }
+  ],
+  "backgroundImage": "scenes/shrine-ruins-corridor.webp"
+}

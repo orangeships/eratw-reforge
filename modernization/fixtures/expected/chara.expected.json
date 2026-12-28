@@ -1,0 +1,17 @@
+{
+  "_comment": "Reference shape only — generatedAt is omitted (set at runtime). Single-character fixture; real Chara/ directory returns 168+ entries.",
+  "source": "fixtures/inputs/csv/chara.fixture.csv",
+  "count": 1,
+  "entries": [
+    {
+      "fileName": "chara.fixture.csv",
+      "id": 0,
+      "fields": {
+        "番号": "0",
+        "名前": "Fixture",
+        "呼び名": "Fixture",
+        "性別": "0"
+      }
+    }
+  ]
+}

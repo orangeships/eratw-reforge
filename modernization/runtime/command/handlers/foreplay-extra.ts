@@ -46,6 +46,7 @@ import type { GameState, CharaSlot } from "../../state/game-state.js";
 import type { CommandContext, HandlerEntry } from "../types.js";
 import { cloneGameState } from "../../state/game-state.js";
 import { applySourceCheck, settleSourcePalam } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import {
   ABL_ID,
   BASE_ID,
@@ -129,7 +130,7 @@ export const comf19HandlerEntry: HandlerEntry = {
     }
 
     // Normal branch. DOWNBASE 気力 30 (bare = TARGET).
-    target.state.BASE[BASE_ID.気力] = (target.state.BASE[BASE_ID.気力] ?? 0) - 30;
+    const targetCosts = payBaseCosts(target, { [BASE_ID.気力]: 30 });
 
     const loveExp = target.state.EXP[EXP_ID.愛情経験] ?? 0;
     const favor = target.state.CFLAG[CFLAG_ID.好感度] ?? 0;
@@ -167,7 +168,7 @@ export const comf19HandlerEntry: HandlerEntry = {
     target.state.TCVAR[TCVAR_ID.ＦＫ喪失] = 1;
 
     settleSourcePalam(next, master, master, masterSources);
-    const settled = applySourceCheck(next, ctx.target, targetSources, 0);
+    const settled = applySourceCheck(next, ctx.target, targetSources, 0, 0, { target: targetCosts });
 
     return {
       state: next,
@@ -414,8 +415,7 @@ export const comf25HandlerEntry: HandlerEntry = {
     }
 
     // Normal branch. DOWNBASE 体力 120 / 気力 250 (bare = TARGET).
-    target.state.BASE[BASE_ID.体力] = (target.state.BASE[BASE_ID.体力] ?? 0) - 120;
-    target.state.BASE[BASE_ID.気力] = (target.state.BASE[BASE_ID.気力] ?? 0) - 250;
+    const targetCosts = payBaseCosts(target, { [BASE_ID.体力]: 120, [BASE_ID.気力]: 250 });
 
     let sources: Record<number, number> = {
       [SOURCE_ID.快Ｖ]: isVirgin ? 60 : 100,
@@ -441,7 +441,7 @@ export const comf25HandlerEntry: HandlerEntry = {
     target.state.EXP[EXP_ID.Ｖ経験] = (target.state.EXP[EXP_ID.Ｖ経験] ?? 0) + 1;
     master.state.EXP[EXP_ID.手淫経験] = (master.state.EXP[EXP_ID.手淫経験] ?? 0) + 1;
 
-    const settled = applySourceCheck(next, ctx.target, sources, 0);
+    const settled = applySourceCheck(next, ctx.target, sources, 0, 0, { target: targetCosts });
     return {
       state: next,
       events: [

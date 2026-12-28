@@ -1,0 +1,18 @@
+{
+  "id": "village-yaoya",
+  "location": "人間之里:八百屋",
+  "displayName": "人間之里 八百屋",
+  "intro": "八百屋的蔬菜堆得像小山，店员正吆喝着今日特价。",
+  "exits": [
+    {
+      "commandNo": 12020,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12050,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    }
+  ]
+}

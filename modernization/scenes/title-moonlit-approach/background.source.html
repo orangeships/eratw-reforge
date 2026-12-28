@@ -1,0 +1,615 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>月下参道 · 标题场景源</title>
+<script>
+const CW = 6, CH = 10, FONT = "bold 10.5px Consolas, monospace";
+class Grid {
+  constructor(W, H) {
+    this.W = W; this.H = H;
+    this.c = Array(W * H).fill(" ");
+    this.f = new Array(W * H); this.t = new Array(W * H);
+  }
+  set(x, y, glyph, color, effect = 0) {
+    const index = y * this.W + x;
+    this.c[index] = glyph; this.f[index] = color; this.t[index] = effect;
+  }
+}
+class Light { black = true; }
+const lerp = (a, b, t) => a + (b - a) * t;
+function shade(color, scale) { return color.map(channel => Math.round(channel * scale)); }
+function grain(x, y, salt = 0) {
+  let bits = Math.imul(x + 7, 374761393) ^ Math.imul(y + 19, 668265263) ^ Math.imul(salt, 1274126177);
+  bits = Math.imul(bits ^ (bits >>> 13), 1274126177);
+  return ((bits ^ (bits >>> 16)) >>> 0) / 4294967296;
+}
+
+
+// Moonlit approach, looking uphill. The gate and distant sanctuary
+// share an axis between columns 99 and 100. Lamplight falls across the steps.
+const pearl = [247, 227, 202], stone = [172, 145, 134], night = [105, 76, 73];
+const ivory = [255, 246, 212], amber = [255, 174, 81], red = [239, 72, 53];
+const pink = [255, 166, 178], mauve = [155, 68, 91], bark = [118, 77, 80];
+const mix = (a,b,t) => a.map((v,i) => Math.round(lerp(v,b[i],t)));
+const clamp = t => Math.min(1,Math.max(0,t));
+
+function paintLandscape(grid) {
+  function put(x,y,ch,c,tag=0) {
+    x = Math.round(x); y = Math.round(y);
+    if (x>=0 && x<grid.W && y>=0 && y<grid.H) grid.set(x,y,ch,c,tag);
+  }
+  function text(x,y,s,c,tag=0) {
+    for (let i=0;i<s.length;i++) put(x+i,y,s[i],c,tag);
+  }
+  function center(cx,y,s,c,tag=0) {
+    text(cx-(s.length-1)/2,y,s,c,tag);
+  }
+  function line(x,y,u,v,ch,c) {
+    const n = Math.max(Math.abs(u-x),Math.abs(v-y),1);
+    for (let i=0;i<=n;i++) put(lerp(x,u,i/n),lerp(y,v,i/n),ch,c);
+  }
+  function wisp(x,y,length,c) {
+    for (let i=0;i<length;i++) {
+      const t = Math.sin(Math.PI*(i+.5)/length);
+      put(x+i,y,t<.17?".":t<.49?"-":t<.8?"~":"=",shade(c,.3+Math.round(t*5)*.14));
+    }
+  }
+
+  // Sparse constellations on either side of the wordmark. A broken,
+  // stippled aureole only near the limb keeps the black sky intact.
+  for (let y=1;y<34;y++) for (let x=4;x<196;x++) {
+    if (y<24 && x>=60 && x<140) continue;
+    const f=grain(x,y,83);
+    if (f<.034) put(x,y,f<.003?"*":f<.008?"+":".",shade(pearl,f<.008?1:.42+.5*grain(x,y,2)),2);
+  }
+  for (const [x,y] of [[52,4],[58,12],[142,15],[153,9],[33,26],[168,20]]) {
+    text(x-1,y,"-+-",shade(stone,.86));
+    put(x,y-1,".",pearl); put(x,y+1,"'",stone); put(x,y,"*",ivory,2);
+  }
+
+  // The lunar maria form islands of ochre ink. The rim uses punctuation
+  // at different baselines to round off the top and corners of the disc.
+  const moonRadius=(x,y)=>Math.hypot(x-40.5,(y-15.4)*CH/CW);
+  for (let y=3;y<=28;y++) for (let x=17;x<=69;x++) {
+    const u=x-40.5, v=(y-15.4)*CH/CW, r=moonRadius(x,y);
+    const speck=grain(x,y,21);
+    if (r>16.5) {
+      const t=clamp(1-(r-16.5)/9);
+      if (speck<t*t*.82 && x<60) put(x,y,t>.88?":":".",shade(pearl,t*.82));
+      continue;
+    }
+    let sea=0;
+    for(const [a,b,w,h] of [[-10,-5,6,6],[-6,-10,5,4],[-2,-6,3,2],[-11,1,4,4],
+      [5,-7,4,3],[9,-4,4,4],[12,1,2,3],[4,4,5,3],[-3,2,2,2]]) {
+      sea=Math.max(sea,1-((u-a)/w)**2-((v-b)/h)**2);
+    }
+    const depth=clamp(sea*1.6+.43*speck-.3);
+    const c=mix(ivory,amber,clamp(depth*.36+(v+10)/116));
+    let ch=depth>.84?"*":depth>.46?"%":speck<.045?"%":"#";
+    if (r>15.4) {
+      if (Math.abs(v)>13) ch=v<0?".":"'";
+      else if (Math.abs(v)>8) ch=u*v>0?"/":"\\";
+      else ch=u<0?"(":")";
+    }
+    put(x,y,ch,r>15.4?ivory:shade(c,1-depth*.18));
+  }
+  for(const [x,y,n,t] of [[13,12,22,.66],[23,13,9,.54],[48,18,12,.72],[23,21,16,.62],[27,22,16,.72],[38,24,21,.62]]) wisp(x,y,n,shade(pearl,t));
+  for (const [x,y,n,t] of [[121,24,26,.58],
+    [90,30,23,.65],[121,29,10,.5],[64,30,23,.62],[74,31,20,.92],[56,32,28,.56],
+    [145,22,24,.46],[159,21,16,.32]]) wisp(x,y,n,shade(pearl,t));
+
+  // Snow ridge: hand-placed summits, long ribs of snow falling down the
+  // moon-facing slopes and a second, darker ridge across their feet.
+  function range(peaks,base,c) {
+    for(let i=1;i<peaks.length;i++) {
+      const [a,h]=peaks[i-1], [b,k]=peaks[i];
+      const face=(k-h)*(100-a)>0, ch=k>h?"\\":"/";
+      for(let x=a;x<b;x++) {
+        const y=Math.round(lerp(h,k,(x-a)/(b-a))+.7*(grain(x,0,5)-.5));
+        for(let j=0;j<base-y;j++) {
+          const vein=grain(x+(k>h?-j:j),i,4);
+          const value=clamp(1-j/(base-y));
+          const lit=(face?1:.64)*value;
+          put(x,y+j,j===0?(h===k?"_":ch):j<4 && vein>.53?ch:vein>.72?":":".",
+            shade(c,lit*(j===0?1.32:.28+vein*.51)));
+        }
+      }
+    }
+  }
+  range([[0,30],[29,34],[37,29],[42,31],[47,30],[51,29],[54,27],[57,27],[74,30],[79,32],
+    [85,41],[110,42],[117,36],[123,32],[126,33],[133,30],[143,34],[165,26],[172,29],[180,24],[200,32]],46,stone);
+  for(const [i,s] of ["           _..----.._","         ./_ / / \\\\ \\\\_.","       ./' /  /|  '\\   '-.",
+    "     ./  .'/ / |\\  '._  \\ '--.","   .'  .''  /   |  \\  '-. '._","  '  .'   .'     \\  '.    '   '-."].entries()) {
+    for(let j=0;j<s.length;j++) if(s[j]!==" ") put(40+j,27+i,s[j],shade(pearl,(j<14?.63:1)*(1-i*.106)));
+  }
+  range([[0,30],[24,32],[37,38],[47,34],[52,35],[56,34],[73,40],[95,45],[124,39],[140,35],
+    [156,33],[165,37],[171,35],[200,32]],51,night);
+  for(const [x,y,w] of [[31,31,18],[34,32,29],[45,33,21],[52,34,26],[108,36,36],[146,31,28],[154,30,11]]) {
+    wisp(x,y,w,shade(stone,.67));
+  }
+
+  // A slender silhouette on the eastern ridge. The eaves get wider and
+  // the windows warmer on each storey, separated by a line of black.
+  const spire=151;
+  for(const [j,s] of ["+","|","o","-+-","/^\\"].entries()) center(spire,11+j,s,j===2?amber:pearl);
+  for(let floor=0;floor<5;floor++) {
+    const y=16+floor*4, w=3+floor;
+    center(spire,y,"/".padStart(w,"_")+"|"+"\\".padEnd(w,"_"),stone);
+    center(spire,y+1,"\\_".padEnd(w+3,"=")+"+"+"_/".padStart(w+3,"="),shade(pearl,.81));
+    center(spire,y+2,"'"+"-".repeat(2*w+1)+"'",shade(night,1.32));
+    center(spire,y+3,"|"+" #".repeat(w-1)+" |",shade(amber,.72+floor*.04));
+  }
+
+  center(spire,36,"/==================\\",night);
+  // Overlapping cedar silhouettes close off the valley under the gate.
+  function cedar(x,y,h,w,c) {
+    for(let j=0;j<h;j++) {
+      const r=Math.round(w*(j+.2)/h*(1-(h-j-1)%4*.19));
+      for(let i=-r;i<=r;i++) {
+        const edge=Math.abs(i)===r;
+        const ch=!r?(j===0?"^":"|"):edge?(i<0?"/":"\\"):!i?"|":(j%4===0?"'":" ");
+        put(x+i,y+j,ch,shade(c,(edge?1:.46)*(i*(100-x)>0?1:.69)));
+      }
+    }
+  }
+  for (let x=0;x<200;x+=3+Math.floor(grain(x,0,7)*4)) {
+    const y=Math.round(38+grain(x,0)*6-Math.abs(x-100)*.078);
+    cedar(x,y,55-y,5,shade(stone,.43));
+  }
+  for(const [x,y,w] of [[19,42,38],[39,43,32],[64,44,26],[110,42,29],[132,41,55],[152,40,23]]) {
+    wisp(x,y,w,shade(stone,.56));
+  }
+  for (let x=0;x<200;x+=4+Math.floor(grain(x,1,7)*5)) {
+    const y=Math.round(46+grain(x,1)*6-Math.abs(x-100)*.115);
+    cedar(x,y,61-y,6,shade(stone,.34));
+  }
+
+  // Open the woods behind the shide, leaving a pocket of mist
+  // between the nearest trees and the little building on the summit.
+  for(let x=83;x<=116;x++) {
+    const h=52-Math.abs(x-99.5)*.44+grain(x,0)*1.6;
+    for(let y=38;y<=h;y++) {
+      const ridge=y>h-1;
+      put(x,y,ridge?(x<100?"\\":"/"):(grain(x,y)<.33?".":" "),shade(stone,ridge?.45:.24));
+    }
+  }
+  wisp(77,44,17,shade(pearl,.42)); wisp(83,45,23,shade(stone,.65));
+  wisp(101,47,21,shade(stone,.8)); wisp(96,48,17,shade(pearl,.48));
+  for (const [x,y] of [[88,43],[97,46],[108,44],[102,43],[113,42],[95,48],[99,44],[91,46],[104,49]]) put(x,y,".",pearl,2);
+
+
+  // The shrine at the end of the approach, seen between the two posts.
+  for(const [j,s] of [
+    "       __/\\__       ",
+    "    __/./||\\.\\__    ",
+    "\\__/__./_||_\\.__\\__/",
+    " '================' ",
+    "  |##|[|  |]|##|  ",
+    "  |##|[|  |]|##|  ",
+    " _|__|_|__|_|__|_ ",
+    " /--------------\\ ",
+  ].entries()) center(99.5,53+j,s,[stone,night,stone,bark,amber,amber,bark,stone][j]);
+  for(const x of [94,104]) {
+    text(x,57,"##",ivory,1);
+    text(x,58,"##",amber,1);
+  }
+  for (const side of [-1,1]) {
+    for(const [d,y] of [[12,58],[15,60],[30,60]]) {
+      const x=99.5+side*d;
+      center(x,y-1,"/--\\",stone);
+      // Keep the last pair beside the menu steady, even in the animated plate.
+      center(x,y,"##",amber,y>=60 && d<20 ? 0 : 1);
+      center(x,y+1,"||",bark);
+    }
+  }
+
+  // Long shadows, flat treads and narrow risers. Joint spacing and the
+  // width of the coping grow together. Keep the inset menu in shadow.
+  const spread=y=>22+(y-61)*2.35;
+  const steps=[61,62,64,66,69,73,78,84];
+  for(let row=0;row<steps.length-1;row++) {
+    const y0=steps[row], y1=steps[row+1];
+    for(let y=y0;y<Math.min(y1,grid.H);y++) {
+      const w=Math.round(spread(y)), j=y-y0;
+      for(let i=-w;i<w;i++) {
+        const x=100+i, d=Math.abs(i+.5), t=(w-d)/w;
+        const joint=Math.floor(d+(row%2)*w/7)%Math.round(w/3.2)===0;
+        const spill=clamp(1-t*3)*clamp(1-Math.abs(y-70)/10);
+        const lit=(.19+.81*clamp((d-9)/14))*(.88+.12*Math.cos(i*.24+row));
+        const stain=grain(x>>2,y,61);
+        const c=mix(pearl,amber,spill);
+        if(j===0) put(x,y,joint?"+":stain>.67?"=":"-",shade(c,lit*(.63+.18*stain)));
+        else if(j===1) put(x,y,joint?"|":stain>.75?":":"-",shade(stone,lit*.41));
+        else if(joint) put(x,y,i<0?"/":"\\",shade(stone,lit*.7));
+        else if(grain(x,y)<.23) put(x,y,stain>.7?"_":".",shade(c,lit*.3));
+      }
+      for(const side of [-1,1]) {
+        const edge=99.5+side*(w+.5), size=5+Math.round((y-59)*.26);
+        for(let k=0;k<size+3;k++) {
+          const seam=j===0 && row%2===0;
+          const rim=k===0 || k===size;
+          const glyph=rim?(side<0?"/":"\\"):seam?"-":k>size?":":k===1?"=":grain(y,k)<.42?".":" ";
+          const col=mix(pearl,amber,clamp(1-Math.abs(y-69)/5)*.79);
+          put(edge+k*side,y,glyph,shade(col,k===0?.93:k===size?.67:seam?.48:k>size?.18:.36));
+        }
+      }
+    }
+  }
+  // Pools of fallen petals collect against the curbs.
+  for(let y=63;y<80;y++) for(const sign of [-1,1]) for(let j=0;j<21;j++) {
+    const n=grain(j,y,sign);
+    if (n>.43-j*.021) continue;
+    const x=99.5+sign*(spread(y)-j);
+    put(x,y,"'.,*"[Math.floor(grain(j,y,41)*4)],shade(pink,.45+n));
+  }
+
+
+  // Kasagi and shimaki. The two exposed end grain caps turn upwards,
+  // while the shadow under the eaves stays continuous across the sky.
+  for(let x=60;x<=139;x++) {
+    const d=Math.abs(x-99.5);
+    const y=25-Math.round(4.5*(d/40)**4);
+    const end=d>36, ch=x<100?"\\":"/";
+    for(let j=0;j<6;j++) put(x,y+j," ",night);
+    put(x,y,end?ch:"_",ivory);
+    put(x,y+1,end?ch:"=",end?amber:pearl);
+    if(d<39) put(x,y+2,d>35?ch:d>28?"=":x%5===0?"|":":",shade(stone,d>35?1.16:.63));
+    if(d<38) put(x,y+3,d>34?ch:"=",shade(red,.93));
+    if(d<37) put(x,y+4,d>34?ch:"-",shade(red,.51));
+    if(d<36) put(x,y+5,x%4===0?"'":" ",shade(amber,.56));
+  }
+
+  // Paired vermilion posts are cylindrical, inward-leaning, with metal
+  // collars and weathered stone sockets. The hot edge faces the paper lamps.
+  for(const sign of [-1,1]) {
+    const shaft="|::%##||";
+    const pigment=[pink,red,red,red,red,mix(red,amber,.21),red,amber];
+    const falloff=[.85,.42,.6,.81,1,.94,.82,1];
+    for(let y=30;y<59;y++) {
+      const x=99.5+sign*(y<39?19:y<51?20:y<58?21:22);
+      const lit=.74+.26*clamp(1-Math.abs(35-y)/15)+.12*clamp(1-Math.abs(57-y)/4);
+      const cast=y===32||y===37 ? .57 : 1;
+      for(let i=0;i<shaft.length;i++) {
+        put(x+sign*(i-3.5),y,shaft[i],shade(pigment[i],falloff[i]*lit*cast));
+      }
+    }
+    const a=99.5+sign*19;
+    center(a,30,"[==========]",red);
+    center(a,31," '--------' ",shade(amber,.76));
+    const b=99.5+sign*22;
+    center(b,59,"[========]",shade(amber,.75));
+    center(b,60,"|::====::|",night);
+    center(b,61,"|:|    |:|",stone);
+    center(b,62,"/==========\\",pearl);
+    center(b,63,"[__|::::::|__]",shade(stone,.87));
+    center(b,64,"'------------'",night);
+  }
+  center(99.5,34,"["+"=".repeat(54)+"]",shade(red,1.13));
+  center(99.5,35,"'"+"=".repeat(52)+"'",shade(red,.79));
+  center(99.5,36,"-".repeat(52),shade(red,.44));
+  for(const x of [77,122]) center(x,34,"<+>",amber);
+  for(const [j,s] of [".========.","|| /  \\ ||","||< () >||","|| \\  / ||","'========'"].entries()) {
+    center(99.5,30+j,s,j===0||j===4?amber:ivory);
+  }
+
+  // Two braided strands and four folded shide, bright against the cedars.
+  for(let x=83;x<=116;x++) {
+    const d=(x-99.5)/16.5, y=37+2.3*(1-d*d);
+    put(x,y,x%2?"/":"=",shade(ivory,.91));
+    put(x,y+1,x%2?"'":"/",shade(amber,.66));
+  }
+  for(const x of [86,93,104,111]) {
+    const y=(x<90 || x>110)?39:40;
+    text(x,y," /|",ivory); text(x,y+1,"/Z ",pearl); text(x,y+2," / ",ivory);
+  }
+  for(const x of [66,133]) {
+    const rows=["|","|","o","_===_",".'~~~'.","(#####)","(#####)","(#####)","'.___.'","'==='","!","'|'",":"];
+    for(const [j,s] of rows.entries()) center(x,28+j,s,[stone,pearl,amber,red,amber,red,amber,red,amber,red,amber,red,red][j]);
+    for(let j=0;j<3;j++) center(x,33+j,j===1?"#@@@#":"*###*",j===1?ivory:amber,1);
+  }
+
+
+  // Cherries in three planes: the far bank, the old wood, then spring growth.
+  // Each tuft is built around its own highlight, with a broken edge and
+  // smaller florets stepping down into the shadow.
+  const rosewood = [148, 63, 86], blush = [255, 207, 212];
+  const bloomInk = [
+    [72, 32, 42], rosewood, [198, 84, 110], [247, 128, 150], pink, blush, ivory,
+  ];
+  const petals = ["...'","',:.",":+.'","*+*:", "*o*+", "**+*", "*+**"];
+  function tuft(cx,cy,r,level) {
+    const seed = cx*grid.H + cy;
+    const rows=Math.ceil(r*CW/CH);
+    for(let dy=-rows;dy<=rows;dy++) for(let dx=-r-1;dx<=r+1;dx++) {
+      const x=cx+dx, y=cy+dy;
+      const u=dx/r, v=dy*CH/(r*CW);
+      const h=grain(x,y,seed), lip=grain(x>>1,y,seed+1);
+      const edge=Math.hypot(u,v)+.28*(lip-.5)+.24*(h-.5);
+      if(edge>.95 || h<.12) continue;
+      const light=1.07-Math.hypot(u+(x<100?-.24:.24),v+.35)*.55;
+      if (x<60 && moonRadius(x,y)<17.1) continue;
+      const i=Math.floor(clamp(light*level+(h-.44)*.29)*6);
+      put(x,y,petals[i][Math.floor(grain(x,y,11)*4)],bloomInk[i]);
+    }
+  }
+  function sprays(level,points) {
+    for(const [x,y,r] of points) tuft(x,y,r,level);
+  }
+  sprays(.35,[
+    [2,5,11],[11,1,8],[14,10,7],[6,15,7],[4,21,10],[15,24,7],
+    [8,31,9],[5,38,6],[13,40,8],[3,48,13],[13,53,7],[26,48,6],
+    [32,51,9],[38,50,6],[51,49,4],[57,50,4],[53,52,4],
+    [149,4,6],[161,3,9],[170,7,9],[179,4,9],[193,2,12],[195,12,10],
+    [183,15,9],[195,23,10],[177,26,7],[191,31,12],[198,40,7],
+    [175,35,6],[167,42,9],[148,47,7],[141,52,4],[166,53,9],[195,54,9],
+  ]);
+  sprays(.59,[
+    [5,7,10],[12,5,7],[22,5,7],[34,2,8],[41,3,4],
+    [3,18,9],[12,14,5],[20,12,4],[16,21,5],[6,27,6],
+    [29,29,5],[34,28,5],[26,38,4],[39,36,5],[52,36,5],
+    [3,37,9],[6,46,7],[10,49,4],[33,43,6],[46,45,6],[52,46,4],
+    [147,5,6],[154,4,6],[160,8,4],[168,12,6],[183,9,6],[192,5,8],
+    [181,20,5],[169,20,4],[190,20,7],[196,28,7],[178,30,5],
+    [168,34,5],[173,40,4],[161,39,6],[147,41,6],[190,45,5],
+    [198,49,8],[166,50,6],[158,51,4],[179,53,5],
+  ]);
+  // Bough points are [column, row, radius in column widths]. Project
+  // onto each segment in display space. Keeping the deepest stroke at
+  // a fork joins both silhouettes without a seam across the bark.
+  const wood=new Map();
+  function bough(...points) {
+    for(let i=1;i<points.length;i++) {
+      const [x0,y0,w0]=points[i-1], [x1,y1,w1]=points[i];
+      const dx=x1-x0, dy=(y1-y0)*CH/CW, squared=dx*dx+dy*dy;
+      const r=Math.ceil(Math.max(w0,w1));
+      for(let y=Math.min(y0,y1)-r;y<=Math.max(y0,y1)+r;y++) {
+        for(let x=Math.min(x0,x1)-r;x<=Math.max(x0,x1)+r;x++) {
+          const a=x-x0, b=(y-y0)*CH/CW;
+          const t=clamp((a*dx+b*dy)/squared);
+          const depth=lerp(w0,w1,t)-Math.hypot(a-t*dx,b-t*dy);
+          if(depth<0 || x<0 || y<0 || x>=grid.W || y>=grid.H) continue;
+          const key=y*grid.W+x;
+          if(wood.has(key) && wood.get(key).depth>depth) continue;
+          const pen=Math.abs(dx)>2.5*Math.abs(dy)?"_":
+            Math.abs(dy)>3.5*Math.abs(dx)?"|":dx*dy>0?"\\":"/";
+          wood.set(key,{x,y,depth,pen});
+        }
+      }
+    }
+  }
+
+  // Left: a bent trunk opens just under the moon. The longest branch
+  // carries its weight horizontally, then turns towards the steps.
+  bough([-4,74,8],[4,62,7],[14,53,6],[16,49,5.8],[15,46,5],[12,43,5],[13,40,4.4],[15,38,4],[20,34,3.75],[21,31,3],[25,28,2],[31,26,1.5],[34,26,.8]);
+  bough([14,40,3.7],[12,35,3],[8,28,3],[8,23,2.7],[16,16,2],[15,12,1.6],[9,7,.9],[7,1,.6]);
+  bough([9,27,2],[18,24,1.8],[20,20,1.25],[23,15,.7]);
+  bough([16,17,1.7],[18,11,1.3],[24,7,1],[32,5,.8],[40,2,.6]);
+  bough([9,29,2],[4,23,1.5],[0,15,.7]);
+  bough([18,36,3],[26,34,2.6],[32,35,2],[38,33,1.6],[43,34,1.4],[48,36,1],[56,35,.7]);
+  bough([31,35,1.3],[37,31,1],[42,30,.6]);
+  bough([42,35,1.1],[45,39,.7],[50,41,.7]);
+  bough([14,53,3.8],[24,46,3],[30,44,2.2],[36,45,1.6],[44,43,1.1],[53,44,.7]);
+  bough([23,46,1.8],[27,41,1.2],[33,39,.7]);
+  bough([30,44,1.3],[34,48,.9],[40,49,.6]);
+  bough([11,56,2.7],[7,49,2],[0,45,1]);
+
+  bough([4,62,2],[5,57,1.8],[2,54,.9]);
+  bough([19,32,1.5],[17,28,1],[14,27,.7]);
+
+  // Right: arch over the spire, leaving a window around its finial.
+  bough([203,76,9],[192,63,7],[186,54,6],[178,50,5],[176,47,5],[176,44,4.6],[179,41,4.1],[183,37,3.8],[185,33,3.3],[185,29,3],[182,23,2.5],[179,17,2.5],[173,13,2],[169,10,1.8],[164,9,1.2],[157,5,.8],[146,5,.6]);
+  bough([181,41,3],[176,36,2.4],[177,31,2],[173,28,1.6],[167,26,.8]);
+  bough([179,47,3.3],[170,42,2.7],[164,41,2.1],[157,42,1.7],[149,40,1.1],[141,41,.7]);
+  bough([165,41,1.6],[163,37,1],[166,32,.7]);
+  bough([157,42,1.4],[153,46,.9],[146,47,.6]);
+  bough([186,55,3],[173,54,2.6],[166,50,1.6],[160,49,1],[155,50,.7]);
+  bough([184,53,2.9],[190,47,2.3],[193,40,1.9],[199,37,.8]);
+  bough([186,31,2.5],[195,25,1.6],[200,15,.9]);
+  bough([182,23,2.4],[186,14,2.1],[184,9,1.4],[179,4,.9],[178,-1,.6]);
+  bough([184,14,1.7],[192,9,1.3],[201,6,.7]);
+  bough([180,17,1.5],[170,19,1.1],[164,17,.7]);
+  bough([167,10,1.1],[161,11,.7],[158,15,.6]);
+
+  bough([20,50,2],[21,46,1],[20,43,.65]);
+  bough([18,25,1.3],[24,24,.8],[28,21,.7]);
+  bough([30,7,1],[38,4,.85],[47,5,.6],[54,3,.6]);
+  bough([161,8,1.2],[154,7,.9],[150,6,.8],[145,7,.8],[142,10,.7]);
+  bough([191,35,1.2],[194,29,1],[190,24,.6]);
+  bough([176,36,1.1],[171,36,.9],[166,32,.8]);
+  bough([10,56,2],[17,53,1.4],[22,51,1],[27,52,.6]);
+  bough([169,51,1.5],[168,54,1],[172,56,.7]);
+
+  const rim=[239,161,127], cut=[173,97,83];
+  const grainEdge=mix(bark,cut,.45), grainShadow=shade(bark,.55);
+  for(const [i,{x,y,depth,pen}] of wood) {
+    const side=x<100?1:-1;
+    const lit=!wood.has(i+side) || !wood.has(i-grid.W);
+    const dark=!wood.has(i-side) || !wood.has(i+grid.W);
+    const split=Math.floor(depth*1.1+Math.sin(y*.45)*.61);
+    const glyph=lit||dark||split===1||split===4?pen:split===3?" ":split===2?":":".";
+    put(x,y,glyph,lit?rim:dark?cut:split===1?grainEdge:grainShadow);
+  }
+  sprays(1,[
+    [14,1,10],[25,2,7],[30,5,5],[40,1,6],[48,3,4],[54,3,3],[19,7,4],
+    [8,11,6],[13,10,4],[6,17,5],[19,16,4],[23,15,3],
+    [11,20,6],[17,23,3],[23,23,3],[4,26,7],[13,29,4],
+    [30,27,4],[39,26,4],[45,26,3],[37,29,4],[42,29,3],
+    [4,36,8],[8,34,4],[27,32,4],[31,32,5],[46,35,4],[52,33,4],[56,34,4],[40,33,3],
+    [6,42,6],[1,46,7],[27,42,5],[30,40,4],[41,42,5],[48,42,4],[54,45,4],
+    [31,47,4],[35,49,4],[7,52,7],[22,53,4],[26,52,3],[35,50,3],
+    [147,5,5],[144,6,4],[149,7,3],[154,2,6],[163,4,6],[172,6,7],[184,1,8],
+    [162,10,5],[158,12,3],[179,9,5],[189,11,6],[195,8,8],
+    [195,16,7],[191,17,4],[186,18,5],[166,16,4],[170,17,4],[177,21,4],
+    [165,25,4],[172,25,6],[197,26,8],[187,27,5],[176,29,4],
+    [194,33,6],[199,38,7],[168,32,4],[173,34,3],[160,39,4],[151,39,5],[143,40,4],
+    [171,45,3],[154,44,4],[148,46,4],[142,48,4],[166,48,5],[160,48,3],
+    [193,43,7],[190,50,3],[199,53,8],[170,55,5],[158,52,3],
+  ]);
+
+  // Catch the moon on a few five-petal blossoms in the foreground.
+  for(const [x,y] of [
+    [16,6],[28,5],[42,2],[12,18],[19,20],[33,27],[30,33],[50,33],
+    [9,41],[27,41],[48,42],[12,52],[151,5],[163,8],[172,5],[189,11],
+    [168,17],[170,25],[187,27],[145,40],[158,40],[167,48],[146,47],[192,43]
+  ]) {
+    text(x-1,y-1,".*.",blush);
+    put(x-1,y,"*",pink); put(x,y,"o",ivory); put(x+1,y,"*",pink);
+    text(x-1,y+1,"' '",pink);
+  }
+
+  // Stone revetments, tussocks of silvergrass and the return of the fence.
+  for(const side of [-1,1]) {
+    const at=d=>99.5+side*d;
+    for(let d=31;d<94;d++) {
+      const base=Math.round(57+(d-31)*.14+grain(d,side)*2);
+      const end=Math.min(79,60+Math.round((d-26)/2.35));
+      for(let y=base;y<=end;y++) {
+        const f=grain(d,y,side), k=grain(d>>2,y>>1);
+        const g=y===base?"/":f>.92?"'":f<.19?".":f<.22?",":" ";
+        put(at(d),y,g,shade(stone,.28+.3*k));
+      }
+    }
+    for(let d=29;d<=53;d++) {
+      const y=Math.round(56+(d-29)*.16), x=at(d);
+      if (d%7===1) {
+        for(let j=-1;j<=4;j++) center(x,y+j,j<0?"<>":"||",j<1?pearl:night);
+      } else {
+        put(x,y,"=",shade(pearl,.69)); put(x,y+2,"-",stone);
+      }
+    }
+    for(const [d,y] of [[37,62],[62,66],[76,70],[84,74],[94,73],[71,76],[86,80]]) {
+      const x=at(d);
+      center(x,y-1,"_.---.__",shade(stone,.76));
+      center(x,y,"./  .  : '-.",shade(stone,.52));
+      center(x,y+1,"'----------'",night);
+    }
+    for(const [d,y,h] of [[69,64,5],[87,71,7],[91,73,5],[75,73,5],[80,78,8],[96,78,6],[64,71,3]]) {
+      const x=at(d);
+      for(let i=-2;i<=2;i++) {
+        const len=h-Math.abs(i)+Math.round(grain(d,i,side)*2);
+        const top=x+i*len*.62;
+        line(Math.round(x),y,Math.round(top),y-len,i===0?"|":i<0?"\\":"/",shade(stone,.52));
+        put(top,y-len,i===0?"!":i<0?"\\":"/",shade(pearl,.81));
+        put(top+i*.6,y-len-1,grain(d,y,i)<.5?",":"'",shade(ivory,.82));
+      }
+    }
+  }
+
+  // Faceted stone lanterns. The lit paper is inset one cell from the frame
+  // so the flicker can never erase a post, sill or overhanging tile.
+  for(const x of [46,153]) {
+    const rows=[
+      ["o",pearl],["(_)",stone],["_/_\\_",pearl],[".' /|\\ '.",stone],
+      ["_.-'./:|:\\.'-._",pearl],["_/__./_:_|_:_\\.__\\_",stone],
+      ["'====+=======+===='",pearl],["'---._____.---'",night],
+      ["| |     | |",amber],["| |     | |",amber],["| |     | |",amber],
+      ["[=============]",amber],["'--._____.--'",stone],
+      [" \\=+=/ ",night],[" | : | ",stone],[" | : | ",stone],[" | : | ",stone],
+      [" /_===_\\ ",pearl],[" _/_______\\_ ",stone],["[===========]",night],
+    ];
+    for(const [j,[s,c]] of rows.entries()) center(x,51+j,s,c);
+    for(let j=0;j<3;j++) center(x,59+j,j===1?"#@@@#":"=###=",j===1?ivory:amber,1);
+    center(x,71,"'---------------'",shade(stone,.6));
+    for(let d=-10;d<=10;d++) {
+      if (Math.abs(d)>6) put(x+d,60+(d%2),".",shade(amber,.75-Math.abs(d)*.04));
+      if (Math.abs(d)>3) put(x+d,67+(d%2),grain(d,x)>.6?"'":",",shade(pink,.81));
+    }
+  }
+
+  // Two stone foxes in vermilion bibs. Mirror the chisel strokes as well
+  // as the silhouette, with the tails curling away from the stairs.
+  const fox=[
+    "        |\\    /|   ",
+    "        | \\__/ |   ",
+    "   /\\    \\ o o /   ",
+    "  /  )    '._.'    ",
+    " /  /    /==o==\\   ",
+    "(  /    / \\ V /|   ",
+    "| (    /   ' ' |   ",
+    " \\ '-.(  ) || ||   ",
+    "  '---\\__)_II_II_  ",
+    " [================]",
+    "  | ::   /\\   :: | ",
+    " _|_____ \\/ _____|_",
+    "[_________________]",
+  ];
+  const mirror={"/":"\\","\\":"/","(":")",")":"(","[":"]","]":"["};
+  for(const [j,s] of fox.entries()) {
+    const left=s.search(/\S/), right=s.trimEnd().length;
+    for(let i=left;i<right;i++) {
+      const ch=s[i];
+      let c=stone;
+      if (j===0 || j===3) c=pearl;
+      if (j===2 && i>6) c=ivory;
+      if (j===4 && i>7) c=ch==="o"?ivory:red;
+      if (j===5 && i>9) c=amber;
+      if (j===10 || j===12) c=night;
+      put(15+i,59+j,ch,c);
+      put(184-i,59+j,mirror[ch]??ch,c);
+    }
+  }
+
+  // Feather the ink at the edges, where a wide window continues in black.
+  for(let i=0;i<grid.c.length;i++) {
+    if (grid.c[i]===" ") continue;
+    const x=i%grid.W, y=Math.floor(i/grid.W);
+    const fade=Math.min(1,(Math.min(x,199-x)+1)/13,(y+1)/4,(80-y)/4);
+    if(fade<1) grid.f[i]=shade(grid.f[i],Math.round(fade*8)/8);
+  }
+  // Round to the same character cells as nativeSceneGlyphs. Paint rigid
+  // stems into both plates and leave only the flexible tips to the wind.
+  const sways=[], tips=[];
+  function hanging(cx,cy,n,bend) {
+    const speed=.85+grain(cx,cy)*.34, phase=cx*.08;
+    for(let j=0;j<n;j++) {
+      const t=(j+1)/n;
+      const x=cx+Math.round(bend*t*(2-t)), y=cy+j;
+      function bud(offset,ch,c) {
+        const travel=1.14*t*t;
+        if (travel<.5) put(x+offset,y,ch,c);
+        else sways.push([x+offset,y,ch,c,travel,speed,phase-.32*t]);
+      }
+      if (j===n-1) {
+        bud(0,"*",blush);
+        tips.push([x,y]);
+      } else {
+        const side=(j+cx)%2?1:-1;
+        bud(0,t<.3?(bend>0?"\\":"/"):":",mauve);
+        if(j!==n-2) bud(side,j%3===1?"+":"*",j%2===0?pink:blush);
+        if(t<.68) bud(-side,j%2?"*":"o",pink);
+        if(t<.5) bud(2*side,"+",blush);
+      }
+    }
+  }
+  for(const [x,y,n,bend] of [
+    [12,9,7,2],[19,6,8,3],[13,21,5,-2],[36,27,5,2],[45,26,6,1],
+    [35,32,8,3],[51,34,6,3],[56,35,9,4],[40,45,8,2],[51,44,7,2],[54,45,10,4],[24,53,5,1],
+    [146,6,9,-2],[149,5,6,-1],[158,9,7,-1],[166,17,8,-3],
+    [170,25,6,-3],[168,32,5,-2],[146,39,7,-3],[161,40,6,-3],[187,28,8,3],
+    [143,47,9,-3],[149,46,6,-2],[163,50,7,-2],[172,54,5,-2],
+  ]) hanging(x,y,n,bend);
+  // The still plate shows the resting pose. When a tip moves, the
+  // animation reveals the original wood, blossoms or sky below it.
+  const motionBase = {
+    W:grid.W, H:grid.H, c:grid.c.slice(), f:grid.f.slice(), t:grid.t.slice(),
+  };
+  for(const [x,y,ch,c] of sways) put(x,y,ch,c);
+  return {motionBase, sways, tips};
+}
+
+const SCENES = [{
+  id: "title-moonlit-approach", title: "月下参道", cols: 200, rows: 80,
+  build(grid) {
+    const {motionBase, sways, tips}=paintLandscape(grid);
+    let nextTip=0;
+    return { motionBase, sways, fx: [{
+      type: "particles", chars: "'.+*,.", max: tips.length, sway: 0.24,
+      spawn() {
+        const [x,y]=tips[nextTip++ % tips.length];
+        return { x,y, vx: x<100 ? .028 : -.028,
+          vy: lerp(0.1, 0.17, Math.random()), ph: Math.random() * Math.PI * 2 };
+      },
+      col(petal) { return petal.ph > 4 ? [255, 206, 201] : [251, 142, 162]; },
+    }] };
+  },
+}];
+</script>

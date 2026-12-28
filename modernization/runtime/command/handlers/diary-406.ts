@@ -68,11 +68,11 @@ import {
   appendMasterDiaryEntry,
   isMasterDiaryFull,
   readMasterDiary,
-  findFirstUnreadAutoPage,
-  readDiaryFlag,
+  readableDiaryPages, readDiaryFlag, writeDiaryFlag,
+  type DiaryPageRef,
 } from "../../state/diary.js";
-import type { DialogueRouter } from "../../kojo/types.js";
-import { resolveDiaryKojoAndApply } from "../../kojo/effects.js";
+import type { DialogueRouter, InteractiveKojoResolution } from "../../kojo/types.js";
+import { applyKojoEffects, resolveDiaryPassage } from "../../kojo/effects.js";
 import type { Narration } from "../../../schemas/types.js";
 
 // Numeric ids pinned in settlement.ts; mirrored here for resilience.
@@ -161,26 +161,47 @@ function readMasterDiaryEvents(state: Readonly<GameState>, now: () => number): N
   }));
 }
 
-/** Read a chara's diary (option 3) — `CHARA_DIARY_COM`. Walks the
- *  per-chara DIARY state machine for the unlocked pages, asks the
- *  router for the TEXT kojo in 指令 mode, and renders the lines.
- *
- *  Faithful to `CHARA_DIARY.ERB:1-52`:
- *   - EXIST gate (router.hasDiaryKojo) — bail if no diary kojo.
- *   - PAGESET walk — render the first empty slot's page first, then
- *     advance through PAGESET slots; loop paginates 1→N→上一→合上.
- *   - For each rendered page, mark DIARY:CHARA:page = 1 (read) if it
- *     was 3 (newly unlocked). Players can re-read already-read pages
- *     in the same session — V1 implements the first-page-only loop
- *     and leaves full pagination to a future iteration.
- *
- *  V1 scope (single-page render): renders ONE page (the FIRST in
- *  PAGESET), marks it read, and bails. Full multi-page pagination
- *  (ASK_M 上下页按钮) is deferred — the upstream ASK_M loop needs
- *  multi-pass UI coordination that doesn't fit the one-shot B9 model.
- */
+/** CHARA_DIARY.ERB:1-52. Resolve only the requested slot. Unopened
+ * chapters may contain choices, RNG draws and one-shot author effects. */
+export function openAuthoredDiaryPage(
+  state: GameState, owner: number, slot: number, router: DialogueRouter, rng: import("../types.js").Rng,
+): { ref: DiaryPageRef; passage: InteractiveKojoResolution } | null {
+  const ref = readableDiaryPages(state, owner).find(entry => entry.slot === slot);
+  if (!ref || !router.hasDiaryKojo?.(owner, state, rng)) return null;
+  return { ref, passage: resolveDiaryPassage(router, state, owner, ref.page, rng, [ref.page, ref.slot], "指令") };
+}
+
+/** Commit the terminal choice path against the live game only. A blocked
+ * page keeps its unread marker and the reader can still navigate the book. */
+export function completeAuthoredDiaryPage(
+  state: GameState, owner: number, page: number, slot: number, result: InteractiveKojoResolution, now: () => number,
+): { state: GameState; event: Narration } | null {
+  const ref = readableDiaryPages(state, owner).find(entry => entry.slot === slot && entry.page === page);
+  if (result.pending || !ref) return null;
+  const body = result.status === "resolved" ? result.lines.map(line => line.text).join("\n").trim() : "";
+  let next = state;
+  if (body) {
+    if (result.effects.length) next = applyKojoEffects(next, result.effects);
+    if (readDiaryFlag(next, owner, page) === 3) next = writeDiaryFlag(next, owner, page, 1);
+  }
+  return {
+    state: next,
+    event: diaryPageEvent(now, {
+      bookTitle: `${state.charas[owner]?.callName ?? "对方"}的日记`,
+      pageId: `authored:${slot}`,
+      body: body || "这一页暂时无法阅读。",
+      kind: "authored",
+      authorId: owner,
+      authoredSlot: slot,
+      sequence: slot,
+      unread: !body && ref.unread,
+      contents: readableDiaryPages(next, owner).map(({ slot, unread }) => ({ slot, unread })),
+    }),
+  };
+}
+
 function readCharaDiaryEvents(
-  state: Readonly<GameState>,
+  state: GameState,
   owner: number,
   router: DialogueRouter | undefined,
   rng: { int(max: number): number; next(): number; pick<T>(a: readonly T[]): T } | undefined,
@@ -219,46 +240,16 @@ function readCharaDiaryEvents(
   if (!router?.hasDiaryKojo?.(owner, state, rng ?? fallbackRng)) {
     return [{ kind: "NARRATION", timestamp: now(), text: `${callName}似乎不写日记。` }];
   }
-  // Walk PAGESET slots 1..N, render the first non-empty slot's page.
-  const slotMap = state.diaryPageSet?.[owner] ?? {};
-  const sortedSlots = Object.keys(slotMap)
-    .map(Number)
-    .filter((s) => s > 0)
-    .sort((a, b) => a - b);
-  if (sortedSlots.length === 0) {
-    // No pages unlocked yet — fall back to direct lookup of page 1.
-    // (Faithful: BEFORE_CHECK should have populated PAGESET when the
-    //  author set DIARY:CHARA:DCOUNT = 2. If it didn't, the diary is
-    //  effectively empty.)
-    if (readDiaryFlag(state, owner, 1) === 0 && findFirstUnreadAutoPage(state, owner) === 0) {
-      return [{ kind: "NARRATION", timestamp: now(), text: `${callName}的日记本是空的。` }];
-    }
-    const page = 1;
-    const lines = resolveDiaryKojoAndApply(router, state, owner, page, rng ?? fallbackRng, [page, 1]);
-    if (lines.length === 0) return [{ kind: "NARRATION", timestamp: now(), text: `${callName}的日记本是空的。` }];
-    return [diaryPageEvent(now, {
-      bookTitle,
-      pageId: "authored:1",
-      body: lines.map((line) => line.text).join("\n"),
-      kind: "authored",
-      authoredSlot: 1,
-      sequence: 1,
-      unread: readDiaryFlag(state, owner, page) === 3,
-    })];
+  const ref = readableDiaryPages(state, owner)[0];
+  if (!ref) return [{ kind: "NARRATION", timestamp: now(), text: `${callName}的日记本是空的。` }];
+  const passage = resolveDiaryPassage(router, state, owner, ref.page, rng ?? fallbackRng, [ref.page, ref.slot], "指令");
+  if (passage.pending) {
+    return passage.lines.map(line => ({ kind: "NARRATION", charaNum: owner, timestamp: now(), text: line.text }));
   }
-  const firstSlot = sortedSlots[0]!;
-  const page = slotMap[firstSlot]!;
-  const lines = resolveDiaryKojoAndApply(router, state, owner, page, rng ?? fallbackRng, [page, firstSlot]);
-  if (lines.length === 0) return [{ kind: "NARRATION", timestamp: now(), text: `${callName}的日记本是空的。` }];
-  return [diaryPageEvent(now, {
-    bookTitle,
-    pageId: `authored:${firstSlot}`,
-    body: lines.map((line) => line.text).join("\n"),
-    kind: "authored",
-    authoredSlot: firstSlot,
-    sequence: firstSlot,
-    unread: readDiaryFlag(state, owner, page) === 3,
-  })];
+  const resolved = completeAuthoredDiaryPage(state, owner, ref.page, ref.slot, passage, now);
+  if (!resolved) return [];
+  if (resolved.state !== state) Object.assign(state, resolved.state);
+  return [resolved.event];
 }
 
 /** Faithful SOURCE ladder (downstream of @COM406's $SKIP block, lines 132-204).

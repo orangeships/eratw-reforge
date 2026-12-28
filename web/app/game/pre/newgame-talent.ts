@@ -26,6 +26,9 @@
  * No upstream file mutation. No LLM. See `CLAUDE.md`.
  */
 
+import { sizeHeight } from "../../../../modernization/runtime/state/make-size.js";
+import { BASE_ID, CFLAG_ID, TALENT_ID } from "../../../../modernization/runtime/state/settlement.js";
+
 export interface AnataTalent {
   id: number;
   /** Display name (TALENT_TR, simplified Chinese). */
@@ -134,6 +137,67 @@ export function talentLevelLabel(talent: AnataTalent, value: number): string {
   return talent.labels[i] === ""
     ? talent.kind === "toggle" ? OFF : NEUTRAL
     : talent.labels[i]!;
+}
+
+// Describe the player, never the speaker. Labels come from the same small
+// opening-screen projection as traits; no raw TALENT lookup in the notes.
+const PLAYER_TRAIT_NOTES: Readonly<Record<string, string>> = {
+  胆怯: "面对陌生的危险容易迟疑，激将可能让人更想退开。",
+  坚强: "遇到挫折往往愿意再试，受伤时也可能嘴硬。",
+  坦率: "喜欢和不喜欢往往说得直白，平常的话可以照字面听。",
+  叛逆: "对命令口气格外敏感，自己拿主意时反倒可能乐意帮忙。",
+  老实: "容易把随口的玩笑当真，答应下来的事也会认真对待。",
+  傲慢: "习惯占上风，被当众纠正时尤其在意面子。",
+  儿童: "尚在孩童年纪，称呼和话题要适龄，身高另看体型。",
+  青年: "年纪正轻，谈起独立生活或将来打算时可能还在摸索。",
+  中年: "已到中年，年轻人眼里的老规矩可能正是这一辈熟悉的做法。",
+  老人: "年事已高，称呼可顾及辈分，别凭年纪认定行动不便或记性差。",
+  保守的: "对私密话题较为谨慎，尤其在旁人能听见的时候。",
+  开放的: "较能自在地谈论私密话题，具体意愿仍看当下表达。",
+  阴郁: "心事常藏在话里，安静下来未必是对人有意见。",
+  开朗: "乐于同人分享兴致，遇到扫兴的事也可能直说。",
+  不知羞耻: "对旁人眼光不太在意，被人打趣也未必觉得难堪。",
+  害羞: "在人前被点名或夸奖时容易难为情，尤其怕众人围观。",
+  傲娇: "关心有时说得像抱怨，明确说出的拒绝仍要当真。",
+  懒散: "碰到费工夫的事常想省几个步骤，有兴致时也会破例。",
+  性情不定: "兴致可能来得快去得也快，先前的态度未必延续到现在。",
+  自制心: "即使很想做，也常先考虑时机和后果。",
+  冷漠: "对旁人的热闹多半兴致淡，简短回应未必是在生气。",
+  爱出风头: "享受被人看见本事，当众赢得喝彩尤其有吸引力。",
+  无知: "对一些常识可能不熟，遇到陌生说法会按字面理解。",
+  幼稚: "容易把玩笑和输赢看得很认真，实际年龄另算。",
+  两面通吃: "可能对不同性别的人产生好感，具体对象看实际关系。",
+  讨厌男人: "对男性容易先有抵触，熟悉之后的态度看双方相处。",
+  讨厌女人: "对女性容易先有抵触，熟悉之后的态度看双方相处。",
+  不信任人类: "面对人类的承诺容易存疑，亲眼见过的行动更有分量。",
+};
+
+const bodySize = PLAYER_TALENT.find(field => field.id === TALENT_ID.体型)!;
+
+export function playerTraitNote(label: string, gender: number, measuredHeight?: number): string | undefined {
+  const size = bodySize.values[bodySize.labels.indexOf(label)];
+  if (size === undefined) return PLAYER_TRAIT_NOTES[label];
+  // NEWGAME_CUSTOM uses 5 for 巨人 while SIZE.ERB applies its 1.5× height
+  // to 3. Only the descriptive estimate bridges that discrepancy.
+  const height = size !== 5 && measuredHeight && measuredHeight > 0
+    ? measuredHeight : sizeHeight(gender, size === 5 ? 3 : size);
+  const cm = height / (size === -5 ? 100 : 10);
+  return `身高约 ${Math.round(cm * 10) / 10} 厘米。`;
+}
+
+export function playerTraitNotesForL1(traits: Record<string, string | boolean>, state: Readonly<GameState>): Record<string, string> {
+  const master = state.master.state;
+  const gender = master.TALENT[TALENT_ID.性別] ?? 0;
+  const visibleHeight = gender !== 2 && master.CFLAG[CFLAG_ID.身体測定] === 1
+    ? master.BASE[BASE_ID.身長] : undefined;
+  const notes: Record<string, string> = {};
+  for (const [name, value] of Object.entries(traits)) {
+    if (!value) continue;
+    const label = value === true ? name : value;
+    const note = playerTraitNote(label, gender, visibleHeight);
+    if (note) notes[label] = note;
+  }
+  return notes;
 }
 
 /** Structured player-trait values for L1; no hidden TALENT is included. */

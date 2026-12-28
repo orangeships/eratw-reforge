@@ -6,12 +6,18 @@
  * the post-battle COMF480 settlement (fatigue, EXP, first-win marker, and the
  * SOURCE:歓楽 quantum that the command handler feeds into SOURCE_CHECK).
  *
- * Deferred on purpose: Magic DLC arms, item picker/Gips equip, character
+ * Deferred on purpose: Magic DLC arms, character
  * special abilities, and the full step-by-step prompt UI. V1 always takes the
  * original "一决胜负" branch and uses Bomb automatically when it would help.
  */
 
 import type { CharaSlot, GameState } from "./game-state.js";
+import {
+  createDanmakuBattleState,
+  stepDanmakuBattle,
+  type DanmakuBattleSession,
+  type DanmakuBattleState,
+} from "./danmaku-game.js";
 import {
   ABL_ID,
   BASE_ID,
@@ -19,6 +25,8 @@ import {
   EXP_ID,
   TCVAR_ID,
 } from "./settlement.js";
+import { DANMAKU_COUNTER_TSP, DANMAKU_EVASION_TSP, danmakuGipsExperience, isDanmakuTimeAssist, validDanmakuLoadout, type DanmakuLoadout } from "./danmaku-loadout.js";
+import { removeItem, ITEM_ID, hasItem } from "./items.js";
 
 export interface DanmakuRng {
   int(max: number): number;
@@ -30,16 +38,28 @@ export interface DanmakuBattleCore {
   masterRemaining: number;
   turns: number;
   log: string[];
+  tspSpent?: number;
 }
 
 export interface DanmakuBattleResult extends DanmakuBattleCore {
   firstWin: boolean;
   firstWinBonus: number;
   battleExp: number;
+  gipsExperience: number;
   strongEnemyBonus: boolean;
   sourcePleasure: number;
   favorBonus: number;
   trustSeed: number;
+}
+
+/** Restore the exact same frame for a resumed game and COM480 settlement. */
+export function replayDanmakuBattle(session: DanmakuBattleSession): DanmakuBattleState {
+  let battle = createDanmakuBattleState(session.config);
+  for (const input of session.inputFrames) {
+    if (battle.status !== "active") break;
+    battle = stepDanmakuBattle(battle, session.config, input).state;
+  }
+  return battle;
 }
 
 /** Apply the original COM480 post-battle state writes to a battle result.
@@ -49,6 +69,7 @@ export function settleDanmakuBattleCore(
   state: GameState,
   targetCharaNum: number,
   battle: DanmakuBattleCore,
+  loadout?: DanmakuLoadout,
 ): DanmakuBattleResult {
   const target = state.charas[targetCharaNum];
   if (!target) throw new Error(`settleDanmakuBattleCore: unknown target ${targetCharaNum}`);
@@ -60,16 +81,18 @@ export function settleDanmakuBattleCore(
   let battleExp = 5 - battle.opponentRemaining;
   const strongEnemyBonus = masterBattle <= targetBattle;
   if (strongEnemyBonus) battleExp *= 2;
+  const gipsExperience = battle.won ? danmakuGipsExperience(loadout?.gipsLevel ?? 0, strongEnemyBonus) : 0;
   targetState.TCVAR[TCVAR_ID.弾幕勝負結果] = battle.won ? 1 : -1;
   targetState.TCVAR[TCVAR_ID.弾幕勝負不能] = 1;
   addBase(state.master, BASE_ID.体力, -500);
   addBase(state.master, BASE_ID.気力, -500);
+  if (battle.tspSpent) state.master.state.BASE[BASE_ID.TSP] = Math.max(0, (state.master.state.BASE[BASE_ID.TSP] ?? 0) - battle.tspSpent);
   addBase(target, BASE_ID.体力, -500);
   addBase(target, BASE_ID.気力, -500);
   if (firstWin) targetState.CFLAG[CFLAG_ID.弾幕勝負勝利] = 1;
-  state.master.state.EXP[EXP_ID.戦闘経験] = (state.master.state.EXP[EXP_ID.戦闘経験] ?? 0) + firstWinBonus + battleExp;
+  state.master.state.EXP[EXP_ID.戦闘経験] = (state.master.state.EXP[EXP_ID.戦闘経験] ?? 0) + firstWinBonus + battleExp + gipsExperience;
   const sourcePleasure = Math.trunc((3000 + (abl(target, ABL_ID.親密) ?? 0) * 100) / (battle.opponentRemaining + 1));
-  return { ...battle, firstWin, firstWinBonus, battleExp, strongEnemyBonus, sourcePleasure, favorBonus: firstWin ? Math.trunc(400 / (battle.opponentRemaining + 1)) : 0, trustSeed: firstWin ? 3 - battle.opponentRemaining : 0 };
+  return { ...battle, firstWin, firstWinBonus, battleExp, gipsExperience, strongEnemyBonus, sourcePleasure, favorBonus: firstWin ? Math.trunc(400 / (battle.opponentRemaining + 1)) : 0, trustSeed: firstWin ? 3 - battle.opponentRemaining : 0 };
 }
 
 function truncDiv(a: number, b: number): number {
@@ -107,6 +130,20 @@ function useBomb(masterBattle: number, rng: DanmakuRng): number {
   );
 }
 
+/** DANMAKU_ITEM_EFFECT — per-round dice bonuses in the original mode. */
+export function danmakuDiceAssist(item: number | undefined, ability: number, rng: DanmakuRng): { faces: number; dice: number } {
+  const roll = (max: number, min: number) => Math.max(positiveInt(rng, max), min);
+  switch (item) {
+    case 850: return { faces: roll(ability + 3, 2), dice: 0 };
+    case 851: return { faces: 0, dice: roll(ability + 1, 1) };
+    case 852: return { faces: roll((ability + 1) * 2, 4), dice: 0 };
+    case 853: return { faces: 0, dice: roll((ability + 1) * 2, 3) };
+    case 854: return { faces: roll((ability + 1) * 3, 6), dice: roll((ability + 1) * 2, 5) };
+    case 858: return { faces: roll((ability + 1) * 2, 5), dice: roll(ability + 1, 2) };
+    default: return { faces: 0, dice: 0 };
+  }
+}
+
 export function firstWinBonusForBattleAbility(battleAbility: number): number {
   if (battleAbility <= 0) return 1;
   if (battleAbility === 1) return 3;
@@ -121,18 +158,24 @@ export function runDanmakuBattle(
   master: CharaSlot,
   opponent: CharaSlot,
   rng: DanmakuRng,
+  loadout?: DanmakuLoadout,
+  bombBoost = false,
 ): DanmakuBattleCore {
   const masterBattle = abl(master, ABL_ID.战斗能力);
   const opponentBattle = abl(opponent, ABL_ID.战斗能力);
-  let masterLives = 3;
+  const item = loadout?.assistItem;
+  const gipsLevel = loadout?.gipsLevel ?? 0;
+  let masterLives = 3 + (item === 856 ? 1 : 0);
   let opponentLives = 3;
-  let bombs = 2;
+  let bombs = 2 + (item === 857 ? 1 : 0);
   let hp = Math.max(
     1,
     master.state.MAXBASE[BASE_ID.体力] ?? 0,
     master.state.BASE[BASE_ID.体力] ?? 0,
   );
   const maxHp = hp;
+  const tspAvailable = master.state.BASE[BASE_ID.TSP] ?? 0;
+  let tspSpent = 0;
   const log: string[] = [];
 
   let turns = 0;
@@ -171,6 +214,11 @@ export function runDanmakuBattle(
         gap * (-(positiveInt(rng, 5)) - 8) * truncDiv(opponentBattle, 2);
     }
 
+    if (gipsLevel > 0) masterModifier -= gipsLevel + positiveInt(rng, gipsLevel * masterBattle + 1);
+    const assist = danmakuDiceAssist(item, masterBattle, rng);
+    masterCount += assist.dice;
+    masterFace += assist.faces;
+
     masterCount = Math.max(1, masterCount);
     opponentCount = Math.max(1, opponentCount);
     masterFace = Math.max(1, masterFace);
@@ -179,6 +227,25 @@ export function runDanmakuBattle(
     const masterValue = diceValue(masterCount, masterFace, masterModifier, rng);
     const opponentValue = diceValue(opponentCount, opponentFace, opponentModifier, rng);
     let diff = opponentValue - masterValue;
+    if (item === 854 || item === 855) diff = Math.trunc(diff * 0.8);
+
+    let foresightDodge = false;
+    if (diff > 0 && isDanmakuTimeAssist(item) && tspAvailable - tspSpent >= DANMAKU_EVASION_TSP) {
+      tspSpent += DANMAKU_EVASION_TSP;
+      if (item === 871 && tspAvailable - tspSpent >= DANMAKU_COUNTER_TSP) {
+        tspSpent += DANMAKU_COUNTER_TSP;
+        diff = positiveInt(rng, 3) + 4 < opponentBattle ? 0 : -100;
+        log.push(`turn ${turns}: time counter`);
+      } else {
+        const threshold = Math.max(1, truncDiv(masterBattle, 2));
+        const dodgeDamage = diff <= 20 * threshold ? diff * 4 : diff <= 50 * threshold ? diff * 5
+          : diff <= 150 * threshold ? diff * 6 : truncDiv(maxHp, 2) - 1;
+        hp -= Math.max(0, dodgeDamage);
+        diff = hp <= 0 ? 1 : 0;
+        foresightDodge = true;
+        log.push(`turn ${turns}: foresight dodge`);
+      }
+    }
 
     if (diff < 0) {
       opponentLives -= 1;
@@ -190,9 +257,10 @@ export function runDanmakuBattle(
       continue;
     }
 
-    if (bombs > 0) {
+    if (bombs > 0 && !foresightDodge) {
       bombs -= 1;
-      const bombPower = useBomb(masterBattle, rng);
+      const normalPower = useBomb(masterBattle, rng);
+      const bombPower = normalPower + (bombBoost ? truncDiv(normalPower, 10) : 0);
       if (bombPower >= diff) {
         diff = 0;
         log.push(`turn ${turns}: bomb`);
@@ -201,6 +269,12 @@ export function runDanmakuBattle(
       }
     }
     if (diff > 0) {
+      // The defensive item maps the original dodge damage reduction onto
+      // this compact dice loop's otherwise immediately lost life.
+      if (item === 855) {
+        hp -= diff;
+        if (hp > 0) continue;
+      }
       masterLives -= 1;
       hp = maxHp;
       bombs = 2;
@@ -222,6 +296,7 @@ export function runDanmakuBattle(
     masterRemaining: Math.max(0, masterLives),
     turns,
     log,
+    ...(tspSpent ? { tspSpent } : {}),
   };
 }
 
@@ -229,10 +304,13 @@ export function settleDanmakuBattle(
   state: GameState,
   targetCharaNum: number,
   rng: DanmakuRng,
+  loadout?: DanmakuLoadout,
 ): DanmakuBattleResult {
   const target = state.charas[targetCharaNum];
   if (!target) throw new Error(`settleDanmakuBattle: unknown target ${targetCharaNum}`);
+  if (loadout && !validDanmakuLoadout(state, loadout)) throw new Error("invalid danmaku loadout");
 
-  const battle = runDanmakuBattle(state.master, target, rng);
-  return settleDanmakuBattleCore(state, targetCharaNum, battle);
+  if (loadout?.assistItem !== undefined) removeItem(state, loadout.assistItem, 1);
+  const battle = runDanmakuBattle(state.master, target, rng, loadout, hasItem(state, ITEM_ID.三粒の天滴));
+  return settleDanmakuBattleCore(state, targetCharaNum, battle, loadout);
 }

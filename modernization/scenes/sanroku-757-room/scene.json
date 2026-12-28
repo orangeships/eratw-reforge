@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-757-room",
+  "location": "浅间净秽山:巧克力河",
+  "displayName": "浅间净秽山 巧克力河",
+  "intro": "浅间净秽山:巧克力河。",
+  "exits": [
+    {
+      "commandNo": 70128,
+      "toLocation": "浅间净秽山:化石丛林荒地",
+      "label": "前往 化石丛林荒地"
+    }
+  ]
+}

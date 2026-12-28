@@ -9,6 +9,9 @@
 
 import type { GameState } from "../state/game-state.js";
 import { REGION_ID } from "../state/weather-state.js";
+import { mapIdOfLocation } from "../world/location-predicates.js";
+
+const moonMapId = mapIdOfLocation("月之世界");
 
 export const REGION_NAMES: Record<number, string> = {
   [REGION_ID.通用]: "通用",
@@ -66,13 +69,16 @@ export function isSenkai(location: string): boolean {
 
 export function isYumesekai(location: string): boolean {
   const root = mapRoot(location);
-  return hasAny(location, ["槐安通路"]) || root.startsWith("梦") || root.startsWith("夢");
+  // MAP_SEARCH_REPLACEMENT_10 maps the entrance (P1001) and 哆来咪宅 to 槐安通路.
+  return location === "月之世界" || root === "哆来咪宅" ||
+    hasAny(location, ["槐安通路"]) || root.startsWith("梦") || root.startsWith("夢");
 }
 
 export function isTsukimiyako(location: string): boolean {
   if (isYumesekai(location)) return false;
   const root = mapRoot(location);
-  return root.startsWith("月") || hasAny(location, ["月都", "月の都"]);
+  return (moonMapId !== null && mapIdOfLocation(location) === moonMapId) ||
+    root.startsWith("月") || hasAny(location, ["月都", "月の都"]);
 }
 
 export function isMakai(location: string): boolean {

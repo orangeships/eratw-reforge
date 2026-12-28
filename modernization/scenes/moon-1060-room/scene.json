@@ -1,0 +1,18 @@
+{
+  "id": "moon-1060-room",
+  "location": "纯狐邸:純狐邸・玄関",
+  "displayName": "纯狐邸 純狐邸・玄関",
+  "intro": "纯狐邸:純狐邸・玄関。",
+  "exits": [
+    {
+      "commandNo": 100094,
+      "toLocation": "月之世界:入海口",
+      "label": "前往 入海口"
+    },
+    {
+      "commandNo": 100095,
+      "toLocation": "纯狐邸:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

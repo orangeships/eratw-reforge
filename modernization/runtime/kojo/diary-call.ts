@@ -16,6 +16,7 @@ export function resolveDiaryCall(
   args: readonly number[] | undefined,
   mode: string | undefined,
   symbols?: KojoSymbolTables,
+  resolveName?: (id: number) => string | undefined,
 ): { args: readonly number[]; context: KojoResolveContext } {
   const resolvedPage = args && args.length > 0 ? args[0] ?? page : page;
   const pageCount = args && args.length > 1 ? args[1] ?? 1 : 1;
@@ -40,6 +41,7 @@ export function resolveDiaryCall(
       },
       stringArgs: [resolvedMode],
       symbols,
+      nameResolver: (reference) => typeof reference === "number" && reference > 0 ? resolveName?.(reference) : undefined,
     },
   };
 }

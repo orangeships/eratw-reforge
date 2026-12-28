@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-bath",
+  "location": "紅魔館:大浴場",
+  "displayName": "紅魔館 大浴場",
+  "intro": "红魔馆的大浴场，温泉汤泉热气腾腾。",
+  "exits": [
+    {
+      "commandNo": 13073,
+      "toLocation": "紅魔館:脱衣所",
+      "label": "前往 脱衣所"
+    }
+  ]
+}

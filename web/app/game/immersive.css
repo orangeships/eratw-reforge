@@ -25,27 +25,6 @@
   padding-bottom: 0;
 }
 
-.game-client--immersive .scene-view__band {
-  top: auto;
-  right: 12px;
-  bottom: 12px;
-  left: auto;
-  width: min(33%, 320px);
-  height: min(32%, 220px);
-  max-height: none;
-  padding: 10px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 6px;
-  background: rgba(15, 15, 16, 0.9);
-  backdrop-filter: none;
-}
-
-.game-client--immersive .scene-view__initiative {
-  right: 12px;
-  bottom: min(36%, 244px);
-  width: min(36%, 350px);
-}
-
 .immersive-hud {
   display: flex;
   align-items: center;
@@ -372,20 +351,6 @@
     right: 0;
   }
 
-  .game-client--immersive .scene-view__band {
-    top: auto;
-    right: 7px;
-    bottom: 7px;
-    width: min(45%, 190px);
-    height: min(30%, 132px);
-    padding: 7px 8px;
-  }
-
-  .game-client--immersive .scene-view__initiative {
-    right: 7px;
-    bottom: min(34%, 148px);
-    width: min(72%, 280px);
-  }
 }
 
 /* Three-column text-game surface. Legacy ImmersiveHud/ImmersiveActionDock
@@ -402,6 +367,68 @@
 .game-client__scene-slot > * {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.game-client__map-arrival {
+  position: absolute;
+  bottom: clamp(10px, 3%, 24px);
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: .75ch;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: .5em 1em;
+  color: var(--era-text);
+  background: rgb(9 9 9 / 88%);
+  border-block-end: 1px solid var(--era-line);
+  font: 0.85em/1.4 var(--era-mono);
+  pointer-events: none;
+  animation: map-arrival-caption 1200ms ease both;
+}
+
+.game-client__map-arrival-origin { color: var(--era-muted); }
+.game-client__map-arrival-destination { color: var(--era-gold); }
+.game-client__map-arrival :is(.game-client__map-arrival-origin, .game-client__map-arrival-destination) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.game-client__map-arrival-track {
+  position: relative;
+  flex: 0 0 clamp(2.5ch, 6vw, 9ch);
+  height: 1px;
+  background: repeating-linear-gradient(90deg, var(--era-muted) 0 3px, transparent 3px 6px);
+}
+
+.game-client__map-arrival-track::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 5px;
+  height: 5px;
+  background: var(--era-gold);
+  transform: translate(-50%, -50%) rotate(45deg);
+  animation: map-arrival-marker 580ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.game-client__scene-slot--map-arriving .scene-view__portraits {
+  animation: map-arrival-foreground 680ms cubic-bezier(.5,.08,.2,1) backwards;
+}
+
+@keyframes map-arrival-caption {
+  0% { opacity: 0; transform: translate(-50%, 7px); }
+  14%, 78% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -3px); }
+}
+
+@keyframes map-arrival-marker { from { left: 0; } to { left: 100%; } }
+
+@keyframes map-arrival-foreground {
+  0% { clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); opacity: .55; transform: translateX(18px); }
+  45% { clip-path: polygon(56% 0, 100% 0, 100% 100%, 72% 100%); }
+  100% { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); opacity: 1; transform: translateX(0); }
 }
 
 .game-client--immersive {
@@ -564,11 +591,6 @@
   gap: 6px;
 }
 
-.text-game-info .status-bar__ability-btn {
-  align-self: stretch;
-  border-radius: 0;
-}
-
 .text-game-info__portrait-update {
   margin-top: 7px;
 }
@@ -610,6 +632,7 @@
 
 .portrait-variant-picker__heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
   color: #d9d9d9;
@@ -618,8 +641,84 @@
 
 .portrait-variant-picker__current,
 .portrait-variant-picker__note {
-  color: #888;
-  font-size: 11px;
+  color: var(--era-muted);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.portrait-library {
+  margin-block: 0.5em;
+  padding-block: 0.5em;
+  border-block: 1px dashed var(--era-line);
+}
+
+.portrait-library__imports {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75em;
+}
+
+.portrait-library__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4em 0.75em;
+  padding-block: 0.25em;
+  color: var(--era-text);
+  overflow-wrap: anywhere;
+}
+
+.portrait-library__row input[type="search"] {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.4em;
+  font: inherit;
+  background: var(--era-bg);
+  border: 1px solid var(--era-line);
+  color: inherit;
+}
+
+.portrait-library__row img {
+  width: 3em;
+  height: 3.5em;
+  object-fit: contain;
+  background: var(--era-panel-raised);
+}
+
+.portrait-library__draft img {
+  width: 100%;
+  height: min(25vh, 14em);
+}
+
+.portrait-library__row button,
+.portrait-library__file {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--era-line);
+  padding: 0.35em 0.5em;
+  color: var(--era-cyan);
+  background: var(--era-panel);
+  font: inherit;
+  cursor: pointer;
+}
+
+.portrait-library__file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.portrait-library__row button:disabled,
+.portrait-library__file[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+.portrait-library__file:focus-within,
+.portrait-library__row button:focus-visible {
+  outline: 1px solid var(--era-gold);
 }
 
 .portrait-variant-picker__options {
@@ -691,6 +790,7 @@
 }
 
 .morning-menu__portrait-roster .morning-menu__choice {
+  flex-shrink: 0;
   border-radius: 0;
   text-align: left;
 }
@@ -791,10 +891,6 @@
     rgba(0, 0, 0, 0) 100%
   );
 }
-.game-client--immersive .scene-view--has-bg .scene-view__bg-toggle {
-  top: 12px;
-}
-
 .text-game-ambient__lines,
 .text-game-history {
   min-height: 0;

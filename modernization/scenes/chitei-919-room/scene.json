@@ -1,0 +1,18 @@
+{
+  "id": "chitei-919-room",
+  "location": "地灵殿:覚私室",
+  "displayName": "地灵殿 覚私室",
+  "intro": "地灵殿:覚私室。",
+  "exits": [
+    {
+      "commandNo": 90038,
+      "toLocation": "地灵殿:二階廊下",
+      "label": "前往 二階廊下"
+    },
+    {
+      "commandNo": 90039,
+      "toLocation": "地灵殿:書斎",
+      "label": "前往 書斎"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "meikai-639-room",
+  "location": "八云邸:八雲邸居間",
+  "displayName": "八云邸 八雲邸居間",
+  "intro": "八云邸:八雲邸居間。",
+  "exits": [
+    {
+      "commandNo": 60102,
+      "toLocation": "八云邸:八雲邸廊下",
+      "label": "前往 八雲邸廊下"
+    },
+    {
+      "commandNo": 60103,
+      "toLocation": "八云邸:八雲邸庭",
+      "label": "前往 八雲邸庭"
+    },
+    {
+      "commandNo": 60104,
+      "toLocation": "八云邸:紫私室",
+      "label": "前往 紫私室"
+    },
+    {
+      "commandNo": 60105,
+      "toLocation": "八云邸:藍私室",
+      "label": "前往 藍私室"
+    }
+  ]
+}

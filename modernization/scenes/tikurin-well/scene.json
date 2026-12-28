@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-well",
+  "location": "迷途竹林:井戸",
+  "displayName": "迷途竹林 井戸",
+  "intro": "竹林中的一口古井，可以在此打水。",
+  "exits": [
+    {
+      "commandNo": 14095,
+      "toLocation": "永遠亭:永遠亭入口",
+      "label": "前往 永遠亭入口"
+    },
+    {
+      "commandNo": 14096,
+      "toLocation": "迷途竹林:迷失的小道",
+      "label": "前往 迷失的小道"
+    },
+    {
+      "commandNo": 14097,
+      "toLocation": "迷途竹林:無名之丘",
+      "label": "前往 無名之丘"
+    }
+  ]
+}

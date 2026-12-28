@@ -1,0 +1,18 @@
+{
+  "id": "village-shokuryo",
+  "location": "人間之里:食料品店",
+  "displayName": "人間之里 食料品店",
+  "intro": "食料品店的货架上摆满米面蔬果，讨价还价声此起彼伏。",
+  "exits": [
+    {
+      "commandNo": 12016,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12032,
+      "toLocation": "人間之里:南大街",
+      "label": "前往 南大街"
+    }
+  ]
+}

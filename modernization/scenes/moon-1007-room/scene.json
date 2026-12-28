@@ -1,0 +1,13 @@
+{
+  "id": "moon-1007-room",
+  "location": "月之世界:闲置的房子",
+  "displayName": "月之世界 闲置的房子",
+  "intro": "月之世界:闲置的房子。",
+  "exits": [
+    {
+      "commandNo": 100023,
+      "toLocation": "月之世界:月之都",
+      "label": "前往 月之都"
+    }
+  ]
+}

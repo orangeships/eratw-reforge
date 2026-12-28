@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-daiseisei",
+  "location": "霧之湖:大妖精の棲家",
+  "displayName": "霧之湖 大妖精の棲家",
+  "intro": "大妖精居住的小屋，周围鲜花盛开。",
+  "exits": [
+    {
+      "commandNo": 13095,
+      "toLocation": "霧之湖:湖畔",
+      "label": "前往 湖畔"
+    }
+  ]
+}

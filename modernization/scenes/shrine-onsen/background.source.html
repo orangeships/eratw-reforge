@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>博丽神社 · 露天温泉 ASCII</title>
+<style>
+  :root { --fg: #c8c8c8; --dim: #6c6c6c; --faint: #2c2c30; }
+  html, body { margin: 0; background: #050507; color: var(--fg); }
+  body { font: 13px/1.6 Consolas, "Cascadia Mono", "Sarasa Mono SC", "DejaVu Sans Mono", monospace; }
+  header { text-align: center; padding: 28px 16px 6px; color: var(--dim); white-space: pre-wrap; }
+  header b { color: #e6e6e6; font-weight: normal; }
+  button { font: inherit; color: var(--dim); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+  button:hover { color: #000; background: var(--fg); }
+  main { display: flex; flex-wrap: wrap; gap: 44px; justify-content: center; padding: 22px 16px 48px; }
+  figure { margin: 0; max-width: 100%; }
+  canvas { display: block; max-width: 100%; height: auto; background: #000; outline: 1px dashed var(--faint); outline-offset: 6px; }
+  figcaption { display: flex; flex-wrap: wrap; gap: 0 2ch; justify-content: space-between; margin-top: 16px; color: var(--dim); white-space: normal; }
+  figcaption b { color: #e6e6e6; font-weight: normal; }
+</style>
+</head>
+<body>
+<header><b>-- 博丽神社 :: 露天温泉 --</b>   <button id="toggle" type="button">[ 动态: 开 ]</button></header>
+<main id="stage"></main>
+<script>
+"use strict";
+// ######################################################################
+//  ENGINE —— 通用部分，复制即用，通常不需要改
+// ######################################################################
+const CW = 6, CH = 10;                       // 单元格像素：11px Consolas 半角宽 ≈ 6px
+const FONT = '11px Consolas, "Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace';
+const TAG = { NONE: 0, FLICKER: 1, TWINKLE: 2, SHIMMER: 3, RIPPLE: 4 };
+
+// ---- 数学 / 颜色 / 噪声 ------------------------------------------------
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const mix = (p, q, t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t), lerp(p[2], q[2], t)];
+const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const css = (c, a = 1) => `rgba(${clamp(c[0] | 0, 0, 255)},${clamp(c[1] | 0, 0, 255)},${clamp(c[2] | 0, 0, 255)},${a})`;
+function grad(stops, t) {                    // stops: [[t, [r,g,b]], ...]
+  t = clamp(t, 0, 1);
+  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) {
+    const [t0, c0] = stops[i - 1], [t1, c1] = stops[i];
+    return mix(c0, c1, (t - t0) / (t1 - t0 || 1));
+  }
+  return stops[stops.length - 1][1];
+}
+function hash(x, y, s = 0) {                 // 确定性 [0,1)：同一坐标每次渲染结果相同
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y, s = 0) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(hash(xi, yi, s), hash(xi + 1, yi, s), u), lerp(hash(xi, yi + 1, s), hash(xi + 1, yi + 1, s), u), v);
+}
+function fbm(x, y, s = 0, oct = 4) {         // 分形噪声 ≈ [0.2, 0.8]，中位 0.5
+  let f = 0, a = 0.5, n = 0;
+  for (let i = 0; i < oct; i++) { f += a * vnoise(x, y, s + i * 31); n += a; x *= 2.03; y *= 2.03; a *= 0.5; }
+  return f / n;
+}
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const inEllipse = (x, y, cx, cy, rx, ry) => { const dx = (x - cx) / rx, dy = (y - cy) / ry; return dx * dx + dy * dy; };
+const ASPECT = CH / CW;                      // 视觉上的圆：rx = ry * ASPECT
+
+// ---- 字符网格：画家算法，后写覆盖先写 ----------------------------------
+class Grid {
+  constructor(W, H) {
+    this.W = W; this.H = H;
+    this.c = new Array(W * H).fill(" ");
+    this.f = new Array(W * H).fill(null);
+    this.t = new Array(W * H).fill(0);
+  }
+  // ch === "·"：写入空白（遮挡后方）；ch == null：跳过
+  set(x, y, ch, col, tag = 0) {
+    x = Math.round(x); y = Math.round(y);
+    if (ch == null || x < 0 || y < 0 || x >= this.W || y >= this.H) return;
+    const i = y * this.W + x;
+    this.c[i] = ch === "·" ? " " : ch;
+    this.f[i] = col;
+    this.t[i] = tag;
+  }
+  ch(x, y) { return x < 0 || y < 0 || x >= this.W || y >= this.H ? " " : this.c[y * this.W + x]; }
+  empty(x, y) { return this.ch(x, y) === " "; }
+  // 空格透明；col 可为函数 (x, y, ch, i) => rgb
+  text(x, y, s, col, tag = 0) {
+    for (let i = 0; i < s.length; i++) if (s[i] !== " ") this.set(x + i, y, s[i], typeof col === "function" ? col(x + i, y, s[i], i) : col, tag);
+  }
+  center(cx, y, s, col, tag = 0) { this.text(Math.round(cx - (s.length - 1) / 2), y, s, col, tag); }
+  // 多行图章。solid：每行首尾非空字符之间的空格也遮挡后方（实心物体）
+  stamp(x, y, lines, colFn, solid = true, tagFn = null) {
+    lines.forEach((ln, r) => {
+      const a = ln.search(/\S/), b = ln.length - 1 - ln.split("").reverse().join("").search(/\S/);
+      for (let k = 0; k < ln.length; k++) {
+        let ch = ln[k];
+        if (ch === " ") { if (!solid || a < 0 || k < a || k > b) continue; ch = "·"; }
+        this.set(x + k, y + r, ch, colFn(ch, k, r, x + k, y + r), tagFn ? tagFn(ch, k, r) : 0);
+      }
+    });
+  }
+  // fn(x, y) => [ch, col, tag?] | null
+  fill(x0, y0, x1, y1, fn) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const r = fn(x, y);
+      if (r) this.set(x, y, r[0], r[1], r[2] || 0);
+    }
+  }
+}
+
+// ---- 光照收集器：背景渐变、径向光晕、矩形/椭圆色块（画在字符下面） ----
+class Light {
+  constructor() { this.bg = [[0, [0, 0, 0]], [1, [0, 0, 0]]]; this.glows = []; this.areas = []; }
+  background(stops) { this.bg = stops; }
+  glow(x, y, r, c, a) { this.glows.push({ x, y, r, c, a }); }
+  rect(x0, y0, x1, y1, c, a) { this.areas.push({ x0, y0, x1, y1, c, a }); }
+  ellipse(cx, cy, rx, ry, c, a) { this.areas.push({ ellipse: true, cx, cy, rx, ry, c, a }); }
+}
+
+// ---- 线条与形体原语 -----------------------------------------------------
+// 方向 → 字符（已按 6:10 格子比例校正）
+function dirChar(dx, dy) {
+  let a = (Math.atan2(dy * CH, dx * CW) * 180) / Math.PI;
+  if (a < 0) a += 180;
+  if (a >= 180) a -= 180;
+  if (a < 22.5 || a >= 157.5) return "-";
+  if (a < 67.5) return "\\";
+  if (a < 112.5) return "|";
+  return "/";
+}
+// 折线笔画。o.w 宽度（数字或 t=>数字），o.col(x,y,k,w)，o.ch 可选 (dirCh,k,w,x,y)=>ch
+function stroke(g, pts, o) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    const dx = x1 - x0, dy = y1 - y0, c = dirChar(dx, dy);
+    const n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 2) + 1;
+    for (let s = 0; s <= n; s++) {
+      const t = s / n, x = x0 + dx * t, y = y0 + dy * t;
+      const w = typeof o.w === "function" ? o.w((i + t) / (pts.length - 1)) : o.w || 1;
+      for (let k = 0; k < w; k++) {
+        const xx = Math.round(x - (w - 1) / 2 + k), yy = Math.round(y);
+        g.set(xx, yy, o.ch ? o.ch(c, k, w, xx, yy) : c, o.col(xx, yy, k, w), o.tag || 0);
+      }
+    }
+  }
+}
+// 天空：渐变底色上的层云与星点。o = { y1, stops, cloud:{scale, thresh, lit, fade}, stars:{until, p}, avoid(x,y) }
+function sky(g, o) {
+  for (let y = 0; y <= o.y1; y++) {
+    const t = y / o.y1;
+    for (let x = 0; x < g.W; x++) {
+      if (o.avoid && o.avoid(x, y)) continue;
+      const base = grad(o.stops, t);
+      if (o.cloud) {
+        const c = o.cloud;
+        const cl = fbm(x / (c.sx || 17) + 4, y / (c.sy || 2.1), c.seed || 7) - (c.thresh || 0.53) - Math.max(0, y - (c.fade ?? 999)) * 0.012;
+        if (cl > 0) {
+          g.set(x, y, cl < 0.03 ? "." : cl < 0.07 ? "-" : "~", mix(base, c.lit ? c.lit(t) : mul(base, 1.6), clamp(0.45 + cl * 4, 0, 1)));
+          continue;
+        }
+      }
+      if (o.stars && y < o.stars.until && hash(x, y, 5) < (o.stars.p || 0.014)) {
+        const big = hash(x, y, 6) < 0.18;
+        g.set(x, y, big ? "+" : hash(x, y, 7) < 0.3 ? "*" : ".", mix([150, 160, 210], [240, 240, 255], hash(x, y, 8)), TAG.TWINKLE);
+      }
+    }
+  }
+}
+// 山脊：hf(x) 给出脊线行号；脊线字符按坡向取 / \ ^ _ -，下方 fillFn(x, y, depth) => [ch,col]
+function ridge(g, hf, yBot, ridgeCol, fillFn) {
+  for (let x = 0; x < g.W; x++) {
+    const h = hf(x), y0 = Math.round(h), s = hf(x + 1) - hf(x - 1);
+    for (let y = y0 + 1; y <= yBot; y++) { const r = fillFn(x, y, y - h); if (r) g.set(x, y, r[0], r[1]); }
+    const ch = s < -0.8 ? "/" : s > 0.8 ? "\\" : h <= hf(x - 1) && h <= hf(x + 1) ? "^" : h >= hf(x - 1) && h >= hf(x + 1) ? "_" : "-";
+    g.set(x, y0, ch, ridgeCol(x, y0));
+    const yn = Math.round(hf(x + 1));
+    for (let y = Math.min(y0, yn) + 1; y < Math.max(y0, yn); y++) g.set(yn < y0 ? x + 1 : x, y, yn < y0 ? "/" : "\\", ridgeCol(x, y));
+  }
+}
+// 日式屋顶正面：两侧斜脊 + 瓦垄 "|" 与 ":'" 交错；hw 从 hw0 按 pow 曲线外扩到 hw1（反翘檐）
+// o = { cx, y0, y1, hw0, hw1, pow, edge(x,y,t), tile(x,y,t,ch), clip?(x,y) }
+function roof(g, o) {
+  let pl = null, pr = null;
+  for (let y = o.y0; y <= o.y1; y++) {
+    const t = (y - o.y0) / Math.max(1, o.y1 - o.y0);
+    const hw = o.hw0 + (o.hw1 - o.hw0) * Math.pow(t, o.pow || 1.5);
+    const xl = Math.round(o.cx - hw), xr = Math.round(o.cx + hw);
+    for (let x = xl; x <= xr; x++) {
+      if (o.clip && !o.clip(x, y)) continue;
+      let ch;
+      if (x === xl) ch = "/";
+      else if (x === xr) ch = "\\";
+      else if ((pl !== null && x < pl) || (pr !== null && x > pr)) ch = "_";
+      else ch = ((x - o.cx) & 1) === 0 ? "|" : (y & 1 ? ":" : "'");
+      const edge = ch === "/" || ch === "\\" || ch === "_";
+      g.set(x, y, ch, edge ? o.edge(x, y, t) : o.tile(x, y, t, ch));
+    }
+    pl = xl; pr = xr;
+  }
+  return { xl: Math.round(o.cx - o.hw1), xr: Math.round(o.cx + o.hw1) };
+}
+// 西式坡顶 / 尖塔：三角形，lines 交替 "/\\" 屋瓦纹
+function spire(g, cx, yTop, yBot, slope, edgeCol, tileCol) {
+  for (let y = yTop; y <= yBot; y++) {
+    const hw = Math.round((y - yTop) * slope);
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const ch = x === cx - hw ? "/" : x === cx + hw ? "\\" : y === yTop ? "^" : ((x + y) & 1 ? "v" : "·");
+      g.set(x, y, ch, x === cx - hw || x === cx + hw ? edgeCol(x, y) : tileCol(x, y));
+    }
+  }
+}
+// 注连绳：粗麻绳 "8" + 两端结 "@"，下垂 sag 行；shide 为纸垂所在列
+function rope(g, x0, x1, y0, sag, light, dark, shide = [], shideLen = 3) {
+  const c = (x0 + x1) / 2, hw = (x1 - x0) / 2;
+  const yAt = (x) => y0 + Math.round(sag * (1 - Math.pow((x - c) / hw, 2)));
+  for (let x = x0; x <= x1; x++) {
+    const y = yAt(x);
+    g.set(x, y, x === x0 || x === x1 ? "@" : "8", (x & 1) ? light : dark);
+    g.set(x, y + 1, (x & 1) ? "'" : "·", mul(dark, 0.7));
+  }
+  for (const x of shide) for (let k = 2; k <= shideLen + 1; k++) g.set(x, yAt(x) + k, k & 1 ? "/" : "\\", [246, 244, 236]);
+}
+// 障子 / 发光窗：亮纸 "#" + 明显的木格（每 lat[0] 列、lat[1] 行），sil(x,y) 为真处留空 = 室内剪影
+function shoji(g, L, x0, y0, x1, y1, o = {}) {
+  const lat = o.lattice || [4, 3], latCol = o.latCol || [168, 112, 62];
+  const paper = o.paper || ((b) => mix([200, 120, 54], [255, 216, 140], b));
+  const bright = o.bright ?? 0.85;
+  g.fill(x0, y0, x1, y1, (x, y) => {
+    if (o.sil && o.sil(x - x0, y - y0)) return [hash(x, y, 151) < 0.25 ? "." : "·", [120, 70, 40]];
+    const lx = (x - x0) % lat[0] === 0 || x === x1, ly = (y - y0) % lat[1] === 0 || y === y1;
+    if (lx && ly) return ["+", latCol];
+    if (lx) return ["|", latCol];
+    if (ly) return ["-", latCol];
+    return ["#", paper(bright - Math.abs(y - (y0 + y1) / 2) * 0.04 + hash(x, y, 150) * 0.08), TAG.FLICKER];
+  });
+  L.rect(x0, y0, x1, y1, o.glowCol || [255, 170, 80], o.glowA ?? 0.16);
+}
+// 剪影掩码：字符串行，"#" 为实
+const mask = (rows) => (x, y) => rows[y] !== undefined && rows[y][x] === "#";
+// 树冠 / 花团：若干椭圆 blob 的并集 + fbm 破边；palette 为 grad stops
+function foliage(g, o) {
+  const { blobs, palette, seed = 70 } = o;
+  const xs = blobs.map((b) => [b[0] - b[2] - 2, b[0] + b[2] + 2]), ys = blobs.map((b) => [b[1] - b[3] - 2, b[1] + b[3] + 2]);
+  const X0 = Math.min(...xs.map((v) => v[0])), X1 = Math.max(...xs.map((v) => v[1]));
+  const Y0 = Math.min(...ys.map((v) => v[0])), Y1 = Math.max(...ys.map((v) => v[1]));
+  const chars = o.chars || [":", "*", "o", "&", "@"];
+  for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+    let f = 0;
+    for (const [cx, cy, rx, ry] of blobs) f = Math.max(f, 1 - Math.sqrt(inEllipse(x, y, cx, cy, rx, ry)));
+    if (f <= 0) continue;
+    const n = fbm(x / 3.2, y / 1.9, seed), v = f + (n - 0.5) * 0.7;
+    if (v < 0.1 || (v < 0.2 && hash(x, y, seed + 1) < 0.45)) continue;
+    const b = clamp(0.25 + (n - 0.5) * 1.3 + f * 0.35 + (hash(x, y, seed + 2) - 0.5) * 0.2 + (o.light ? o.light(x, y) : 0), 0, 1);
+    const ch = v < 0.2 ? (hash(x, y, seed + 3) < 0.5 ? "*" : ".") : chars[Math.min(chars.length - 1, Math.floor(b * chars.length))];
+    g.set(x, y, ch, grad(palette, b));
+  }
+}
+// 针叶树（杉）：锯齿三角
+function conifer(g, cx, top, bot, rim, body) {
+  for (let y = top; y <= bot; y++) {
+    const hw = Math.floor((y - top) * 0.62 + ((y - top) % 3 === 2 ? -0.6 : 0));
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const edge = x === cx - hw || y === top;
+      const ch = y === top ? "^" : x === cx - hw ? "/" : x === cx + hw ? "\\" : (x + y) & 1 ? "^" : "·";
+      g.set(x, y, ch, edge ? rim : mix(body[0], body[1], (y - top) / Math.max(1, bot - top)));
+    }
+  }
+}
+// 竹：w=1 细竿，w>=2 粗竿（左暗右亮 + 竹节 "="）；leaves = { below, p, n, col(t, r) }
+function bamboo(g, x0, yTop, yBot, w, lean, pal, seed, leaves) {
+  const gap = 5 + (seed % 3);
+  let px = null;
+  for (let y = yTop; y <= yBot; y++) {
+    const xi = Math.round(x0 + lean * Math.pow((yBot - y) / Math.max(1, yBot - yTop), 1.3));
+    const node = (y + seed) % gap === 0;
+    for (let k = 0; k < w; k++) {
+      let ch;
+      if (w === 1) ch = px !== null && xi !== px ? (xi > px ? "/" : "\\") : node ? "+" : "|";
+      else if (node) ch = "=";
+      else ch = k === 0 || k === w - 1 ? "|" : k === w - 2 ? "!" : "·";
+      const lit = w === 1 ? 0.5 : k === w - 1 ? 1 : k === w - 2 ? 0.7 : k === 0 ? 0.25 : 0.1;
+      g.set(xi + k, y, ch, mix(pal[0], pal[1], node ? Math.min(1, lit + 0.3) : lit));
+    }
+    if (leaves && node && y < leaves.below && hash(seed, y, 130) < leaves.p) {
+      const dir = hash(seed, y, 131) < 0.5 ? -1 : 1, r = rng(seed * 97 + y);
+      for (let i = 0; i < leaves.n; i++) {
+        const ang = (dir > 0 ? 0 : Math.PI) + dir * (0.15 + r() * 0.9) * (r() < 0.25 ? -0.4 : 1);
+        const len = 2 + Math.floor(r() * 4), dx = Math.cos(ang), dy = Math.sin(ang) * 0.55;
+        for (let s = 0; s <= len; s++) g.set(xi + (dir > 0 ? w : -1) + dx * s * 1.4, y + dy * s, s === len ? (dy > 0.15 ? "'" : "-") : dirChar(dx, dy), leaves.col(s / len, r()));
+      }
+    }
+    px = xi;
+  }
+}
+// 透视石板路：消失点 (vx, vy)，在 yEnd 行半宽为 halfEnd；slabs 每行石板数
+function paving(g, o) {
+  const K = o.halfEnd / (o.yEnd - o.vy), DZ = o.depthStep || 0.0052, NS = o.slabs || 3;
+  for (let y = o.yStart; y <= o.yEnd; y++) {
+    const z = 1 / (y - o.vy), row = Math.floor(z / DZ), rowNext = Math.floor(1 / (y + 1 - o.vy) / DZ);
+    const near = (y - o.yStart) / Math.max(1, o.yEnd - o.yStart), h = K * (y - o.vy);
+    const xl = Math.round(o.vx - h), xr = Math.round(o.vx + h);
+    for (let x = xl; x <= xr; x++) {
+      if (x === xl || x === xr) { g.set(x, y, x === xl ? "/" : "\\", o.edge(near)); continue; }
+      const off = (row & 1) * 0.5;
+      const sA = ((x - 0.5 - o.vx) / h + 1) / 2 * NS + off, sB = ((x + 0.5 - o.vx) / h + 1) / 2 * NS + off;
+      const stone = o.stone(near, 0.82 + hash(row, Math.floor((sA + sB) / 2), 3) * 0.3);
+      if (Math.floor(sA) !== Math.floor(sB)) { g.set(x, y, dirChar(((x - o.vx) / h) * K, 1), mul(stone, 0.55)); continue; }
+      if (row !== rowNext) { g.set(x, y, "_", mul(stone, 0.62)); continue; }
+      const v = hash(x, y, 41);
+      g.set(x, y, v < 0.1 ? ":" : v < 0.55 ? "." : v < 0.62 ? "'" : "·", stone);
+    }
+  }
+}
+// 水面：椭圆池/湖，石岸 + 波纹（RIPPLE 动）+ 竖直倒影光柱（SHIMMER 动）
+// o = { cx, cy, rx, ry, rim:bool, deep, shallow, reflect:{x, col, widen} }
+function water(g, L, o) {
+  for (let y = Math.floor(o.cy - o.ry - 1); y <= Math.ceil(o.cy + o.ry + 1); y++) for (let x = Math.floor(o.cx - o.rx - 2); x <= Math.ceil(o.cx + o.rx + 2); x++) {
+    const d = inEllipse(x, y, o.cx, o.cy, o.rx, o.ry);
+    if (d > (o.rim ? 1.12 : 1)) continue;
+    if (o.rim && d > 0.86) {                    // 岸石：两端 ( )，远岸 _ 夹 o，近岸 - 夹 o（按法线方向选字符）
+      const v = hash(x, y, 190), far = y < o.cy, out = (xx) => inEllipse(xx, y, o.cx, o.cy, o.rx, o.ry) > 1.12;
+      const ch = out(x - 1) && x < o.cx ? "(" : out(x + 1) && x > o.cx ? ")" : v < (far ? 0.12 : 0.28) ? "o" : far ? "_" : "-";
+      g.set(x, y, ch, mix([92, 98, 116], [168, 172, 190], v * 0.4 + (far ? 0 : 0.45)));
+      continue;
+    }
+    if (o.reflect) {
+      const r = o.reflect, mw = 2 + (y - (o.cy - o.ry)) * (r.widen ?? 0.5);
+      if (Math.abs(x - r.x) < mw && hash(x, y, 191) < 0.75) {
+        g.set(x, y, "=-~"[Math.floor(hash(x, y, 192) * 3)], mix(mul(r.col, 0.75), r.col, 1 - Math.abs(x - r.x) / mw), TAG.SHIMMER);
+        continue;
+      }
+    }
+    const v = hash(x, y, 194);
+    g.set(x, y, v < 0.16 ? "~" : v < 0.24 ? "-" : "·", mix(o.deep, o.shallow, hash(x, y, 195)), v < 0.24 ? TAG.RIPPLE : 0);
+  }
+  L.ellipse(o.cx, o.cy, o.rx, o.ry, mul(o.deep, 0.35), 0.55);
+}
+// 倒影：把 axis 行以上的内容镜像到下方（只写 inside(x,y) 为真的格子），横向抖动 + 压暗 + 混入水色
+// o = { axis, depth, x0, x1, k, tint, inside(x,y) }
+function mirror(g, o) {
+  const flip = { "/": "\\", "\\": "/", "^": "v", v: "^", _: "-", "'": ".", ".": "'", "(": "(", ")": ")" };
+  for (let d = 1; d <= o.depth; d++) {
+    const y = o.axis + d, sy = o.axis - d + 1;
+    if (y >= g.H || sy < 0) break;
+    const shift = Math.round(Math.sin(y * 1.7) * 0.8 + (hash(0, y, 230) - 0.5));
+    for (let x = o.x0; x <= o.x1; x++) {
+      if (o.inside && !o.inside(x, y)) continue;
+      const sx = x - shift, i = sy * g.W + sx;
+      if (sx < 0 || sx >= g.W || g.c[i] === " " || !g.f[i] || hash(x, y, 231) < d / o.depth * 0.5) continue;
+      const k = (o.k ?? 0.45) * (1 - d / o.depth * 0.5);
+      g.set(x, y, flip[g.c[i]] || g.c[i], mix(mul(g.f[i], k), o.tint || [20, 20, 40], 0.3), TAG.RIPPLE);
+    }
+  }
+}
+// 散布：在空白处撒草、碎石、落花。o = { x0,y0,x1,y1, p(x,y), chars, col(x,y), onlyEmpty }
+function scatter(g, o) {
+  for (let y = o.y0; y <= o.y1; y++) for (let x = o.x0; x <= o.x1; x++) {
+    if (o.onlyEmpty && !g.empty(x, y)) continue;
+    const p = typeof o.p === "function" ? o.p(x, y) : o.p;
+    if (hash(x, y, o.seed || 21) >= p) continue;
+    g.set(x, y, o.chars[Math.floor(hash(x, y, (o.seed || 21) + 1) * o.chars.length)], o.col(x, y));
+  }
+}
+
+// ---- 渲染与动效（离散 15fps） --------------------------------------------
+// fx 类型：petals | snow | leaves | embers（粒子）、fireflies；TAG 标记的格子自动 flicker / twinkle / shimmer / ripple
+const FX = {
+  particles(v, f, o) {
+    const st = v.state, g = v.scene.g;
+    st.p = st.p || [];
+    if (st.p.length < (o.max || 22) && Math.random() < (o.rate || 0.35)) st.p.push(o.spawn(g));
+    for (const p of st.p) { p.ph += 0.35; p.x += p.vx + Math.sin(p.ph) * (o.sway ?? 0.18); p.y += p.vy + Math.cos(p.ph * 0.7) * 0.06; }
+    st.p = st.p.filter((p) => p.y < g.H && p.y > -2 && p.x < g.W + 1 && p.x > -2);
+    for (const p of st.p) put(v, p.x, p.y, o.chars[Math.floor(p.ph) % o.chars.length], o.col(p));
+  },
+  petals: (o = {}) => ({ type: "particles", chars: "',.`", col: (p) => mix([236, 140, 180], [255, 226, 236], p.c),
+    spawn: (g) => ({ x: Math.random() * g.W * 0.9, y: Math.random() * 10, vx: 0.18 + Math.random() * 0.25, vy: 0.22 + Math.random() * 0.2, ph: Math.random() * 6, c: Math.random() }), ...o }),
+  snow: (o = {}) => ({ type: "particles", chars: ".*'", max: 60, rate: 0.9, sway: 0.12, col: (p) => mix([190, 200, 230], [255, 255, 255], p.c),
+    spawn: (g) => ({ x: Math.random() * g.W, y: -1, vx: 0.05, vy: 0.25 + Math.random() * 0.25, ph: Math.random() * 6, c: Math.random() }), ...o }),
+  leaves: (o = {}) => ({ type: "particles", chars: "~,'`", col: (p) => mix([200, 90, 40], [250, 190, 70], p.c),
+    spawn: (g) => ({ x: Math.random() * g.W * 0.8, y: Math.random() * 12, vx: 0.3 + Math.random() * 0.3, vy: 0.15 + Math.random() * 0.15, ph: Math.random() * 6, c: Math.random() }), ...o }),
+  embers: (o = {}) => ({ type: "particles", chars: ".'`", max: 30, col: (p) => mix([255, 90, 40], [255, 210, 120], p.c),
+    spawn: (g) => ({ x: Math.random() * g.W, y: g.H - 1, vx: (Math.random() - 0.5) * 0.2, vy: -0.25 - Math.random() * 0.25, ph: Math.random() * 6, c: Math.random() }), ...o }),
+  fireflies: (o = {}) => ({ type: "fireflies", n: 11, x0: 10, x1: 110, y0: 40, y1: 70, ...o }),
+};
+function put(v, x, y, ch, col) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= v.scene.g.W || y >= v.scene.g.H) return;
+  const { ctx, bgCanvas, dpr } = v;
+  ctx.drawImage(bgCanvas, x * CW * dpr, y * CH * dpr, CW * dpr, CH * dpr, x * CW, y * CH, CW, CH);
+  if (ch !== " ") drawCell(ctx, x, y, ch, col);
+}
+function drawCell(ctx, x, y, ch, col) {
+  ctx.fillStyle = css(col);
+  ctx.fillText(ch, x * CW + CW / 2, y * CH + CH / 2 + 0.5);
+}
+function tagFx(v, frame) {
+  const g = v.scene.g;
+  for (let i = 0; i < g.W * g.H; i++) {
+    const t = g.t[i];
+    if (!t) continue;
+    const x = i % g.W, y = (i / g.W) | 0;
+    if (t === TAG.FLICKER) put(v, x, y, g.c[i], mul(g.f[i], 0.84 + 0.16 * Math.sin(frame * 0.85 + x * 1.3 + y) * Math.sin(frame * 0.37 + y)));
+    else if (t === TAG.TWINKLE && hash(x, y, 300) < 0.3) put(v, x, y, g.c[i], mul(g.f[i], 0.55 + 0.45 * Math.sin(frame * 0.25 + hash(x, y, 301) * 20)));
+    else if (t === TAG.SHIMMER || t === TAG.RIPPLE) {
+      const h = hash(x, y + (frame >> 1) * 7, 302);
+      put(v, x, y, t === TAG.SHIMMER ? (h < 0.12 ? " " : "=-~"[Math.floor(h * 3)]) : h < 0.6 ? g.c[i] : h < 0.8 ? "~" : "-", g.f[i]);
+    }
+  }
+}
+function fireflies(v, frame, o) {
+  const st = v.state;
+  st.ff = st.ff || Array.from({ length: o.n }, () => ({ x: lerp(o.x0, o.x1, Math.random()), y: lerp(o.y0, o.y1, Math.random()), a: Math.random() * 6, ph: Math.random() * 6 }));
+  for (const f of st.ff) {
+    f.a += (Math.random() - 0.5) * 0.6; f.ph += 0.3;
+    f.x = clamp(f.x + Math.cos(f.a) * 0.35, o.x0, o.x1); f.y = clamp(f.y + Math.sin(f.a) * 0.2, o.y0, o.y1);
+    const s = Math.sin(f.ph);
+    if (s > -0.2) put(v, f.x, f.y, s > 0.7 ? "*" : ".", s > 0.7 ? [230, 255, 150] : [170, 210, 110]);
+  }
+}
+function paintLight(ctx, L, W, H) {
+  const lg = ctx.createLinearGradient(0, 0, 0, H * CH);
+  for (const [t, c] of L.bg) lg.addColorStop(t, css(c));
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, W * CW, H * CH);
+  for (const r of L.areas) {
+    ctx.fillStyle = css(r.c, r.a);
+    if (r.ellipse) { ctx.beginPath(); ctx.ellipse((r.cx + 0.5) * CW, (r.cy + 0.5) * CH, r.rx * CW, r.ry * CH, 0, 0, Math.PI * 2); ctx.fill(); }
+    else ctx.fillRect(r.x0 * CW, r.y0 * CH, (r.x1 - r.x0 + 1) * CW, (r.y1 - r.y0 + 1) * CH);
+  }
+  for (const gl of L.glows) {
+    const x = (gl.x + 0.5) * CW, y = (gl.y + 0.5) * CH, rad = gl.r * CW;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    rg.addColorStop(0, css(gl.c, gl.a)); rg.addColorStop(1, css(gl.c, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+}
+function layer(W, H, dpr) {
+  const c = document.createElement("canvas");
+  c.width = W * CW * dpr; c.height = H * CH * dpr;
+  const x = c.getContext("2d");
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.font = FONT; x.textAlign = "center"; x.textBaseline = "middle";
+  return [c, x];
+}
+const SCENES = [];
+// def = { id, cols, rows, title, sub, alt, build(g, L) => { fx?: [...] } }
+function scene(def) { SCENES.push(def); }
+function mount() {
+  const stage = document.getElementById("stage"), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const views = SCENES.map((def, idx) => {
+    const g = new Grid(def.cols, def.rows), L = new Light();
+    const extra = def.build(g, L) || {};
+    const fig = document.createElement("figure");
+    const canvas = document.createElement("canvas");
+    canvas.width = def.cols * CW * dpr; canvas.height = def.rows * CH * dpr;
+    canvas.style.width = def.cols * CW + "px";
+    canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", def.alt || def.title);
+    fig.style.width = def.cols * CW + "px";
+    const cap = document.createElement("figcaption");
+    cap.innerHTML = `<span><b>${String(idx + 1).padStart(2, "0")}</b>  ${def.title}</span><span>${def.sub || ""}  ${def.cols}x${def.rows}</span>`;
+    fig.append(canvas, cap); stage.append(fig);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const [bgCanvas, bctx] = layer(g.W, g.H, dpr);
+    paintLight(bctx, L, g.W, g.H);
+    const [base, sctx] = layer(g.W, g.H, dpr);
+    sctx.drawImage(bgCanvas, 0, 0, g.W * CW, g.H * CH);
+    for (let i = 0; i < g.W * g.H; i++) if (g.c[i] !== " " && g.f[i]) drawCell(sctx, i % g.W, (i / g.W) | 0, g.c[i], g.f[i]);
+    return { ctx, dpr, bgCanvas, base, scene: { g, fx: extra.fx || [] }, state: {} };
+  });
+  const draw = (v, frame, animate) => {
+    v.ctx.drawImage(v.base, 0, 0, v.scene.g.W * CW, v.scene.g.H * CH);
+    if (!animate) return;
+    tagFx(v, frame); steamFx(v, frame);
+    for (const o of v.scene.fx) o.type === "fireflies" ? fireflies(v, frame, o) : FX.particles(v, frame, o);
+  };
+  const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+  let animate = !motionPreference.matches, frame = 0, lastT = 0;
+  const toggle = document.getElementById("toggle");
+  const sync = () => {
+    toggle.textContent = `[ 动态: ${animate ? "开" : "关"} ]`;
+    toggle.setAttribute('aria-pressed',String(animate));
+    toggle.disabled = motionPreference.matches;
+  };
+  toggle.onclick = () => { animate = !motionPreference.matches && !animate; sync(); if (!animate) views.forEach((v) => draw(v, 0, false)); };
+  motionPreference.addEventListener('change', () => {
+    animate = !motionPreference.matches; sync(); views.forEach(v=>draw(v,0,false));
+  });
+  sync();
+  views.forEach((v) => draw(v, 0, false));
+  (function loop(t) {
+    requestAnimationFrame(loop);
+    if (!animate || document.hidden || t - lastT < 66) return;
+    lastT = t; frame++;
+    views.forEach((v) => draw(v, frame, true));
+  })(0);
+}
+
+// ######################################################################
+//  SCENE —— 博丽神社池岸外景，200x72 = 1200x720px
+// ######################################################################
+// Scene authored for a 200 x 72 glyph grid; camera stands on the open shore.
+// Geometric masks, not empty glyphs, own the opaque surfaces.
+function insidePoly(x, y, p) {
+  let inside = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [ax, ay] = p[i], [bx, by] = p[j];
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+function surface(g, p, paint) {
+  const xs = p.map(v => v[0]), ys = p.map(v => v[1]);
+  for (let y = Math.floor(Math.min(...ys)); y <= Math.ceil(Math.max(...ys)); y++)
+    for (let x = Math.floor(Math.min(...xs)); x <= Math.ceil(Math.max(...xs)); x++)
+      if (insidePoly(x + .15, y + .15, p)) { const c = paint(x, y); g.set(x, y, c[0], c[1], c[2] || 0); }
+}
+function outline(g, p, color) { stroke(g, [...p, p[0]], { col: () => color }); }
+function rock(g, cx, cy, rx, ry, seed, moss = false) {
+  rx *= .90 + hash(seed,0,8)*.22; ry *= .87 + hash(seed,0,9)*.25;
+  const p = [[cx-rx,cy+.1*ry],[cx-(.65+hash(seed,0,10)*.2)*rx,cy-.7*ry],[cx-(.05+hash(seed,0,11)*.36)*rx,cy-ry],
+    [cx+.63*rx,cy-.84*ry],[cx+rx,cy-.05*ry],[cx+.77*rx,cy+.82*ry],
+    [cx-.35*rx,cy+ry],[cx-.92*rx,cy+.57*ry]];
+  // Cast shadow, then a lit top plane and the darker wet face below it.
+  surface(g, p.map(([x,y]) => [x+1,y+1]), () => [' ',null]);
+  surface(g, p, (x,y) => {
+    const u = (x-cx)/rx, v = (y-cy)/ry, n = vnoise(x/3.4,y/2.1,seed);
+    const top = v < .18 + u*.2;
+    const focal = seed >= 131 && seed <= 146;
+    const sun = clamp(.73-u*.18-v*.19,0,1);
+    const shoulder=!top && u<.2 && v<.6;
+    const base = top ? mix([163,187,188],[252,252,228],sun) : shoulder?
+      mix([106,149,152],[177,205,199],clamp(.65-u*.4-v*.5,0,1)):
+      mix([24,41,54],[99,131,142],clamp(.7-v*.48-u*.12,0,1));
+    let ch = top ? (n>.45?'#':'+') : shoulder?'+':v<.44?':':'.';
+    if(!focal && top) ch=n>.55?'+':':';
+    if(!top && n<.35) ch=' ';
+    if (moss && v<-.24 && n>.66) return ['*',mix([66,103,54],[139,176,86],sun)];
+    return [ch,base];
+  });
+  outline(g,p,[71,99,111]);
+  stroke(g,[p[0],p[1],p[2],p[3]],{col:()=>[239,244,219]});
+  stroke(g,[p[3],p[4]],{col:()=>[171,199,193]});
+  stroke(g,[[cx-.77*rx,cy-.12*ry],[cx-.14*rx,cy-.2*ry],[cx+.66*rx,cy+.11*ry]],{col:()=>[202,222,211]});
+  if(rx>6) stroke(g,[[cx+.08*rx,cy+.02*ry],[cx+.22*rx,cy+.59*ry]],{col:()=>[27,46,53]});
+}
+function tree(g, cx, top, foot, rx, seed, near = false) {
+  const wood = near ? [210,202,137] : [142,162,112];
+  const trunk = [[cx-1.5,top+8],[cx+1,top+7],[cx+2,foot-3],[cx+5,foot],[cx-5,foot],[cx-2,foot-4]];
+  surface(g,trunk,(x,y)=>[x<cx?'|':hash(x,y,seed)<.6?':':"'",mul(wood,x<cx?1:.36)]);
+  stroke(g,[[cx-1.7,foot-3],[cx-1.5,top+8]],{col:()=>wood});
+  stroke(g,[[cx+1.7,foot-3],[cx+.9,top+8]],{col:()=>mul(wood,.58)});
+  stroke(g,[[cx,top+21],[cx-rx*.62,top+13],[cx-rx*.82,top+12]],{w:2,col:()=>mul(wood,.72)});
+  stroke(g,[[cx,top+16],[cx+rx*.66,top+9]],{col:()=>mul(wood,.85)});
+  const blobs=[[cx-rx*.48,top+8,rx*.67,7],[cx+rx*.32,top+6,rx*.78,7],
+    [cx-rx*.15,top+15,rx*.86,8],[cx+rx*.52,top+17,rx*.65,6]];
+  for(const [bx,by,bw,bh] of blobs) {
+    for(let y=Math.floor(by-bh);y<=by+bh;y++) for(let x=Math.floor(bx-bw);x<=bx+bw;x++) {
+      const d=inEllipse(x,y,bx,by,bw,bh), n=fbm(x/5,y/2.8,seed,3);
+      if(d>1 || d>.8 && n<.45) continue;
+      const light=clamp(.31+(1-d)*.26+(n-.5)*2.0+(by-y)/bh*.22,0,1);
+      const ch=light>.79?'&':light>.57?'*':light>.39?':':'.';
+      const pal=near?[[0,[24,45,40]],[.40,[55,105,66]],[.70,[116,175,99]],[1,[196,230,148]]]:
+        [[0,[26,52,46]],[.40,[53,104,69]],[.70,[95,150,94]],[1,[154,191,126]]];
+      g.set(x,y,n<.34 && d<.6?' ':ch,grad(pal,light));
+    }
+  }
+  // A visible fork joins the crown to its trunk; leaf clusters still cover the tips.
+  stroke(g,[[cx,top+23],[cx-.7,top+18],[cx-rx*.32,top+13]],{col:()=>mul(wood,.70)});
+  stroke(g,[[cx-.7,top+18],[cx+rx*.34,top+11]],{col:()=>mul(wood,.59)});
+}
+function steamMarks(g, phase, paint) {
+  for(const [cx,base,height,seed] of [[80,47,16,7],[113,47,21,11],[145,51,15,19]]) {
+    for(let j=0;j<height;j++) {
+      const y=base-j, x=cx+Math.sin(j*.47+phase+seed)*2.2+j*.14;
+      if(j%7===6) continue;
+      const c=mul([240,253,239],.63+.35*(1-j/height));
+      const emit=(xx,yy,ch,color)=>paint(xx,yy,ch,color,{anchorX:cx+j*.14+(xx-x),phase:j*.47+seed});
+      emit(x,y,'~',c);
+      emit(x+1,y,j%3===0?'~':'-',mul(c,.96));
+      if(j%2===0) emit(x-1,y,':',mul(c,.88));
+      if(j%4===1) emit(x+2,y,'~',mul(c,.92));
+      if(j%3===0) emit(x+3,y,'.',mul(c,.56));
+      if(j<height*.75 && j%2===1) emit(x-3,y,':',mul(c,.63));
+      if(j<height/2) emit(x+2,y,"'",mul(c,.72));
+    }
+  }
+}
+function ridgeHeight(points,x) {
+  for(let i=1;i<points.length;i++) if(x<=points[i][0]) {
+    const [ax,ay]=points[i-1],[bx,by]=points[i];
+    return lerp(ay,by,clamp((x-ax)/(bx-ax),0,1));
+  }
+  return points[points.length-1][1];
+}
+scene({
+  id:'hakurei-onsen-outdoor', cols:200, rows:72,
+  title:'博丽神社 · 露天温泉', sub:'池岸望山',
+  alt:'从池岸斜望博丽神社的露天温泉。岩石围出青绿色池水，薄水汽向上升起；左右树冠围合，中央可见远山，左岸有木桶、舀水勺与小凳。',
+  build(g,L) {
+    const shore=35;
+    const inner=[[48,47],[54,43],[66,40],[89,38],[118,38],[143,40],[165,44],
+      [177,48],[179,52],[171,57],[153,61],[128,64],[101,64],[77,62],[58,57],[48,52]];
+    const outer=[[41,47],[47,40],[63,36],[88,34],[120,34],[149,37],[173,42],
+      [185,48],[186,54],[177,61],[157,66],[131,69],[100,69],[72,67],[51,61],[41,54]];
+    // The quiet middle opening remains clear, without a building or giant sun.
+    L.background([[0,[5,10,17]],[.44,[11,21,24]],[.63,[6,15,20]],[1,[4,9,13]]]);
+    sky(g,{y1:32,stops:[[0,[27,47,65]],[1,[59,89,98]]],
+      cloud:{sx:28,sy:2.5,seed:17,thresh:.7,fade:20,lit:t=>mix([52,83,96],[94,119,117],t)}});
+    const farRidge=[[0,25],[20,22],[36,24],[65,15],[94,24],[120,19],[142,24],[166,16],[199,24]];
+    const nearRidge=[[0,31],[23,27],[46,30],[70,24],[99,29],[122,25],[149,31],[178,25],[199,28]];
+    ridge(g,x=>ridgeHeight(farRidge,x),34,()=>[93,131,152],(x,y,d)=>[
+      hash(Math.floor(x/5),Math.floor(y/2),72)<.18?' ':d<3?':':'.',d<3?[60,91,113]:[38,65,83]]);
+    stroke(g,farRidge,{col:()=>[106,147,170]});
+    ridge(g,x=>ridgeHeight(nearRidge,x),37,()=>[113,164,160],(x,y,d)=>[
+      d<1.6?':':hash(x>>2,y>>1,34)<.58?'.':' ',d<1.6?[75,125,124]:[38,80,77]]);
+    stroke(g,nearRidge,{col:()=>[128,178,167]});
+    // Forest silhouettes, softer than the pool's stone edges.
+    for(let x=3;x<200;x+=5+Math.round(hash(x,0,30)*3)) {
+      const y=29+Math.round(hash(x,0,31)*5);
+      g.center(x,y,'^',[88,136,96]); g.center(x,y+1,'/|\\',[75,119,90]);
+      g.center(x,y+2,'/ : \\',[55,90,75]);
+    }
+    // Mossy earth and the path are drawn before all solid objects.
+    for(let y=shore;y<72;y++) for(let x=0;x<200;x++) {
+      const n=fbm(x/10,y/4,26,3), h=hash(x,y,52);
+      const mark=n>.63 && h<.18?'"':h<.07?"'":h<.15?'.':' ';
+      g.set(x,y,mark,mix([18,32,27],[45,70,45],n));
+    }
+    const path=[[0,71],[0,58],[19,47],[31,39],[45,37],[47,40],[35,47],[27,56],[31,71]];
+    surface(g,path,(x,y)=>[hash(x,y,62)<.16?'.':' ',[51,62,55]]);
+    stroke(g,[[0,57],[19,46],[33,38],[44,37]],{col:()=>[65,87,68]});
+    stroke(g,[[47,40],[35,47],[27,56],[31,71]],{col:()=>[77,96,72]});
+    for(const [x,y,rx,ry,s] of [[37,42,4,1.3,1],[25,48,5,1.7,2],[15,58,7,2,3],[10,69,8,2.3,4]]) rock(g,x,y,rx,ry,100+s);
+    tree(g,17,-6,46,22,71,true); tree(g,42,13,39,12,73);
+    tree(g,188,-5,48,22,91,true); tree(g,165,13,40,11,95);
+    // Low shrubs have spaced leaf clusters rather than a strip of uniform noise.
+    foliage(g,{blobs:[[5,45,18,5],[31,39,11,4],[191,47,20,6],[176,39,9,4]],
+      palette:[[0,[27,50,33]],[.65,[66,116,56]],[1,[135,170,87]]],seed:62});
+    // A continuous stone ring supports separate boulders; its front face has thickness.
+    surface(g,outer,(x,y)=>insidePoly(x,y,inner)?[' ',null]:[
+      y>61?':':'.',y>61?[28,48,54]:[83,122,128]]);
+    outline(g,outer,[94,142,151]);
+    // Water's geometry clears every earlier ground/tree glyph, including its blank cells.
+    surface(g,inner,(x,y)=>{
+      const n=vnoise(x/12,y/3.5,57), band=Math.sin(y*.74+x*.036);
+      const dx=(x-(131-(y-42)*.85))/(28+(y-40)*.64);
+      const reflection=Math.exp(-dx*dx*1.65)*(.7+.3*n);
+      const lit=reflection>.37 && band>-.24 && hash(Math.floor((x+y*2)/7),Math.floor(y/2),84)>.21;
+      let mark=lit ? (reflection>.69 && band>.26?'=':band>.35?'~':'-') :
+        hash(Math.floor(x/5),y,81)<.32 && band>.35?'-':' ';
+      if(!lit && hash(x,y,83)<.055) mark='.';
+      return [mark,lit?mix([80,171,183],[218,250,227],reflection):mix([21,66,81],[63,126,137],n),0];
+    });
+    outline(g,inner,[157,222,218]);
+    const ripples=[[65,45,19],[109,43,25],[136,48,30],[72,51,25],[105,56,35],[135,59,20],[91,61,14]];
+    for(const [x,y,w] of ripples) for(let k=0;k<w;k++) {
+      const yy=y+Math.round(Math.sin(k/w*Math.PI)*.65), xx=x+k;
+      if(!insidePoly(xx,yy,inner) || k%9===7 || k%9===8) continue;
+      const weight=y>=51 && x>85?1:.69;
+      g.set(xx,yy,k%8===0?'~':k%8===1?'=':'-',mul([215,246,221],weight*(.8+.2*Math.sin(k/w*Math.PI))),k%6===2?TAG.RIPPLE:0);
+    }
+    // Reflections hug the shore; the middle of the pool stays open.
+    surface(g,[[52,45],[63,42],[73,42],[62,47],[64,53],[58,54],[52,50]],(x,y)=>[
+      y%2===0&&hash(x>>1,y,64)<.67?'-':' ',[51,89,72]]);
+    for(const [x,y,rx,ry,s,moss] of [
+      [48,43,7,4,1,true],[64,38,9,3,2,true],[84,36,8,2.7,3,true],
+      [104,36,8,2.8,4,false],[127,37,10,3.1,5,true],[151,40,9,3.4,6,true],
+      [172,45,7,3.6,7,false],[181,51,6,4,8,true],[175,58,7.5,4,9,false],
+      [158,63,9,4,10,true],[137,66,10,4,11,false],[114,67,10,4,12,true],
+      [91,66,10,4,13,false],[68,63,9,4,14,true],[51,57,7,4.3,15,false],[45,51,5,3.9,16,true]
+    ]) rock(g,x,y,rx,ry,130+s,moss);
+    // Small wooden stool: top, apron and legs agree on their ground contact.
+    const seat=[[9,49],[18,47],[26,49],[17,52]];
+    surface(g,seat,(x,y)=>[y%2===0?'=':'-',[224,179,102]]); outline(g,seat,[255,228,161]);
+    stroke(g,[[10,51],[10,55],[12,55],[12,52]],{col:()=>[160,119,65]});
+    stroke(g,[[23,51],[23,54],[25,54],[25,50]],{col:()=>[202,159,87]});
+    stroke(g,[[11,52],[21,53]],{col:()=>[108,75,45]});
+    // Bucket, two hoops, stave seams; a ladle rests across its lip.
+    const bucket=[[29,57],[40,57],[39,64],[31,65]];
+    surface(g,bucket,(x,y)=>[(x-29)%3===0?'|':x<34?'+':x<37?':':'.',mix([88,60,35],[243,193,110],(40-x)/11)]);
+    outline(g,bucket,[247,207,131]);
+    g.text(29,56,' .=======. ',[255,231,166]); g.text(29,57,'(  .---.  )',[235,193,116]);
+    g.text(30,60,'|=======|',[174,210,187]); g.text(31,63,'\\======/',[130,174,159]);
+    stroke(g,[[35,57],[43,53]],{col:()=>[254,226,154]});
+    g.text(43,52,'(__)',[255,230,162]);
+    // A folded white towel on a low shore rock makes the bath's scale readable.
+    rock(g,190,61,8,3.5,212,true);
+    surface(g,[[185,58],[193,58],[195,61],[186,61]],(x,y)=>[
+      (x+y)%3===0?'+':':',y<60?[243,245,229]:[162,195,198]]);
+    stroke(g,[[185,58],[193,58],[195,61],[187,61]],{col:()=>[255,255,243]});
+    // A few grasses anchor the foreground; they never enter the water or bucket.
+    for(const [x,y] of [[1,68],[39,68],[192,69],[180,67],[57,71]]) {
+      g.text(x,y-1,"\\ | /",[89,120,74]); g.text(x+1,y,'\\|/',[117,143,88]);
+    }
+    const motionBase={W:g.W,H:g.H,c:g.c.slice(),f:g.f.slice(),t:g.t.slice()};
+    const sways=[];
+    g.steamUnder=new Map();
+    steamMarks(g,0,(xx,yy,ch,c,motion)=>{
+      const x=Math.round(xx),y=Math.round(yy),i=y*g.W+x;
+      sways.push([motion.anchorX,y,ch,c,2.2,.345,motion.phase]);
+      if(!g.steamUnder.has(i)) g.steamUnder.set(i,[g.c[i],g.f[i],g.t[i]]);
+      g.set(x,y,ch,c);
+    });
+    return {motionBase,sways,weatherWindows:[[0,0,g.W-1,g.H-1]]};
+  }
+});
+function steamFx(v,frame) {
+  // Restore the static surface under each steam mark, without deleting other glyphs.
+  const g=v.scene.g;
+  for(const [i,[ch,c]] of g.steamUnder) {
+    const x=i%g.W,y=Math.floor(i/g.W);
+    v.ctx.drawImage(v.bgCanvas,x*CW*v.dpr,y*CH*v.dpr,CW*v.dpr,CH*v.dpr,x*CW,y*CH,CW,CH);
+    if(ch!==' ' && c) drawCell(v.ctx,x,y,ch,c);
+  }
+  steamMarks(g,frame*.023,(x,y,ch,c)=>drawCell(v.ctx,Math.round(x),Math.round(y),ch,c));
+}
+mount();
+</script>
+</body>
+</html>

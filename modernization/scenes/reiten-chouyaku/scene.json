@@ -1,0 +1,13 @@
+{
+  "id": "reiten-chouyaku",
+  "location": "霊廟:調薬室",
+  "displayName": "霊廟 調薬室",
+  "intro": "調藥室裡擺滿了各種草藥和煉藥器具。",
+  "exits": [
+    {
+      "commandNo": 11098,
+      "toLocation": "霊廟:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

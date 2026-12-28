@@ -1,0 +1,43 @@
+{
+  "id": "chitei-932-room",
+  "location": "旧都:後街",
+  "displayName": "旧都 後街",
+  "intro": "旧都:後街。",
+  "exits": [
+    {
+      "commandNo": 90066,
+      "toLocation": "旧都:大街",
+      "label": "前往 大街"
+    },
+    {
+      "commandNo": 90067,
+      "toLocation": "旧都:酒場",
+      "label": "前往 酒場"
+    },
+    {
+      "commandNo": 90068,
+      "toLocation": "旧都:温泉",
+      "label": "前往 温泉"
+    },
+    {
+      "commandNo": 90069,
+      "toLocation": "旧都:情人旅館",
+      "label": "前往 情人旅館"
+    },
+    {
+      "commandNo": 90070,
+      "toLocation": "旧都:勇儀的家",
+      "label": "前往 勇儀的家"
+    },
+    {
+      "commandNo": 90071,
+      "toLocation": "旧都:鬼的聚集場所",
+      "label": "前往 鬼的聚集場所"
+    },
+    {
+      "commandNo": 90072,
+      "toLocation": "旧都:小胡同",
+      "label": "前往 小胡同"
+    }
+  ]
+}

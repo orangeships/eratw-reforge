@@ -1,0 +1,18 @@
+{
+  "id": "chitei-928-room",
+  "location": "旧地狱:灼熱地獄跡",
+  "displayName": "旧地狱 灼熱地獄跡",
+  "intro": "旧地狱:灼熱地獄跡。",
+  "exits": [
+    {
+      "commandNo": 90053,
+      "toLocation": "地灵殿:中庭",
+      "label": "前往 中庭"
+    },
+    {
+      "commandNo": 90054,
+      "toLocation": "旧地狱:地獄的人工太陽",
+      "label": "前往 地獄的人工太陽"
+    }
+  ]
+}

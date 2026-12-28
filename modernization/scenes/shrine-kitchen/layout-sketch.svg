@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">博丽神社 P8 厨房：室内空间与批注草图</title>
+  <desc id="desc">从厨房入口向内平视。木梁与三面墙围合房间，后方左侧为放着茶壶的传统灶台，右侧是备菜台，上方有碗架与小窗；侧面木柜储物，前景留出行走空间。六处批注说明视角、结构和标志元素。</desc>
+  <defs>
+    <style>
+      text { font-family: 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; fill: #353b3d; }
+      .outline { stroke: #62625a; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+      .fine { fill: none; stroke: #96948a; stroke-width: 1.5; stroke-linejoin: round; }
+      .annotation-line { fill: none; stroke: #397d91; stroke-width: 1.6; stroke-dasharray: 5 5; }
+      .note-title { font-size: 20px; font-weight: 600; }
+      .note-body { font-size: 16px; fill: #626b6d; }
+      .badge { fill: #f8fbfc; stroke: #397d91; stroke-width: 2; }
+      .badge-text { font-size: 17px; font-weight: 700; fill: #397d91; text-anchor: middle; dominant-baseline: central; }
+    </style>
+    <clipPath id="scene-clip"><rect x="50" y="150" width="1100" height="700" rx="5"/></clipPath>
+    <clipPath id="floor-clip"><polygon points="60,820 1140,820 870,620 330,620"/></clipPath>
+  </defs>
+
+  <g id="sheet">
+    <rect width="1600" height="1000" fill="#f7f5ee"/>
+    <text x="50" y="58" font-size="29" font-weight="700">博丽神社 · 厨房</text>
+    <text x="50" y="94" font-size="18" fill="#626b6d">08 / P8　空间草图 01　｜　从入口平视，朝灶台与备菜区域看</text>
+    <text x="1545" y="57" text-anchor="end" font-size="15" fill="#7c8585">室内 / 结构 / 标志元素</text>
+    <rect x="50" y="150" width="1100" height="700" rx="5" fill="#efede4" stroke="#c3c7bd"/>
+    <rect x="1180" y="150" width="370" height="700" rx="5" fill="#fff" fill-opacity=".65" stroke="#d6d9cf"/>
+  </g>
+
+  <g id="scene" clip-path="url(#scene-clip)">
+    <g id="room-shell">
+      <!-- 单点透视：后墙为前方房间截面的二分之一，消失点为 600,420。 -->
+      <polygon points="60,180 1140,180 870,300 330,300" fill="#dad6c9" class="outline"/>
+      <polygon points="60,180 330,300 330,620 60,820" fill="#e6e1d6" class="outline"/>
+      <polygon points="1140,180 870,300 870,620 1140,820" fill="#e2ddcf" class="outline"/>
+      <rect x="330" y="300" width="540" height="320" fill="#f0eadc" class="outline"/>
+      <polygon points="60,820 1140,820 870,620 330,620" fill="#dbd5c7" class="outline"/>
+      <g id="floor-lines" clip-path="url(#floor-clip)">
+        <path d="M195 820 L397 620 M465 820 L532 620 M735 820 L667 620 M1005 820 L802 620 M60 765 H1140 M60 708 H1140 M60 660 H1140" class="fine" opacity=".5"/>
+        <polygon points="657,620 784,620 916,784 695,784" fill="#f5f1da" opacity=".55"/>
+      </g>
+      <path d="M330 310 H870 M330 605 H870 M73 809 L330 605 M1127 809 L870 605" class="fine"/>
+      <!-- 木梁、柱与浅色墙面构成朴素室内，不展开表面纹理。 -->
+      <polygon points="60,180 1140,180 1110,194 90,194" fill="#b6ac96" class="outline"/>
+      <polygon points="212,248 988,248 960,260 240,260" fill="#c2b79e" class="outline"/>
+      <path d="M332 301 V620 M868 301 V620" stroke="#a6987e" stroke-width="9"/>
+      <path d="M330 301 H870" stroke="#a6987e" stroke-width="9"/>
+    </g>
+
+    <g id="side-opening">
+      <!-- 只示意一处侧面通口，不指定其游戏出口归属。 -->
+      <polygon points="104,334 250,359 250,679 104,787" fill="#b9bdaf" class="outline"/>
+      <polygon points="115,348 239,369 239,675 115,768" fill="#ccd0c3"/>
+      <path d="M146 766 V393 L239 405 M115 708 L239 653" class="fine"/>
+      <path d="M104 787 L250 679" stroke="#8f8775" stroke-width="5"/>
+    </g>
+
+    <g id="window">
+      <rect x="608" y="335" width="177" height="127" fill="#cbd8cc" class="outline"/>
+      <rect x="615" y="342" width="163" height="113" fill="#e2e9db" stroke="#a7a48e" stroke-width="1.5"/>
+      <path d="M696 342 V455 M615 398 H778" stroke="#9c927b" stroke-width="4"/>
+      <path d="M620 442 Q645 421 667 435 Q689 416 713 435 Q745 416 776 435" fill="none" stroke="#b5c5ae" stroke-width="2"/>
+      <path d="M602 465 H790" stroke="#a6987e" stroke-width="5"/>
+    </g>
+
+    <g id="dish-shelf">
+      <rect x="356" y="337" width="163" height="127" fill="#ddd0b6" class="outline"/>
+      <path d="M364 344 V457 M511 344 V457 M356 398 H519 M356 458 H519" stroke="#a19278" stroke-width="4"/>
+      <path d="M373 379 Q392 403 411 379 Z M430 379 Q451 403 472 379 Z" fill="#f6f1e5" class="outline"/>
+      <path d="M372 429 Q391 451 410 429 Z M432 429 Q451 451 470 429 Z" fill="#f6f1e5" class="outline"/>
+      <path d="M381 424 H402 M381 419 H402 M440 424 H462" class="fine"/>
+      <path d="M490 354 V374 M481 375 H501 V389 H481 Z" class="fine"/>
+    </g>
+
+    <g id="stove">
+      <!-- 灶台处于后侧左方，体块与灶口是主要厨房识别元素。 -->
+      <polygon points="315,524 470,524 532,577 350,577" fill="#ccc4b3" class="outline"/>
+      <polygon points="315,524 350,577 350,698 315,636" fill="#b7a48d" class="outline"/>
+      <polygon points="350,577 532,577 532,698 350,698" fill="#c4b199" class="outline"/>
+      <ellipse cx="401" cy="544" rx="32" ry="11" fill="#929287" class="outline"/>
+      <ellipse cx="475" cy="558" rx="29" ry="10" fill="#929287" class="outline"/>
+      <path d="M370 676 V647 Q391 614 412 647 V676 Z M444 676 V647 Q465 614 486 647 V676 Z" fill="#69685d" class="outline"/>
+      <path d="M350 596 H532 M421 577 V698" class="fine"/>
+      <!-- 无火焰和蒸汽，保持不绑定烹饪状态。 -->
+      <g id="kettle">
+        <path d="M381 512 Q374 483 400 483 Q426 483 421 513" fill="none" stroke="#696b62" stroke-width="5"/>
+        <path d="M382 520 Q380 505 392 503 H411 Q423 507 420 526 Q402 542 383 528 Z" fill="#9eaa9e" class="outline"/>
+        <path d="M419 513 L435 504 L436 511 L421 524" fill="#9eaa9e" class="outline"/>
+        <path d="M390 503 H414 M400 497 V502" stroke="#62625a" stroke-width="2.5"/>
+      </g>
+      <path d="M339 500 V481 H358 V501" fill="#ded4bf" class="outline"/>
+    </g>
+
+    <g id="prep-counter">
+      <polygon points="535,510 842,510 900,560 565,560" fill="#d7c5a8" class="outline"/>
+      <polygon points="535,510 565,560 565,654 535,620" fill="#bba98e" class="outline"/>
+      <polygon points="565,560 900,560 900,654 565,654" fill="#cbbb9e" class="outline"/>
+      <path d="M565 585 H900 M676 585 V654 M787 585 V654" class="fine"/>
+      <path d="M612 604 H630 M722 604 H740 M834 604 H852" stroke="#827c6c" stroke-width="3"/>
+      <polygon points="664,523 738,523 760,540 679,540" fill="#ebe0c7" class="outline"/>
+      <path d="M685 530 L724 530" class="fine"/>
+      <ellipse cx="800" cy="529" rx="28" ry="9" fill="#ece7d6" class="outline"/>
+      <path d="M772 529 Q800 557 828 529" fill="#e1d9c4" class="outline"/>
+    </g>
+
+    <g id="storage-cabinet">
+      <polygon points="920,390 1057,335 1077,351 945,408" fill="#b7a98d" class="outline"/>
+      <polygon points="920,390 945,408 945,715 920,694" fill="#ad9f85" class="outline"/>
+      <polygon points="945,408 1077,351 1077,809 945,715" fill="#c7b699" class="outline"/>
+      <path d="M1011 379 V762 M945 533 L1077 511 M945 624 L1077 660" class="fine"/>
+      <path d="M1000 458 V483 M1022 449 V475" stroke="#827967" stroke-width="3"/>
+    </g>
+  </g>
+
+  <g id="perspective-guide" opacity=".55">
+    <path d="M60 820 L600 420 M1140 820 L600 420 M60 180 L330 300 M1140 180 L870 300" fill="none" stroke="#b48750" stroke-width="1.3" stroke-dasharray="7 8"/>
+    <path d="M590 420 H610 M600 410 V430" fill="none" stroke="#b48750" stroke-width="1.5"/>
+    <circle cx="600" cy="420" r="6" fill="none" stroke="#b48750" stroke-width="1.5"/>
+  </g>
+
+  <g id="annotations">
+    <path d="M551 260 L562 293" class="annotation-line"/>
+    <circle cx="545" cy="244" r="17" class="badge"/><text x="545" y="244" class="badge-text">A</text>
+    <path d="M285 550 L376 530" class="annotation-line"/>
+    <circle cx="268" cy="554" r="17" class="badge"/><text x="268" y="554" class="badge-text">B</text>
+    <path d="M713 696 L724 577" class="annotation-line"/>
+    <circle cx="711" cy="713" r="17" class="badge"/><text x="711" y="713" class="badge-text">C</text>
+    <path d="M544 359 L509 380" class="annotation-line"/>
+    <circle cx="559" cy="350" r="17" class="badge"/><text x="559" y="350" class="badge-text">D</text>
+    <path d="M810 389 L755 398" class="annotation-line"/>
+    <circle cx="827" cy="386" r="17" class="badge"/><text x="827" y="386" class="badge-text">E</text>
+    <path d="M522 770 L453 743" class="annotation-line"/>
+    <circle cx="539" cy="777" r="17" class="badge"/><text x="539" y="777" class="badge-text">F</text>
+
+    <text x="1205" y="190" font-size="20" font-weight="700">画面批注</text>
+
+    <text x="1205" y="236" class="note-title">A　入口视角与围合</text>
+    <text x="1205" y="264" class="note-body"><tspan x="1205">成人平视，三面墙与顶面围合室内。</tspan><tspan x="1205" dy="25">后墙正对视线，侧墙拉出纵深；</tspan><tspan x="1205" dy="25">木梁与柱框定朴素日式住宅风格。</tspan></text>
+
+    <text x="1205" y="360" class="note-title">B　灶台 + 茶壶</text>
+    <text x="1205" y="388" class="note-body"><tspan x="1205">左后方放传统灶台，台面保持整洁。</tspan><tspan x="1205" dy="25">茶壶搁在炉上，是现有场景文案</tspan><tspan x="1205" dy="25">明确给出的标志物；不画火与蒸汽。</tspan></text>
+
+    <text x="1205" y="484" class="note-title">C　备菜台与木柜</text>
+    <text x="1205" y="512" class="note-body"><tspan x="1205">备菜台邻接灶台，留出操作表面。</tspan><tspan x="1205" dy="25">只放砧板与盆；柜体沿墙布置，</tspan><tspan x="1205" dy="25">形成紧凑的日常做饭区域。</tspan></text>
+
+    <text x="1205" y="608" class="note-title">D　碗架与少量器具</text>
+    <text x="1205" y="636" class="note-body"><tspan x="1205">灶台上方以两层木架收纳碗碟。</tspan><tspan x="1205" dy="25">几只碗与一件小锅即可表达用途，</tspan><tspan x="1205" dy="25">物件保持少量，突出空间构型。</tspan></text>
+
+    <text x="1205" y="732" class="note-title">E　小窗与侧向采光</text>
+    <text x="1205" y="760" class="note-body"><tspan x="1205">后墙小窗引入自然光与庭外绿意。</tspan><tspan x="1205" dy="25">浅色采光区域使工作台易读；</tspan><tspan x="1205" dy="25">窗的位置与样式为本次设计选择。</tspan></text>
+
+    <text x="50" y="897" class="note-title">F　前景通行空间</text>
+    <text x="50" y="925" class="note-body">家具集中于墙边，入口前方留空。左侧仅示意一个通口；不指定三个游戏出口的实际朝向与排列。</text>
+    <text x="50" y="963" font-size="15" fill="#7c8585">设计依据：P8 场景介绍与地点环境表。传统灶型、房间布局和陈设位置为创作选择。蓝色为批注，赭色虚线为透视辅助。</text>
+  </g>
+</svg>

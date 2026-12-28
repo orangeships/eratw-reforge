@@ -17,6 +17,8 @@
 import { resolveKojoFunctionDetailed } from "./static-router.js";
 import { createGameStateKojoHostRegistry } from "./host-registry.js";
 import { applyKojoEffects } from "./effects.js";
+import { counterPersonality } from "./authored-conditions.js";
+import { CFLAG_ID } from "../state/settlement-ids.js";
 import type { GameState } from "../state/game-state.js";
 import type { KojoFunctionResolution, KojoNode, KojoResolutionStatus, KojoStagedEffect } from "./types.js";
 import type { Rng } from "../command/types.js";
@@ -50,6 +52,28 @@ export interface SharedCounterRenderOptions {
   masterName?: string;
 }
 
+// COUNTER_TYPE.ERB:193-194 fills an unset 性格傾向 via 素質計算 before
+// COUNTER_MESSAGE. The shared text often prints the subject first and
+// selects the rest of the sentence by that value. Derive it only for the
+// reader so older saves work without changing counter weights or flags.
+function renderSharedCounter(
+  node: KojoNode, state: Readonly<GameState>, charaNum: number, rng: Rng, render: SharedCounterRenderOptions,
+): KojoFunctionResolution {
+  const slot = state.charas[charaNum];
+  let view = state;
+  if (slot && !slot.state.CFLAG[CFLAG_ID.性格傾向]) {
+    const CFLAG = { ...slot.state.CFLAG, [CFLAG_ID.性格傾向]: counterPersonality(slot, state.master) };
+    const subject = { ...slot, state: { ...slot.state, CFLAG } };
+    view = { ...state, charas: { ...state.charas, [charaNum]: subject } };
+  }
+  return resolveKojoFunctionDetailed(node, charaNum, view, rng, [], {
+    hostRegistry: createGameStateKojoHostRegistry({ state: view }),
+    vm: { locals: [], result: [], namedLocals: { 有主语: 0 } },
+    targetName: render.targetName,
+    masterName: render.masterName,
+  });
+}
+
 /**
  * Shared + personal composition used by the native-pack path. Kept in parity
  * with the pack branch of `resolveGeneratedAsset` (shared prologue → apply
@@ -68,12 +92,7 @@ export function composeSharedCounterResolution(
   const inspection = inspectCounterUndressMarkers(state, charaNum, action);
   if (!inspection.ok) return unsupportedCounterDatuiPrelude(action, inspection.detail);
   const prelude = counterUndressPrelude(state, charaNum, action, render);
-  const sharedResult = resolveKojoFunctionDetailed(shared, charaNum, state, rng, [], {
-    hostRegistry: createGameStateKojoHostRegistry({ state }),
-    vm: { locals: [], result: [], namedLocals: { 有主语: 0 } },
-    targetName: render.targetName,
-    masterName: render.masterName,
-  });
+  const sharedResult = renderSharedCounter(shared, state, charaNum, rng, render);
   if (sharedResult.status === "unsupported") return sharedResult;
   const personal = resolvePersonal(applyKojoEffects(state, sharedResult.effects));
   if (personal.status === "unsupported") return personal;
@@ -163,12 +182,7 @@ export function collectCounterDialogue(
   }
   narration = counterUndressPrelude(state, charaNum, action, render);
   if (sharedNode) {
-    const shared = resolveKojoFunctionDetailed(sharedNode, charaNum, state, rng, [], {
-      hostRegistry: createGameStateKojoHostRegistry({ state }),
-      vm: { locals: [], result: [], namedLocals: { 有主语: 0 } },
-      targetName: render.targetName,
-      masterName: render.masterName,
-    });
+    const shared = renderSharedCounter(sharedNode, state, charaNum, rng, render);
     if (shared.status === "unsupported") {
       return {
         ...silentResult,

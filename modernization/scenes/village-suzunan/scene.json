@@ -1,0 +1,18 @@
+{
+  "id": "village-suzunan",
+  "location": "人間之里:鈴奈庵",
+  "displayName": "人間之里 鈴奈庵",
+  "intro": "东大街的书店兼小铃家，新书与旧刊堆得满满当当。",
+  "exits": [
+    {
+      "commandNo": 12038,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    },
+    {
+      "commandNo": 12081,
+      "toLocation": "人間之里:小鈴私室",
+      "label": "前往 小鈴私室"
+    }
+  ]
+}

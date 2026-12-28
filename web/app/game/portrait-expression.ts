@@ -95,8 +95,9 @@ export function portraitForVariant(
   if (!source || variantId <= 0) return source;
   const pack = source.packs?.find((candidate) => candidate.id === variantId);
   if (!pack) return source;
-  // A package may intentionally only provide one dimension. Keep the
-  // default dimension as the fail-closed fallback for the other one.
+  // Replace the whole sheet, including absent optional fields. Spreading
+  // over the default image leaks its expressions and poses into static packs.
+  const standing = pack.standing ?? source;
   const face = pack.face ?? source.face;
   // `nude` is NOT inherited by the object spread: a pack that ships no 裸 art
   // would otherwise drop the default's 裸 branch entirely, and the naked
@@ -104,11 +105,11 @@ export function portraitForVariant(
   // degrades a missing 裸 resource to the DEFAULT package's 裸 resource
   // (GET表情体形完整 returns 0 → generic lookup), so keep the default 裸.
   return {
-    ...source,
-    ...(pack.standing ?? {}),
+    ...standing,
     nude: pack.standing?.nude ?? source.nude,
     ...(face ? { face: { ...face, nude: face.nude ?? source.face?.nude } } : {}),
     packs: source.packs,
+    outfits: source.outfits,
     variantCount: source.variantCount,
   };
 }
@@ -184,8 +185,11 @@ export function portraitVariantIds(
 export function statePortraitExpression(
   state: GameState,
   charaNum: number,
+  sheet?: PortraitImageSource,
 ): PortraitExpression {
-  return calcExpressionCore(state, charaNum).base;
+  return calcExpressionCore(state, charaNum, sheet
+    ? key => key === "normal" || !!sheet.variants?.[key]
+    : undefined).base;
 }
 
 /** Choose only from upstream-indexed portraits (missing variant → base). */
@@ -304,8 +308,9 @@ export function nextClickExpression(
 export function portraitForSpriteName(
   source: PortraitSource | undefined,
   spriteName: unknown,
+  fallback: SpriteCropSource | undefined = source,
 ): SpriteCropSource | undefined {
-  if (!source || typeof spriteName !== "string") return source;
+  if (!source || typeof spriteName !== "string") return fallback;
   const match = (dim: SpriteCropSource | undefined): SpriteCropSource | undefined => {
     if (!dim) return undefined;
     if (dim.sprite === spriteName) return dim;
@@ -316,7 +321,7 @@ export function portraitForSpriteName(
     }
     return undefined;
   };
-  return match(source) ?? match(source.face) ?? source;
+  return match(source) ?? match(source.face) ?? fallback;
 }
 
 /** Current 立絵種類 (namespace-free, runtime authority). */

@@ -54,8 +54,8 @@ function value(slot: CharaSlot, namespace: "ABL" | "TALENT", id: number): number
     : slot.state.TALENT[id] ?? 0;
 }
 
-function relationOutsideNeutralBand(charaNum: number, otherNum: number): boolean {
-  const relation = relationOf(charaNum, otherNum);
+function relationOutsideNeutralBand(charaNum: number, otherNum: number, state?: Readonly<GameState>): boolean {
+  const relation = relationOf(charaNum, otherNum, state);
   return relation < 1 || relation > 99;
 }
 
@@ -63,13 +63,14 @@ function relationOutsideNeutralBand(charaNum: number, otherNum: number): boolean
 export function qolVisitorFallbackAreas(
   visitor: CharaSlot,
   mapId: number,
+  state?: Readonly<GameState>,
 ): number[] {
   const areas: number[] = [];
   const add = (...localAreaIds: number[]) => {
     areas.push(...localAreaIds.map((id) => mapId * 100 + id));
   };
   const related = (target: number) =>
-    relationOutsideNeutralBand(visitor.charaNum, target);
+    relationOutsideNeutralBand(visitor.charaNum, target, state);
   const fairy = value(visitor, "TALENT", TALENT_ID.妖精) !== 0;
   const humanType = value(visitor, "TALENT", TALENT_ID.人間);
   const additionalRace = value(visitor, "TALENT", TALENT_ID.追加種族);
@@ -182,7 +183,7 @@ function appendFriendCandidates(
     if (candidates.length >= QOL_VISITOR_MAX_LOCATIONS) return;
     if (resident.charaNum === visitor.charaNum) continue;
     if (!(resident.state.CFLAG[CFLAG_ID.神社在住] ?? 0)) continue;
-    const relation = relationOf(visitor.charaNum, resident.charaNum);
+    const relation = relationOf(visitor.charaNum, resident.charaNum, state);
     if (relation <= 100) continue;
     candidates.push({
       point: -resident.charaNum,
@@ -221,7 +222,7 @@ export function selectQolVisitorTarget(
     appendAreaCandidates(state, visitor, mapId, areaId, candidates);
   }
   if (candidates.length === 0) {
-    for (const areaId of qolVisitorFallbackAreas(visitor, mapId)) {
+    for (const areaId of qolVisitorFallbackAreas(visitor, mapId, state)) {
       appendAreaCandidates(state, visitor, mapId, areaId, candidates);
     }
   }

@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-wc-genmukan",
+  "location": "夢幻館:廁所",
+  "displayName": "夢幻館 廁所",
+  "intro": "梦幻馆的厕所，一尘不染。",
+  "exits": [
+    {
+      "commandNo": 14138,
+      "toLocation": "夢幻館:大堂",
+      "label": "前往 大堂"
+    }
+  ]
+}

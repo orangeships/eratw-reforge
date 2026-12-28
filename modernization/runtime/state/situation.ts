@@ -23,15 +23,19 @@
 
 import type { GameState } from "./game-state.js";
 import { nemuke } from "./nemuke.js";
-import { CFLAG_ID, FLAG_ID, TEQUIP_ID } from "./settlement.js";
+import { CFLAG_ID, FLAG_ID, TALENT_ID, TEQUIP_ID } from "./settlement.js";
 import { isEquipped } from "./tequip.js";
 import { activeDatePartner, isDateActive } from "../world/date-session.js";
+import { MALLET } from "../world/miracle-mallet.js";
 import { alcoholFace } from "./alcohol.js";
+import { getTflag, TFLAG_ID } from "./tflag.js";
+import { roomBarrierActive } from "../world/room-furnishings.js";
+import { PLAYER_WARDROBE_ITEMS } from "./player-wardrobe-catalog.js";
 
 /** Tone for a sleepy tag — maps to a `status-bar__rel--*` color. */
 export type SleepinessTone = "orange" | "yellow" | "pale-yellow" | "red";
 
-export type SituationTagKind = "tease" | "lock" | "date" | "swim" | "sleepy" | "coffee" | "alcohol";
+export type SituationTagKind = "tease" | "lock" | "date" | "swim" | "sleepy" | "coffee" | "alcohol" | "mallet" | "mark" | "wardrobe";
 
 export interface SituationTag {
   text: string;
@@ -83,6 +87,12 @@ export function situationTags(state: GameState): SituationTag[] {
 
   if (isEquipped(master, TEQUIP_ID.挑逗モード)) tags.push({ text: "挑逗中", kind: "tease" });
   if (state.flagStore[FLAG_ID.自室施錠]) tags.push({ text: "已锁门", kind: "lock" });
+  if (roomBarrierActive(state)) tags.push({ text: "结界保护中", kind: "lock" });
+  const outfit = PLAYER_WARDROBE_ITEMS.find(item => item.itemId === state.playerWardrobe?.selectedItem);
+  if (outfit) tags.push({ text: `穿着${outfit.label}`, kind: "wardrobe" });
+  if (getTflag(state, TFLAG_ID.接吻マーク)) {
+    tags.push({ text: getTflag(state, TFLAG_ID.绷帯) ? "已用绷带遮盖" : "颈部有吻痕", kind: "mark" });
+  }
 
   const partner = activeDatePartner(state);
   if (partner != null) {
@@ -100,5 +110,16 @@ export function situationTags(state: GameState): SituationTag[] {
   if (coffee) tags.push({ text: `清醒剂・${coffee}`, kind: "coffee" });
   const alcohol = alcoholFace(state, 0);
   if (alcohol !== "清醒") tags.push({ text: `酒醉・${alcohol}`, kind: "alcohol" });
+  const effect = master.state.CFLAG[CFLAG_ID.小槌];
+  const days = master.state.CFLAG[CFLAG_ID.魔力回収] ?? 0;
+  if (effect === MALLET.partner) {
+    tags.push({ kind: "mallet", text: "万宝槌 · 针妙丸次晨复原" });
+  } else if (effect && days > 0) {
+    const size = master.state.TALENT[TALENT_ID.体型] ?? 0;
+    const change = effect === MALLET.size && Math.abs(size) > 4 ? (size < 0 ? "小人" : "巨人")
+      : effect === MALLET.shape || effect === MALLET.twin ? (days === 6 ? "愿望生效" : "回收中")
+      : "已复原";
+    tags.push({ kind: "mallet", text: `万宝槌 · ${change} · 魔力恢复还需${days}日` });
+  }
   return tags;
 }

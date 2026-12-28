@@ -1,0 +1,13 @@
+{
+  "id": "forest-545-room",
+  "location": "魔法之森:慧ノ子の棲み処",
+  "displayName": "魔法之森 慧ノ子の棲み処",
+  "intro": "魔法之森:慧ノ子の棲み処。",
+  "exits": [
+    {
+      "commandNo": 50080,
+      "toLocation": "魔法之森:魔法之広場",
+      "label": "前往 魔法之広場"
+    }
+  ]
+}

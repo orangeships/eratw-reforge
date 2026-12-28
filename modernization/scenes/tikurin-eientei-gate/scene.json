@@ -1,0 +1,28 @@
+{
+  "id": "tikurin-eientei-gate",
+  "location": "永遠亭:永遠亭入口",
+  "displayName": "永遠亭 永遠亭入口",
+  "intro": "永远亭的入口，被浓密的竹林环绕，唯有知情者才能找到这条路。",
+  "exits": [
+    {
+      "commandNo": 14001,
+      "toLocation": "永遠亭:待合室",
+      "label": "前往 待合室"
+    },
+    {
+      "commandNo": 14002,
+      "toLocation": "永遠亭:配药室",
+      "label": "前往 配药室"
+    },
+    {
+      "commandNo": 14003,
+      "toLocation": "迷途竹林:斜角的竹林",
+      "label": "前往 斜角的竹林"
+    },
+    {
+      "commandNo": 14004,
+      "toLocation": "迷途竹林:井戸",
+      "label": "前往 井戸"
+    }
+  ]
+}

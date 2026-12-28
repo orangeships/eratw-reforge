@@ -1,0 +1,47 @@
+/* Dev-only preview chrome. The battle frame itself is rendered by the runtime
+   and inherits every token from ascii-ui.css; nothing here restyles it. */
+.preview {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 8px 1ch;
+  gap: 6px;
+}
+.preview__head h1 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  color: var(--era-cyan);
+  letter-spacing: 0.08em;
+}
+.preview__hint {
+  margin: 0;
+  color: var(--era-muted);
+  font-size: 12px;
+}
+.preview__hint code { color: var(--era-gold); }
+.preview__hint span { color: var(--era-text); }
+.preview__stage {
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+/* Each frame is a preformatted block exactly like a NARRATION payload. */
+.preview__frame {
+  margin: 0 0 10px;
+  white-space: pre;
+  font: inherit;
+  line-height: 1.35;
+  color: var(--era-text);
+}
+.preview__frame[data-kind="banner"] {
+  color: var(--era-gold);
+}
+.preview__frame[data-kind="result"] {
+  color: var(--era-green);
+}
+.preview__foot {
+  color: var(--era-muted);
+  font-size: 12px;
+  border-top: 1px dashed #333;
+  padding-top: 4px;
+}

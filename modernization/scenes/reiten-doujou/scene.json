@@ -1,0 +1,18 @@
+{
+  "id": "reiten-doujou",
+  "location": "霊廟:道場",
+  "displayName": "霊廟 道場",
+  "intro": "寬敞的道場，木劍和練功裝備齊全。",
+  "exits": [
+    {
+      "commandNo": 11074,
+      "toLocation": "霊廟:霊廟広場",
+      "label": "前往 霊廟広場"
+    },
+    {
+      "commandNo": 11085,
+      "toLocation": "霊廟:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

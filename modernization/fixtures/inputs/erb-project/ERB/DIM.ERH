@@ -1,0 +1,6 @@
+﻿;FileName_DIM.ERH
+;Phase 2.3 fixture — ERH with UTF-8 BOM, zero functions.
+;Tests that a 0-function file still appears in `files: []` with `functions: []`.
+
+#DIM SAMPLE_INT
+#DIM CONST SAMPLE_CONST = 42

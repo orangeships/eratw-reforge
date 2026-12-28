@@ -2,10 +2,9 @@ import type { DialogueActionJudge } from "../../../modernization/runtime/ai-stat
 import { DIALOGUE_ACCOMPANY_ACTIONS, type DialogueAccompanyAction } from "../../../modernization/runtime/ai-state/dialogue-action.js";
 import type { AiProvider } from "./types.js";
 import type { AiSettings } from "./types.js";
-import { providerResponse } from "./provider.js";
+import { JEV_DIALOGUE_MODEL, requestJev } from "./jev.js";
 
-export const JEV_DIALOGUE_MODEL = "typesafe/jev-1.13";
-export const JEV_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
+export { JEV_DECISIONS_URL, JEV_DIALOGUE_MODEL } from "./jev.js";
 
 /** Typed choices carry source text authored by the application, not generated evidence. */
 export function buildJevDialogueActionRequest(input: Parameters<DialogueActionJudge["judge"]>[0]) {
@@ -74,12 +73,7 @@ export function createJevDialogueActionJudge(settings: Pick<AiSettings, "dialogu
       const key = settings.dialogueActionApiKey?.trim();
       if (!key) throw new Error("Jev API key missing");
       const request = buildJevDialogueActionRequest(input);
-      const response = await providerResponse({ baseUrl: JEV_DECISIONS_URL, apiKey: key }, JEV_DECISIONS_URL, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify(request.body),
-      }, signal);
-      if (!response.ok) throw new Error(`Jev HTTP ${response.status}`);
-      return parseJevDialogueActionResponse(await response.json(), request.candidates, input.allowedActions);
+      return parseJevDialogueActionResponse(await requestJev(key, request.body, signal), request.candidates, input.allowedActions);
     },
   };
 }

@@ -1,0 +1,1 @@
+{"id":"shrine-storehouse","location":"神社:庫房","displayName":"博麗神社 庫房","intro":"境内旁的库房，瑞灵以这里作为起始落脚处。","exits":[{"commandNo":10761,"toLocation":"神社:境内","label":"前往 境内"}],"backgroundImage": "scenes/shrine-storehouse.webp"}

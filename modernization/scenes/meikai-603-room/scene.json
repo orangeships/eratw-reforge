@@ -1,0 +1,28 @@
+{
+  "id": "meikai-603-room",
+  "location": "彼岸:積石塚",
+  "displayName": "彼岸 積石塚",
+  "intro": "彼岸:積石塚。",
+  "exits": [
+    {
+      "commandNo": 60009,
+      "toLocation": "彼岸:賽の河原",
+      "label": "前往 賽の河原"
+    },
+    {
+      "commandNo": 60010,
+      "toLocation": "彼岸:賽の河原",
+      "label": "前往 賽の河原"
+    },
+    {
+      "commandNo": 60011,
+      "toLocation": "彼岸:彼岸",
+      "label": "前往 彼岸"
+    },
+    {
+      "commandNo": 60012,
+      "toLocation": "彼岸:瓔花的家",
+      "label": "前往 瓔花的家"
+    }
+  ]
+}

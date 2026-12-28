@@ -1,0 +1,14 @@
+﻿{
+  "id": "shrine-bath",
+  "location": "神社:風呂",
+  "displayName": "博麗神社 風呂",
+  "intro": "蒸汽弥漫。木桶里的热水散发桧木香。",
+  "exits": [
+    {
+      "commandNo": 10748,
+      "toLocation": "神社:脱衣所",
+      "label": "前往 脱衣所"
+    }
+  ],
+  "backgroundImage": "scenes/shrine-bath.webp"
+}

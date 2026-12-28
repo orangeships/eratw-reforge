@@ -1,0 +1,10 @@
+{
+  "id": "shrine-fairy-bath",
+  "location": "神社:三妖精之家・風呂",
+  "displayName": "三妖精之家 風呂",
+  "intro": "三妖精之家的浴室。",
+  "exits": [
+    { "commandNo": 10808, "toLocation": "神社:三妖精之家・大廳", "label": "返回 大廳" }
+  ],
+  "backgroundImage": "scenes/shrine-fairy-bath.webp"
+}

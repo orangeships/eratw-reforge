@@ -1,0 +1,13 @@
+{
+  "id": "meikai-609-room",
+  "location": "彼岸:瓔花的家",
+  "displayName": "彼岸 瓔花的家",
+  "intro": "彼岸:瓔花的家。",
+  "exits": [
+    {
+      "commandNo": 60025,
+      "toLocation": "彼岸:積石塚",
+      "label": "前往 積石塚"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-empty-eientei",
+  "location": "永遠亭:空的部屋",
+  "displayName": "永遠亭 空的部屋",
+  "intro": "永远亭的一间空房，随时可供客人入住。",
+  "exits": [
+    {
+      "commandNo": 14042,
+      "toLocation": "永遠亭:中廊下",
+      "label": "前往 中廊下"
+    },
+    {
+      "commandNo": 14043,
+      "toLocation": "永遠亭:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 14044,
+      "toLocation": "永遠亭:永琳私室",
+      "label": "前往 永琳私室"
+    }
+  ]
+}

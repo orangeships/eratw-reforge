@@ -1,0 +1,23 @@
+{
+  "// 说明": "构建期抽取脚本的类型检查。`tsconfig.node.json` 只覆盖 vite/vitest 配置，`tsconfig.json` 只覆盖 web/app —— 抽取器两边都不在，于是它的类型错误从来没人看见过（本次就漏掉一个 `evalOutfitCond` 的 case）。这里单开一个配置把它纳入检查。",
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["node"]
+  },
+  "include": [
+    "../modernization/scripts/build-special-outfit.ts",
+    "../modernization/scripts/build-portraits.ts",
+    "../modernization/runtime/state/portrait-special-outfit.ts",
+    "../modernization/runtime/state/portrait-outfit-context.ts",
+    "../modernization/runtime/state/portrait-outfit-keys.generated.ts"
+  ]
+}

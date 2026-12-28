@@ -17,7 +17,7 @@ export function isPlayerVisibleEvent(event: ObservationEvent): boolean {
   return !isSyntheticComfNarration(event);
 }
 
-/** Player-facing narrative surfaces omit deterministic bookkeeping. Classic
+/** Player-facing narrative surfaces omit deterministic bookkeeping. The
  * creator/debug history deliberately keeps those rows, so this is a separate
  * predicate rather than a change to isPlayerVisibleEvent. */
 export function isNarrativePresentationEvent(event: ObservationEvent): boolean {
@@ -30,10 +30,10 @@ export function isNarrativePresentationEvent(event: ObservationEvent): boolean {
 
 /** Ambient prose belongs to the scene/history but never pauses a command. */
 export function isInteractionVisibleEvent(event: ObservationEvent): boolean {
-  return isPlayerVisibleEvent(event) && !(event.kind === "NARRATION" && event.presentation === "ambient");
+  return isPlayerVisibleEvent(event) && !((event.kind === "NARRATION" || event.kind === "DIALOGUE_LINE") && event.presentation === "ambient");
 }
 
 /** Presentation-only classifier for SKIP_MOVE narration. */
 export function isMovementNarration(event: ObservationEvent): boolean {
-  return event.kind === "NARRATION" && /^(?:移动到了|.+\s移动到\s|经过|到达.+遇到了|停下脚步|向.+打了声招呼|没有理会.+径直走了过去|还是算了，没有潜入)/.test(event.text);
+  return event.kind === "NARRATION" && /^(?:移动到了|.+\s移动到\s|经过|远远看到了|与.+擦肩而过|到达.+遇到了|停下脚步|向.+打了声招呼|没有理会.+径直走了过去|还是算了，没有潜入)/.test(event.text);
 }

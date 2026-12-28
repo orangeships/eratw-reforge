@@ -31,6 +31,7 @@ export type AiPromptSlotId =
   | "l1.kojo.scene.h.context"
   | "l1.ambient"
   | "l1.radio"
+  | "l1.radio.program"
   | "l1.card"
   | "l1.mob.intro"
   | "l1.mob.persona";
@@ -85,7 +86,8 @@ export const AI_PROMPT_SLOTS: readonly AiPromptSlotDef[] = [
   { id: "l1.kojo.scene.h.task.time-stopped", layer: "l1", mode: "h", group: "H 场景 · 本轮", title: "H 场景时停任务" },
   { id: "l1.kojo.scene.h.context", layer: "l1", mode: "h", group: "H 场景 · 本轮", title: "H 场景上下文说明" },
   { id: "l1.ambient", layer: "l1", group: "场景与媒体", title: "场景主动口上" },
-  { id: "l1.radio", layer: "l1", group: "场景与媒体", title: "收音机串词", hasOutputContract: true },
+  { id: "l1.radio", layer: "l1", group: "场景与媒体", title: "收音机气象串词", hasOutputContract: true },
+  { id: "l1.radio.program", layer: "l1", group: "场景与媒体", title: "收音机节目正文", hasOutputContract: true },
   { id: "l1.card", layer: "l1", group: "角色资料", title: "角色卡编辑", hasOutputContract: true },
   { id: "l1.mob.intro", layer: "l1", group: "角色资料", title: "路人资料文案", hasOutputContract: true },
   { id: "l1.mob.persona", layer: "l1", group: "角色资料", title: "路人基础画像", hasOutputContract: true },

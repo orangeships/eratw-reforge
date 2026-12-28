@@ -1,0 +1,28 @@
+{
+  "id": "meikai-642-room",
+  "location": "畜生界:霊長園",
+  "displayName": "畜生界 霊長園",
+  "intro": "畜生界:霊長園。",
+  "exits": [
+    {
+      "commandNo": 60113,
+      "toLocation": "畜生界:畜生界大都市",
+      "label": "前往 畜生界大都市"
+    },
+    {
+      "commandNo": 60114,
+      "toLocation": "畜生界:霊長園の風呂",
+      "label": "前往 霊長園の風呂"
+    },
+    {
+      "commandNo": 60115,
+      "toLocation": "畜生界:袿姫的房間",
+      "label": "前往 袿姫的房間"
+    },
+    {
+      "commandNo": 60116,
+      "toLocation": "畜生界:磨弓的房間",
+      "label": "前往 磨弓的房間"
+    }
+  ]
+}

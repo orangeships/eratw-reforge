@@ -3,8 +3,7 @@ import type { ObservationEvent } from "../../../modernization/schemas/types.js";
 /**
  * Stable identity for cross-source dedup: the persistent eventLog and the
  * transient dialogue transcripts carry overlapping lines that must render
- * exactly once in a merged history (问题1 — immersive history merge; the
- * minimal stream is the reference implementation).
+ * exactly once in the conversation history.
  */
 export function eventKey(event: ObservationEvent): string {
   const charaNum = "charaNum" in event && event.charaNum !== undefined ? event.charaNum : "";

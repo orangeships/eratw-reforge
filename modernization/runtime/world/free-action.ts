@@ -17,7 +17,11 @@
 import type { ObservationEvent } from "../../schemas/types.js";
 import type { Rng } from "../command/types.js";
 import type { CharaFreeAction, CharaSlot, GameState } from "../state/game-state.js";
-import { gatheringSpot } from "../state/gathering.js";
+import { restockShrineResident, type SupplyActivity } from "./shrine-supplies.js";
+import { eatDuringNpcBreak } from "../command/handlers/item-use.js";
+import { storeNpcItem } from "../state/npc-items.js";
+import { createRng } from "../command/rng.js";
+import { gatherFirstFind, gatheringSpot } from "../state/gathering.js";
 import { fishingSpot } from "../state/fishing.js";
 import { getYogore, setYogore } from "../state/yogore.js";
 import {
@@ -58,7 +62,6 @@ const CHAINABLE_FREE_ACTIONS = new Set<FreeActionType>(
   MODELED_FREE_ACTIONS.filter((type) => ![0, 6, 16, 19].includes(type)),
 );
 
-const TALENT_ALCHEMY_LEVEL = 49;
 const TALENT_MUSIC_KNOWLEDGE = 161;
 const TALENT_FISHING_LEVEL = 47;
 const TALENT_ALCOHOL_TOLERANCE = 121;
@@ -72,11 +75,13 @@ const EXP_SINGING = 80;
 const EXP_DANCE = 83;
 const EXP_PERFORMANCE = 79;
 const EXP_FISHING = 82;
-const EXP_ALCHEMY = 85;
 
+const SUPPLY_ACTIVITY: Partial<Record<number, SupplyActivity>> = {
+  1: "play", 4: "clean", 5: "train", 6: "study", 7: "cook", 8: "music", 12: "rest", 13: "drink",
+};
 const SNACK_SPECIAL_CHARAS = new Set([12, 38, 58, 66, 126]);
 const PHARMACY_SPECIAL_ROOM_IDS = [49, 132, 405, 513, 524, 644, 704, 871, 1134];
-const EIKI_CHARA = 30;
+export const EIKI_CHARA = 30;
 const SERMON_DIVINE_SPIRIT_EXCEPTIONS = new Set([76, 129]);
 const PITFALL_PRANKSTERS = new Set([5, 6, 7, 14, 53, 111]);
 const SNOW_DURATION_BASE: Readonly<Record<number, number>> = {
@@ -111,6 +116,7 @@ export function canRunFreeAction(state: GameState, slot: CharaSlot): boolean {
   return (
     (atPlayerBase(state, slot.charaNum) || atOwnHome(state, slot.charaNum)) &&
     (cf[CFLAG_ID.睡眠] ?? 0) === 0 &&
+    (cf[CFLAG_ID.陪睡中] ?? 0) === 0 &&
     (cf[CFLAG_ID.衰弱] ?? 0) === 0 &&
     (cf[CFLAG_ID.招待] ?? 0) === 0 &&
     (cf[CFLAG_ID.诶嘿嘿] ?? 0) === 0 &&
@@ -193,7 +199,7 @@ function snowState(state: GameState): NonNullable<GameState["freeActionMeta"]>["
   return snow?.dayIndex === state.time.dayIndex ? snow : undefined;
 }
 
-function canJoinSermon(state: GameState, slot: CharaSlot): boolean {
+export function canJoinSermon(state: GameState, slot: CharaSlot): boolean {
   if (slot.charaNum === EIKI_CHARA) return true;
   if ((slot.state.TALENT[TALENT_ID.追加種族] ?? 0) === 4) return false;
   if (
@@ -202,8 +208,25 @@ function canJoinSermon(state: GameState, slot: CharaSlot): boolean {
   ) return false;
   const sermon = state.freeActionMeta?.sermon;
   const eikiAction = state.freeActions?.[EIKI_CHARA];
+  const eiki = state.charas[EIKI_CHARA];
   return sermon?.preacher === EIKI_CHARA && sermon.location === slot.location &&
+    !!eiki && eiki.location === slot.location && canRunFreeAction(state, eiki) &&
     eikiAction?.type === 15 && eikiAction.remainingMinutes > 0;
+}
+
+/** FREE_ACT_15 checks CHARA_HOLIDAY before starting (including followers).
+ * A ready shift has not yet been copied into BASE / TCVAR. Consult the
+ * scheduler's existing attendance rolls without generating a new work day. */
+function freeForSermon(state: GameState, slot: CharaSlot): boolean {
+  const { BASE, CFLAG, TCVAR } = slot.state;
+  if (CFLAG[CFLAG_ID.行动] === 5) return false;
+  const minute = timeOfDay(state);
+  if (state.workRuntime?.dayIndex === state.time.dayIndex && state.workRuntime.entries.some(entry =>
+    entry.charaNum === slot.charaNum && entry.status === "ready" && entry.workload > 0 &&
+    (entry.endMin <= entry.startMin || minute <= entry.endMin)
+  )) return false;
+  const end = TCVAR[TCVAR_ID.工作結束] ?? 0;
+  return (BASE[BASE_ID.仕事量] ?? 0) <= 0 || (end > 0 && minute > end) || TCVAR[TCVAR_ID.工作開始] === -1;
 }
 
 function canStartSnow(state: GameState, slot: CharaSlot, allowExisting: boolean): boolean {
@@ -222,7 +245,7 @@ function canStartType(state: GameState, slot: CharaSlot, type: FreeActionType): 
   switch (type) {
     case 15:
       return inRoom(state, slot.location) === 0 &&
-        (c.CFLAG[CFLAG_ID.行动] ?? 0) !== 5 && canJoinSermon(state, slot);
+        freeForSermon(state, slot) && canJoinSermon(state, slot);
     case 16: {
       if (!outRoof(state, slot.location)) return false;
       const pitfall = validPitfallMeta(state);
@@ -257,9 +280,9 @@ function canStartType(state: GameState, slot: CharaSlot, type: FreeActionType): 
       return (c.TALENT[TALENT_FISHING_LEVEL] ?? 0) >= 1 &&
         hasWill(slot, 500) && fishingSpot(slot.location) !== 0;
     case 11:
-      return (c.TALENT[TALENT_ALCHEMY_LEVEL] ?? 0) >= 1 &&
+      return (c.TALENT[TALENT_ID.調合Lv] ?? 0) >= 1 &&
         hasWill(slot, 500) &&
-        (pharmacySpot(slot.location) === 2 || (c.CFLAG[CFLAG_ID.神社在住] ?? 0) !== 0);
+        (pharmacySpot(slot.location) === 2 || isHomeRoom(slot));
     case 12:
       return timeOfDay(state) >= 600 && timeOfDay(state) <= 960 &&
         isMealSpot(slot) && !canStartKotatsu(state, slot);
@@ -318,7 +341,7 @@ export function canChainFreeActionType(
   if (!CHAINABLE_FREE_ACTIONS.has(type as FreeActionType)) return false;
   if (type === 17) return canStartSnow(state, slot, true);
   if (type === 11) {
-    return (slot.state.TALENT[TALENT_ALCHEMY_LEVEL] ?? 0) >= 1 && hasWill(slot, 500);
+    return (slot.state.TALENT[TALENT_ID.調合Lv] ?? 0) >= 1 && hasWill(slot, 500);
   }
   return canStartType(state, slot, type as FreeActionType);
 }
@@ -330,7 +353,12 @@ export function canContinueFreeAction(
   action: CharaFreeAction,
 ): boolean {
   if (!canRunFreeAction(state, slot)) return false;
-  if (action.type === 15 && slot.charaNum !== EIKI_CHARA) return canJoinSermon(state, slot);
+  if (action.type === 15) {
+    const sermon = state.freeActionMeta?.sermon;
+    return sermon?.preacher === EIKI_CHARA && sermon.location === slot.location &&
+      inRoom(state, slot.location) === 0 && canJoinSermon(state, slot);
+  }
+  if (action.type === 19) return canStartType(state, slot, 19);
   return true;
 }
 
@@ -543,7 +571,7 @@ function applyCompletionEffect(
       exp(slot, EXP_FISHING, interrupted ? 1 : 2);
       break;
     case 11:
-      exp(slot, EXP_ALCHEMY, 1);
+      exp(slot, EXP_ID.調合経験, 1);
       break;
     case 4:
       exp(slot, EXP_ID.清掃経験, interrupted ? 1 : 3);
@@ -679,6 +707,16 @@ export function maybeStartFreeAction(
   return null;
 }
 
+/** COM621 initiated by an NPC uses their existing fishing activity and completion rules. */
+export function startNpcFishing(state: GameState, slot: CharaSlot, rng: Rng): boolean {
+  if (state.freeActions?.[slot.charaNum]?.remainingMinutes || !canStartType(state, slot, 10)) return false;
+  const action = prepareActionStart(state, slot, 10, rng);
+  if (!action) return false;
+  slot.state.TCVAR[TCVAR_ID.なるべく動かない] = 1;
+  (state.freeActions ??= {})[slot.charaNum] = action;
+  return true;
+}
+
 export function freeActionText(
   slot: CharaSlot,
   type: number,
@@ -705,11 +743,26 @@ export function advanceFreeAction(
   applyOngoingEffect(state, slot, action, used, rng);
   action.remainingMinutes = Math.max(0, action.remainingMinutes - Math.max(0, elapsed));
   const completed = action.remainingMinutes <= 0;
+  let receipt: string | undefined;
+  if (completed && used > 0 && action.type === 12) {
+    receipt = eatDuringNpcBreak(state, slot.charaNum) ?? undefined;
+  }
+  if (completed && used > 0 && action.type === 9) {
+    // A separate deterministic draw leaves the scheduler's stream untouched.
+    const seed = state.time.tickValue * 1009 + slot.charaNum * 97 + (slot.state.EXP[EXP_ID.採集経験] ?? 0);
+    const found = gatherFirstFind(state, createRng(seed), slot);
+    const kept = storeNpcItem(state, slot.charaNum, found.id, found.qty);
+    if (kept) receipt = `${slot.callName ?? "对方"}采到了${found.name} ×${kept}，收了起来。`;
+  }
+  if (completed && used > 0 && !receipt) {
+    const activity = SUPPLY_ACTIVITY[action.type];
+    if (activity) receipt = restockShrineResident(state, slot.charaNum, activity);
+  }
   if (completed) applyCompletionEffect(state, slot, action, false);
   return {
     completed,
     event32Phase: completed ? 1 : 0,
-    text: visible(state, slot) ? prose(slot, action.type, completed ? "complete" : "progress") ?? undefined : undefined,
+    text: visible(state, slot) ? receipt ?? prose(slot, action.type, completed ? "complete" : "progress") ?? undefined : undefined,
   };
 }
 

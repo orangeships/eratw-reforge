@@ -2,6 +2,7 @@
 
 import type { CharaSlot, GameState } from "../state/game-state.js";
 import { CFLAG_ID, FLAG_ID, TALENT_ID } from "../state/settlement.js";
+import { KAGEROU } from "../state/kagerou.js";
 import { getUwakiHistory } from "../state/uwaki.js";
 import { MAIN_MAP_ID } from "./location-predicates.js";
 import { relationOf } from "./relation.js";
@@ -29,7 +30,7 @@ export function canStayOver(
   for (const roommate of Object.values(state.charas)) {
     if (roommate.charaNum === charaNum || initialRoom(roommate) !== initialRoom(state.master)) continue;
     if (lewd && getUwakiHistory(state, roommate.charaNum, charaNum) < 2) return false;
-    const configured = relationOf(roommate.charaNum, charaNum);
+    const configured = relationOf(roommate.charaNum, charaNum, state);
     const affinity = configured === 0 ? 100 : configured;
     if (affinity < affinityRequired) return false;
   }
@@ -49,11 +50,31 @@ export function applyTemporaryStayover(
     guest.state.CFLAG[CFLAG_ID.神社在住] = masterHome;
     guest.state.CFLAG[CFLAG_ID.约会中] = MAIN_MAP_ID;
   }
-  state.flagStore[FLAG_ID.一時滞在] = charaNum;
+  moveHomeTemporarily(state, guest, masterHome);
+  guest.state.CFLAG[CFLAG_ID.翌日来訪] = 1;
+  return true;
+}
+
+function moveHomeTemporarily(state: GameState, guest: CharaSlot, masterHome: number): void {
+  state.flagStore[FLAG_ID.一時滞在] = guest.charaNum;
   guest.state.CFLAG[CFLAG_ID.本来の初期位置] = initialRoom(guest);
   guest.state.CFLAG[CFLAG_ID.初期位置] = masterHome;
   guest.homeLocation = state.homeLocation ?? state.master.homeLocation ?? state.master.location;
-  guest.state.CFLAG[CFLAG_ID.翌日来訪] = 1;
+}
+
+/** DAILY_EV28:807-816 has already checked privacy and guest availability.
+ * Never replace a permanent resident or an outstanding stay's return address. */
+export function applyKagerouStayover(state: GameState): boolean {
+  const guest = state.charas[KAGEROU];
+  const home = initialRoom(state.master);
+  if (!guest || !home || !initialRoom(guest) || state.flagStore[FLAG_ID.一時滞在] ||
+      guest.state.CFLAG[CFLAG_ID.本来の初期位置]) return false;
+  if (Math.trunc(home / 100) !== 4 && initialRoom(guest) !== home &&
+      !guest.state.CFLAG[CFLAG_ID.神社在住]) {
+    moveHomeTemporarily(state, guest, home);
+    guest.state.CFLAG[CFLAG_ID.神社在住] = home;
+  }
+  guest.state.CFLAG[CFLAG_ID.影狼留宿] = 1;
   return true;
 }
 
@@ -63,6 +84,12 @@ export function restoreTemporaryStayovers(state: GameState): number {
   for (const guest of Object.values(state.charas)) {
     const original = guest.state.CFLAG[CFLAG_ID.本来の初期位置] ?? 0;
     if (original === 0) continue;
+    // Undo only the temporary resident marker, preserving a relocation
+    // or unrelated resident edit that has already replaced the host address.
+    if (guest.charaNum === KAGEROU && state.flagStore[FLAG_ID.一時滞在] === KAGEROU &&
+        guest.state.CFLAG[CFLAG_ID.神社在住] === initialRoom(guest) && original !== initialRoom(guest)) {
+      guest.state.CFLAG[CFLAG_ID.神社在住] = 0;
+    }
     guest.state.CFLAG[CFLAG_ID.初期位置] = original;
     const originalLocation = roomIdToLocation(original);
     if (originalLocation) guest.homeLocation = originalLocation;

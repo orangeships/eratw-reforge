@@ -1,0 +1,18 @@
+{
+  "id": "village-merry",
+  "location": "人間之里:梅莉的房間",
+  "displayName": "人間之里 梅莉的房間",
+  "intro": "长屋中梅莉的房间，书架上多是外文典籍。",
+  "exits": [
+    {
+      "commandNo": 12096,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12124,
+      "toLocation": "人間之里:蓮子的房間",
+      "label": "前往 蓮子的房間"
+    }
+  ]
+}

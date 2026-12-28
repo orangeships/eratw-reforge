@@ -27,7 +27,7 @@
  *   - 来訪連鎖 (RELATION>100 結伴)         — no RELATION/相性 table
  *   - 危険日 KIKENBIHOUMON (翌日来訪 seed) — no estrus/pregnancy subsystem
  *   - 依頼状況==3                          — no commission subsystem (630)
- *   - 若鷺姫 泳池 gate, 妹紅/輝夜/月人 per-chara specials — not bundled
+ *   - 妹紅/輝夜/月人 per-chara specials — not bundled
  *   - per-morning `KOJO_MESSAGE_SEND("BEFORETRAIN",…)` — orthogonal morning kojo
  *
  * **RNG:** uses the injected `Rng` (`rng.int(n)` == `RAND n`, `int(n)===0` ==
@@ -42,6 +42,7 @@ import type { CharaSlot, GameState } from "../state/game-state.js";
 import { CFLAG_ID, FLAG_ID, TALENT_ID } from "../state/settlement.js";
 import { mapKeyOf } from "./location-predicates.js";
 import { relationOf } from "./relation.js";
+import { POOL_MOD, WAKASAGIHIME_ID, poolHasMod } from "../state/pool.js";
 
 /** `CFLAG:(420 + MAIN_MAP)` — per-(chara, map) visit-rate correction base.
  *  No CSV import wires these in the modern runtime, so they read 0. */
@@ -125,13 +126,13 @@ function mapIdOf(location: string): number {
 }
 
 /** `@来訪可能(ARG, ARGS)` — can this chara visit the base at all today. */
-function canVisit(slot: CharaSlot, mode: number, forced: boolean): boolean {
+function canVisit(state: GameState, slot: CharaSlot, mode: number, forced: boolean): boolean {
   // 絶対来訪できない: shrine resident (lives here, doesn't "visit"), banned,
   // faceless mob, or hard 来訪不能.
   if (cflag(slot, CFLAG_ID.神社在住) > 0) return false;
   if (cflag(slot, CFLAG_ID.出禁) || talent(slot, TALENT_ID.路人)) return false;
   if (cflag(slot, CFLAG_ID.来訪不能)) return false;
-  // 若鷺姫 泳池-改造 gate — deferred (DLC/char special, not bundled).
+  if (slot.charaNum === WAKASAGIHIME_ID && !poolHasMod(state, POOL_MOD.bubble)) return false;
 
   if (forced) return true;
 
@@ -212,7 +213,7 @@ export function computeVisitFlags(
       continue;
     }
     const guaranteed =
-      canVisit(c, mode, true) &&
+      canVisit(state, c, mode, true) &&
       (cflag(c, CFLAG_ID.翌日来訪) !== 0 || cflag(c, CFLAG_ID.依頼状況) === 3);
     if (guaranteed) markVisitor(c, "guaranteed");
   }
@@ -225,7 +226,7 @@ export function computeVisitFlags(
       const c = state.charas[charaNum];
       if (!c) continue;
       if (cflag(c, CFLAG_ID.拠点来訪)) continue; // already set in Phase 1
-      if (!canVisit(c, mode, false)) continue;
+      if (!canVisit(state, c, mode, false)) continue;
 
       const rate = computeVisitRate({
         baseRate,
@@ -251,9 +252,9 @@ export function computeVisitFlags(
           const other = state.charas[otherNum];
           if (!other) continue;
           if (cflag(other, CFLAG_ID.拠点来訪)) continue; // already visiting
-          const rel = relationOf(c.charaNum, otherNum);
+          const rel = relationOf(c.charaNum, otherNum, state);
           if (rel <= 100) continue;
-          if (!canVisit(other, mode, false)) continue;
+          if (!canVisit(state, other, mode, false)) continue;
           if (rng.int(100) < Math.trunc(rel / 4)) {
             markVisitor(other, "chain");
             chain++;

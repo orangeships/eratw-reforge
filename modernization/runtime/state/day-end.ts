@@ -25,9 +25,8 @@
  *      - 清掃奖励 `LOCAL:2 = EX:今日的掃除回数 / 10` → `MONEY += LOCAL:2`
  *        (era integer division, trunc). COMF410 accumulates `EX:MASTER:
  *        今日的掃除回数 += SWEEP_YOGORE` (the dirt swept) on each clean.
- *        大扫除 x2 (DAY:2==4 && DAY:3==31) **deferred** (date subsystem);
- *        好感度/信赖度 on 拠点_家主 + 平价食材 item grant **deferred**
- *        (needs home-owner resolution + ITEM:安物食材 id).
+ *        Includes the original winter bonus, home owner and food reward
+ *        when the session permits original settlement.
  *      - 帮忙工资 `LOCAL:4 = TCVAR:MASTER:帮忙工作量` → `MONEY += LOCAL:4`
  *        (黄金律 +30% MAGIC_DLC — deferred).
  *      - then clear `TCVAR:315` (RANK_POINT reads but doesn't clear; the
@@ -40,15 +39,17 @@
  *      - `FLAG:祈願内容 = 0`, `FLAG:精力強化回数 = 0`
  *      - `CLEARBIT FLAG:おみくじ, 1` (bit1 = 今日已抽)
  *
- * **Deferred**: 清掃奖励 (`EX:今日的掃除回数`) full reset, child support,
- * 赌场筹码, 陷落素質判定, BEFORETRAIN's full reset (服装/位置/生理周期/
+ * **Deferred**: child support, 陷落素質判定, BEFORETRAIN's full reset (服装/位置/生理周期/
  * 陪睡中/徹夜/大运蘑菇惩罚/起床妨害), BUFF_RESET, 睡眠深度/疲労度, real
  * 睡眠時間 clock, 安眠補正, SHOP_EVENTTURNEND 道具入货, 天候/月份推进.
  */
 
 import type { GameState } from "./game-state.js";
 import type { ObservationEvent } from "../../schemas/types.js";
-import { EX_ID, FLAG_ID, TCVAR_ID } from "./settlement.js";
+import { allowOriginalEffects } from "./original-effects.js";
+import { addItem, itemCount, ITEM_ID } from "./items.js";
+import { playerBaseOwner } from "../world/location-predicates.js";
+import { CFLAG_ID, EX_ID, FLAG_ID, PRAYER_TRAITS, TCVAR_ID } from "./settlement-ids.js";
 import { grant, formatMoney } from "./money.js";
 import { advanceCalendarDay } from "../world/calendar.js";
 import { enforceCognitiveCaps } from "../agent/init.js";
@@ -64,9 +65,47 @@ import { clearTflagsByLifecycle } from "./tflag.js";
 import { applyBanquetStateProjection, scheduleBanquet } from "../world/banquet.js";
 import { restockAllShopsAtDayEnd } from "./shop.js";
 import { restoreRabbitDayOutfits } from "../world/rabbit-day.js";
+import { clearRoomBarrier } from "../world/room-furnishings.js";
+import { progressHuntingTraps } from "./hunting.js";
+import { progressChickenCoop } from "./chicken-coop.js";
+import { progressBookRentals } from "./book-rental.js";
 
 /** `FLAG:おみくじ` (999) bit1 — 今日已抽 (1/day gate, COMF434). */
 const BIT_OMIKUJI_TODAY_DRAWN = 1 << 1;
+
+function rewardCleaning(state: GameState, swept: number, events: ObservationEvent[]): void {
+  const tier = Math.min(10, Math.trunc(swept / 2000));
+  if (!tier) return;
+  const ownerId = playerBaseOwner(state);
+  const owner = ownerId && state.charas[ownerId];
+  if (owner) {
+    const flags = owner.state.CFLAG;
+    flags[CFLAG_ID.好感度] = (flags[CFLAG_ID.好感度] ?? 0) + 2 * tier;
+    flags[CFLAG_ID.信頼度] = (flags[CFLAG_ID.信頼度] ?? 0) + tier;
+    events.push({ kind: "NARRATION", timestamp: 0, text: `努力清扫后，${owner.callName ?? "家主"}对你的评价提高了。` });
+  }
+  const food = Math.min(Math.trunc(tier / 3), 999 - itemCount(state, ITEM_ID.平价食材));
+  if (food > 0) {
+    addItem(state, ITEM_ID.平价食材, food);
+    events.push({ kind: "NARRATION", timestamp: 0, text: `因为努力清扫，收到了 ${food} 个平价食材。` });
+  }
+}
+
+/** CM_LIMIT is zero before the first casino visit. Never open a membership
+ * for an unregistered player, nor bank a bonus across an AI mode switch. */
+function settleDailyFavor(state: GameState, events: ObservationEvent[]): void {
+  const total = state.flagStore[FLAG_ID.本日の累計好感度上昇量] ?? 0;
+  if (!total) return;
+  state.flagStore[FLAG_ID.本日の累計好感度上昇量] = 0;
+  if (!allowOriginalEffects(state)) return;
+  const rank = state.flagStore[FLAG_ID.会員ランク] ?? 0;
+  const limit = rank >= 3 ? 3000 : rank === 2 ? 1000 : rank === 1 ? 500 : state.flagStore[FLAG_ID.赌场訪問日] ? 100 : 0;
+  const chips = state.casinoChips ?? 0;
+  const bonus = Math.min(Math.max(1, Math.trunc(total / 100)), limit - chips);
+  if (bonus <= 0) return;
+  state.casinoChips = chips + bonus;
+  events.push({ kind: "NARRATION", timestamp: 0, text: `好感度上升额外奖励 ＋${bonus} 筹码。` });
+}
 
 /**
  * Run the day-end settlement on `state` (mutates in place — caller must
@@ -84,6 +123,7 @@ export function runDayEnd(state: GameState): {
   events: ObservationEvent[];
 } {
   const events: ObservationEvent[] = [];
+  delete state.permafrostRecovery; // Add_Misc @EVENTTRAIN starts each day with zero remainders.
 
   // ----- 1a. Settle cleaning reward (RANK_POINT, ERB 309) -----
   // LOCAL:2 = EX:MASTER:今日的掃除回数 / 10 (era int division). Cashed out
@@ -93,15 +133,18 @@ export function runDayEnd(state: GameState): {
   // clear is logically mandatory to avoid re-paying yesterday's dirt.
   const swept = state.master.state.EX[EX_ID.今日的掃除回数] ?? 0;
   if (swept > 0) {
-    const cleaningReward = Math.trunc(swept / 10);
+    const original = allowOriginalEffects(state);
+    const winterBonus = original && state.time.season === 4 && state.time.date === 31;
+    const cleaningReward = Math.trunc(swept / 10) * (winterBonus ? 2 : 1);
     if (cleaningReward > 0) {
       grant(state, cleaningReward);
       events.push({
         kind: "NARRATION",
         timestamp: 0, // advanceClock stamps via now()
-        text: `清扫得到的额外奖励 ${formatMoney(cleaningReward)}。`,
+        text: `清扫得到的额外奖励 ${formatMoney(cleaningReward)}。${winterBonus ? "【大扫除双倍奖励】" : ""}`,
       });
     }
+    if (original) rewardCleaning(state, swept, events);
     state.master.state.EX[EX_ID.今日的掃除回数] = 0;
   }
 
@@ -120,6 +163,8 @@ export function runDayEnd(state: GameState): {
     state.master.state.TCVAR[TCVAR_ID.帮忙工作量_MASTER] = 0;
   }
 
+  settleDailyFavor(state, events);
+
   // ----- 2. Advance day (INFO.ERB:1261 DAY++) — OWNED BY advanceClock -----
   // advanceClock advances the authoritative dayIndex; runDayEnd
   // must NOT also bump it (double-advance). Phase 7's advanceDay did the
@@ -130,6 +175,12 @@ export function runDayEnd(state: GameState): {
   // self-clean, public squares cap at 500. This is what gives 掃除[410] and the
   // 清洁度 display something to act on (see world/dirt-accrual.ts).
   accrueDailyDirt(state);
+  progressHuntingTraps(state);
+  progressChickenCoop(state);
+  const returnedBooks = progressBookRentals(state);
+  if (returnedBooks.length > 0) {
+    events.push({ kind: "NARRATION", timestamp: 0, text: `借阅期限已到，归还了《${returnedBooks.join("》《")}》。` });
+  }
 
   // ----- 2b. Advance calendar (INFO.ERB:1262 DAY:3++) — season/date -----
   // eraTW bumps DAY:3 (date) at the day-end site; on >31 it wraps and
@@ -155,6 +206,29 @@ export function runDayEnd(state: GameState): {
   }
 
   // ----- 3. 1/day reset (BEFORETRAIN:523-524 + AFTERTRA:52) -----
+  delete state.master.state.TCVAR[TCVAR_ID.打西瓜参加];
+  // K63_イベント.ERB:26 / K63_会話.ERB:94. Only the speaker's private
+  // weather topic expires. Other characters may use 352 for other flags.
+  delete state.charas[63]?.state.TCVAR[TCVAR_ID.K63_晨起];
+  delete state.charas[63]?.state.TCVAR[TCVAR_ID.K63_留宿问候];
+  delete state.charas[63]?.state.TCVAR[TCVAR_ID.K63_回收陷阱];
+  delete state.kojoMemory?.[63]?.once['"K63_RETRIEVE_TODAY"'];
+  delete state.charas[63]?.state.TCVAR[TCVAR_ID.K63_天气话题];
+  delete state.kojoMemory?.[63]?.once['"K63_WEATHER_TODAY"'];
+  // Both COM480 and the commission duel use the same once-per-day lock.
+  for (const { state: guest } of Object.values(state.charas)) {
+    // AFTERTRA:67 — remove only the temporary rank awarded by GANKAKE_1.
+    const bonus = guest.TCVAR[TCVAR_ID.祈願補正];
+    if (bonus && [...PRAYER_TRAITS.always, ...PRAYER_TRAITS.close].some(id => id === bonus)) {
+      guest.TALENT[bonus] = (guest.TALENT[bonus] ?? 1) - 1;
+    }
+    delete guest.TCVAR[TCVAR_ID.祈願補正];
+    delete guest.TCVAR[TCVAR_ID.打西瓜参加];
+    delete guest.TCVAR[TCVAR_ID.斗虫参加可否];
+    delete guest.TCVAR[TCVAR_ID.弾幕勝負不能];
+    delete guest.TCVAR[TCVAR_ID.弾幕勝負結果];
+    delete guest.TCVAR[TCVAR_ID.素材購入済み];
+  }
   state.flagStore[FLAG_ID.祈願内容] = 0;
   state.flagStore[FLAG_ID.精力強化回数] = 0;
   const omikuji = state.flagStore[FLAG_ID.おみくじ] ?? 0;
@@ -163,6 +237,7 @@ export function runDayEnd(state: GameState): {
   // once-per-day, and public-bath gates without touching session/persistent
   // TFLAG state.
   clearTflagsByLifecycle(state, "day");
+  clearRoomBarrier(state);
   restockAllShopsAtDayEnd(state);
 
   // A1 — nightly agent roster selection + cognitive cap enforcement.

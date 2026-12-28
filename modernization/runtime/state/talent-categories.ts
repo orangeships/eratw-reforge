@@ -148,12 +148,6 @@ export interface TalentCategoryRow {
   tags: TalentTag[];
 }
 
-/** Hot-pink-bold ids (HTML_TALENTS.ERB:152-155). */
-const HOT_IDS = new Set<number>([
-  0, 2, 73, 74, 75, 76, 77, 78, 122, TALENT_ID.風騷, TALENT_ID.恋慕,
-  TALENT_ID.キス未経験, 4 /* 淫乱 */, TALENT_ID.恋人,
-]);
-
 function isFemale(slot: CharaSlot): boolean {
   return ((slot.state.TALENT[TALENT_ID.性別] ?? 0) & 1) !== 0;
 }
@@ -164,6 +158,13 @@ function isFemale(slot: CharaSlot): boolean {
  * pure noise in the modern layout — header-only rows carry no information).
  */
 export function buildTalentCategories(slot: CharaSlot): TalentCategoryRow[] {
+  // Resolve settlement constants at call time, after the clock and daily
+  // reconciliation modules have initialized their shared state dependency.
+  // HTML_TALENTS.ERB:152-155.
+  const hotIds = new Set<number>([
+    0, 2, 73, 74, 75, 76, 77, 78, 122, TALENT_ID.風騷, TALENT_ID.恋慕,
+    TALENT_ID.キス未経験, 4 /* 淫乱 */, TALENT_ID.恋人,
+  ]);
   const st = slot.state;
   const claimed = new Set<number>();
   const rows: TalentCategoryRow[] = [];
@@ -179,7 +180,7 @@ export function buildTalentCategories(slot: CharaSlot): TalentCategoryRow[] {
     if (id === TALENT_ID.掃除係 && !(st.CFLAG[CFLAG_ID.神社在住] ?? 0)) return null;
     if (id === 280) return null; // 昨日重现 — MAGIC_DLC only
     const highlight: 0 | 1 | 2 =
-      HOT_IDS.has(id) || (id === 199 && isFemale(slot))
+      hotIds.has(id) || (id === 199 && isFemale(slot))
         ? 2
         : id === TALENT_ID.思慕 || id === 199
           ? 1

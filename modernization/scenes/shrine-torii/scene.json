@@ -1,0 +1,19 @@
+﻿{
+  "id": "shrine-torii",
+  "location": "神社:鳥居",
+  "displayName": "博麗神社 鳥居",
+  "intro": "朱红的鸟居高耸于头顶。境内就在前方。",
+  "exits": [
+    {
+      "commandNo": 10713,
+      "toLocation": "神社:参道",
+      "label": "前往 参道"
+    },
+    {
+      "commandNo": 10738,
+      "toLocation": "神社:境内",
+      "label": "前往 境内"
+    }
+  ],
+  "backgroundImage": "scenes/shrine-torii.webp"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-856-room",
+  "location": "妖怪之山・山顶:百百世の住処",
+  "displayName": "妖怪之山・山顶 百百世の住処",
+  "intro": "妖怪之山・山顶:百百世の住処。",
+  "exits": [
+    {
+      "commandNo": 80124,
+      "toLocation": "妖怪之山・山顶:虹龍洞",
+      "label": "前往 虹龍洞"
+    }
+  ]
+}

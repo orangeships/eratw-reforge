@@ -1,0 +1,18 @@
+{
+  "id": "reiten-jizou",
+  "location": "命蓮寺:地蔵小路",
+  "displayName": "命蓮寺 地蔵小路",
+  "intro": "地蔵石像排列的小路，通向寺外的參道。",
+  "exits": [
+    {
+      "commandNo": 11004,
+      "toLocation": "命蓮寺",
+      "label": "前往 山門"
+    },
+    {
+      "commandNo": 11072,
+      "toLocation": "霊廟:霊廟大門",
+      "label": "前往 霊廟大門"
+    }
+  ]
+}

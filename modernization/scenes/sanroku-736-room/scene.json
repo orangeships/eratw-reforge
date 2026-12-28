@@ -1,0 +1,28 @@
+{
+  "id": "sanroku-736-room",
+  "location": "圣域:圣域入口",
+  "displayName": "圣域 圣域入口",
+  "intro": "圣域:圣域入口。",
+  "exits": [
+    {
+      "commandNo": 70086,
+      "toLocation": "妖怪之山・山麓:山道・分岐点",
+      "label": "前往 山道・分岐点"
+    },
+    {
+      "commandNo": 70087,
+      "toLocation": "妖怪之山・山麓:休憩所",
+      "label": "前往 休憩所"
+    },
+    {
+      "commandNo": 70088,
+      "toLocation": "圣域:猿猴通路",
+      "label": "前往 猿猴通路"
+    },
+    {
+      "commandNo": 70089,
+      "toLocation": "圣域:圣域林道",
+      "label": "前往 圣域林道"
+    }
+  ]
+}

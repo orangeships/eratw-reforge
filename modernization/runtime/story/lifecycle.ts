@@ -2,7 +2,7 @@ import { cloneGameState, type GameState } from "../state/game-state.js";
 import { ensureArcEvolution, ensureArcMaintenance } from "./arc-maintenance.js";
 import type { NarrativeEventInstance, StoryProgramV2 } from "./types.js";
 import { validateNarrativeEventInstance } from "./persistence.js";
-import { isOpenStoryProgram, reconcileNarrativeState } from "./reconciliation.js";
+import { isOpenStoryProgram, reconcileNarrativeState, retainMissedOpportunity } from "./reconciliation.js";
 import { cancelNarrativeHooks } from "./dialogue-hook.js";
 import { narrativeCastWaitReason } from "./attendance.js";
 import { setSlotLocation } from "../world/room-id-location.js";
@@ -168,37 +168,10 @@ export function refreshNarrativeEvents(
  */
 export function markNarrativeEventMissed(state: GameState, event: NarrativeEventInstance): void {
   if (event.status === "resolved" || event.status === "cancelled" || event.status === "expired") return;
-  const now = state.time.tickValue;
   event.status = "missed";
-  event.missCount = (event.missCount ?? 0) + 1;
-  event.lastMissedTick = now;
-  event.nextAttemptTick = now + NARRATIVE_ARC_EVOLUTION_COOLDOWN_TICKS;
-  event.program.status = "aborted";
-  delete event.program.pausedStatus;
   event.lifecycleReason = "event window was missed; Arc remains active";
-  if (!event.arcId) return;
   const arc = state.storyArcs?.find((entry) => entry.id === event.arcId && entry.status === "active");
-  if (!arc) return;
-  const maintenance = ensureArcMaintenance(arc);
-  const evolution = ensureArcEvolution(arc);
-  evolution.nextTrigger = "missed-window";
-  evolution.cooldownUntilTick = event.nextAttemptTick;
-  const existing = maintenance.nextChance;
-  if (!existing || existing.latestTick < now) {
-    const earliestTick = event.nextAttemptTick;
-    maintenance.nextChance = {
-      earliestTick,
-      // The deadline can sit before the retry point (a missed event right at
-      // the arc's end); without the floor this writes latestTick < earliestTick
-      // — an inverted window that selectInteractionWindowArc can never serve.
-      latestTick: Math.max(earliestTick + 1, Math.min(arc.deadlineTick, earliestTick + 6 * 60)),
-      locationIds: [...event.locationIds],
-      onMiss: "defer",
-    };
-  }
-  maintenance.disposition = "wait";
-  maintenance.waitOn = { kind: "event", refId: event.id, latestTick: maintenance.nextChance?.latestTick };
-  maintenance.lastFailure = null;
+  retainMissedOpportunity(state, event, arc);
 }
 
 /** Start the oldest ready event. Only one story owner may be active. */
@@ -229,6 +202,15 @@ export function activateReadyNarrativeEvent(input: Readonly<GameState>, eventId?
   event.status = "active";
   event.program.status = "active";
   state.storyProgram = structuredClone(event.program);
+  const arc = state.storyArcs?.find(a => a.id === event.arcId && a.templateId === "free-story");
+  const maintenance = arc?.maintenance;
+  const chance = maintenance?.nextChance;
+  if (arc && maintenance && chance && chance.earliestTick <= state.time.tickValue && chance.locationIds.includes(sceneLocation)) {
+    arc.nextOpportunities = arc.nextOpportunities.filter(o => o.earliestTick !== chance.earliestTick || o.latestTick !== chance.latestTick);
+    maintenance.nextChance = null;
+    maintenance.disposition = "continue";
+    maintenance.waitOn = null;
+  }
   if (!event.openingRecorded) {
     recordStoryOpening(state, state.storyProgram, sceneLocation, {
       introText: event.introText ?? event.title,

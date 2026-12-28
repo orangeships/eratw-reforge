@@ -15,16 +15,18 @@ import { useState } from "react";
  */
 
 import { useSceneStore } from "./state/scene-store.js";
+import { PLAYER_BUILD } from "./player-build.js";
 import type { SaveSlot, SlotInfo } from "./ipc/tauri-bridge";
+import ProjectPicker from "./routes/ProjectPicker.js";
+import Index from "./routes/index.js";
 import GameClient from "./game/GameClient.js";
-import type { GamePresentationMode } from "./game/GameClient.js";
+import DeveloperTools from "./DeveloperTools.js";
 import Title from "./game/pre/Title.js";
 import NewGameSetup from "./game/pre/NewGameSetup.js";
 import ResidenceSelect from "./game/pre/ResidenceSelect.js";
 import KojoSelect from "./game/pre/KojoSelect.js";
 import NewGameOptions from "./game/pre/NewGameOptions.js";
 import NewGameKojoUpdate from "./game/pre/NewGameKojoUpdate.js";
-import MinimalNewGameScreen from "./game/pre/MinimalNewGameScreen.js";
 import NightSettlementScreen from "./game/NightSettlementScreen.js";
 import MorningMenuScreen from "./game/MorningMenuScreen.js";
 import DanmakuBattleScreen from "./game/DanmakuBattleScreen.js";
@@ -32,8 +34,8 @@ import FishingGameScreen from "./game/FishingGameScreen.js";
 import StoneContestScreen from "./game/StoneContestScreen.js";
 import FarmScreen from "./game/FarmScreen.js";
 import type { GameState } from "../../modernization/runtime/state/index.js";
-import type { ShopBuyResult } from "../../modernization/runtime/state/shop.js";
-import type { WalkChoice } from "../../modernization/runtime/world/skip-move.js";
+import type { ShopBatchResult, ShopBuyResult, ShopOrderLine } from "../../modernization/runtime/state/shop.js";
+import type { WalkChoice, WalkChoiceToken } from "../../modernization/runtime/world/skip-move.js";
 import type { AgentIntent } from "../../modernization/schemas/types.js";
 import type { PromptAnswer } from "../../modernization/runtime/command/prompt.js";
 import type {
@@ -43,14 +45,14 @@ import type {
 
 export interface ScreenRouterProps {
   gameState: GameState | null;
-  presentationMode?: GamePresentationMode;
-  onIntent: (intent: AgentIntent) => void;
+  onIntent: (intent: AgentIntent) => void | Promise<void>;
   /** Phase D (#9): walk a multi-hop map path (SKIP_MOVE) with pass-through
    *  encounters instead of teleporting. */
   onWalkPath?: (rooms: string[]) => void | Promise<void>;
+  automaticWalkEncounters?: boolean;
   onPrepareKojoForLocations?: (locations: readonly string[]) => Promise<void>;
   /** Phase D slice 2: resolve the current mid-walk encounter (无视/打招呼/停下来). */
-  onResolveWalkEncounter?: (choice: WalkChoice) => void;
+  onResolveWalkEncounter?: (choice: WalkChoice, expected?: WalkChoiceToken) => void;
   onFinishSleep?: () => void;
   onResolveDailyEvent?: (answer: boolean | PromptAnswer) => void;
   onRecoverDailyEvent?: () => void;
@@ -62,6 +64,7 @@ export interface ScreenRouterProps {
   onRefreshSlots?: () => void | Promise<void>;
   saveSlots?: SlotInfo[] | null;
   onBuyCatalogItem?: (itemId: number, qty?: number) => ShopBuyResult;
+  onBuyCatalogBatch?: (lines: readonly ShopOrderLine[]) => ShopBatchResult;
   onUseInventoryItem?: (itemId: number) => { ok: boolean; message: string };
   onSetWakeMinute?: (minute: number) => void;
   onSetHomeLocation?: (homeLocation: string) => void;
@@ -75,6 +78,7 @@ export interface ScreenRouterProps {
   onSetPortraitVariant?: (charaNum: number, variantId: number) => void;
   onTogglePantyGapAuto?: () => void;
   onClaimPantyCollectionBonus?: (id: number) => boolean;
+  onReadTutorialTopic?: (id: number) => import("../../modernization/runtime/state/tutorial.js").TutorialReadResult | null;
   onSellPantyDuplicates?: () => number;
   onTriggerManualNarrative?: (playerIntent?: string) => Promise<boolean>;
   lastSavedAt?: number | null;
@@ -83,12 +87,11 @@ export interface ScreenRouterProps {
   /** 开始游戏 — begin the new-game wizard (#13): reset the draft and enter
    *  身份设定. (The faithful NEWGAME opening: identity → 口上 → 居住地.) */
   onStartGame: () => void;
-  /** Minimal mode: commit the default draft + entered name and enter the
-   *  game (App: 神社:居間 default residence → newGame → kojoUpdate). */
-  onMinimalNewGameStart?: () => void;
   /** Commit the wizard draft into a fresh GameState and enter the main game
    *  (the residence step's 就此开始吧). */
   onEnterGame: () => void;
+  /** Keep the draft intact until the selected opening scripts are available. */
+  newGameKojoPreparation?: "loading" | "failed" | null;
   onListNewGameKojoUpdates?: () => NewGameKojoUpdateCandidate[];
   onResolveNewGameKojoUpdate?: (
     charaNum: number,
@@ -96,13 +99,15 @@ export interface ScreenRouterProps {
   ) => NewGameKojoUpdateResult | null;
   /** A valid project + a game state are available (gate 继续游戏 / mainGame). */
   canPlay: boolean;
-  /** A valid project is selected (gate developer tools). */
   canBrowse: boolean;
+  /** Same storage namespace as the title's load picker. */
+  saveKey?: string;
 }
 
 export default function ScreenRouter(props: ScreenRouterProps) {
   const screen = useSceneStore((s) => s.screen);
   const setScreen = useSceneStore((s) => s.setScreen);
+  const [identityPage, setIdentityPage] = useState<"profile" | "talent">("profile");
   const [morningInitialPanel, setMorningInitialPanel] = useState<"gap-shop" | null>(null);
 
   switch (screen) {
@@ -110,32 +115,49 @@ export default function ScreenRouter(props: ScreenRouterProps) {
       return (
         <Title
           // 开始游戏 begins the new-game wizard (#13: identity → 口上 → 居住地).
-          onStart={props.onStartGame}
+          onStart={() => { setIdentityPage("profile"); props.onStartGame(); }}
           // SAVE/LOAD 都在「睁开眼睛前」主菜单进行（原版 morning SHOP），
           // 所以读档/继续游戏落到 morningMenu，而不是直接进 mainGame。
-          onContinue={props.canPlay ? () => setScreen("morningMenu") : undefined}
+          // A first import can be the only slot, with no active game yet.
+          // Title checks readable slots and only continues after a successful load.
+          onContinue={props.canPlay || props.onLoadSlot ? () => setScreen("morningMenu") : undefined}
+          saveKey={props.saveKey}
           onLoadSlot={props.onLoadSlot}
           onRefreshSlots={props.onRefreshSlots}
           saveSlots={props.saveSlots}
           // PLAYER_BUILD hides the developer-tools entry point (4.5H).
-          onDev={undefined}
+          onDev={PLAYER_BUILD ? undefined : () => setScreen("developerTools")}
         />
       );
 
     case "projectSelect":
-      return null;
-
-    case "minimalNewGame":
+      // The player release has no project browser or authoring surface. Keep
+      // this branch compile-time unreachable so Rollup can omit creator UI.
+      if (PLAYER_BUILD) return null;
       return (
-        <MinimalNewGameScreen
-          onStart={props.onMinimalNewGameStart ?? (() => setScreen("kojoUpdate"))}
-          onBack={() => setScreen("title")}
-        />
+        <div data-testid="screen-project">
+          <ProjectPicker />
+          <Index />
+          <div className="pre-screen__menu">
+            <button
+              type="button"
+              data-testid="project-continue"
+              onClick={() => { setIdentityPage("profile"); setScreen("newGameSetup"); }}
+              disabled={!props.canBrowse}
+            >
+              进入新游戏设定 →
+            </button>
+            <button type="button" onClick={() => setScreen("title")}>
+              返回标题
+            </button>
+          </div>
+        </div>
       );
 
     case "newGameSetup":
       return (
         <NewGameSetup
+          initialPage={identityPage}
           onNext={() => setScreen("kojoSelect")}
           onBack={() => setScreen("title")}
         />
@@ -145,7 +167,7 @@ export default function ScreenRouter(props: ScreenRouterProps) {
       return (
         <KojoSelect
           onNext={() => setScreen("residenceSelect")}
-          onBack={() => setScreen("newGameSetup")}
+          onBack={() => { setIdentityPage("talent"); setScreen("newGameSetup"); }}
         />
       );
 
@@ -158,13 +180,21 @@ export default function ScreenRouter(props: ScreenRouterProps) {
       );
 
     case "newGameOptions":
+      if (props.newGameKojoPreparation === "loading") {
+        return <p role="status" data-testid="kojo-update-loading">正在准备角色剧本初始化…</p>;
+      }
       return (
-        <NewGameOptions
-          onDone={props.onEnterGame}
-          onEditIdentity={() => setScreen("newGameSetup")}
-          onEditResidence={() => setScreen("residenceSelect")}
-          onBack={() => setScreen("residenceSelect")}
-        />
+        <>
+          {props.newGameKojoPreparation === "failed" && (
+            <p role="alert" className="kojo-update__warning">角色剧本加载失败，开局设置已保留。请再次确认以重试。</p>
+          )}
+          <NewGameOptions
+            onDone={props.onEnterGame}
+            onEditIdentity={() => { setIdentityPage("profile"); setScreen("newGameSetup"); }}
+            onEditResidence={() => setScreen("residenceSelect")}
+            onBack={() => setScreen("residenceSelect")}
+          />
+        </>
       );
 
     case "kojoUpdate":
@@ -183,10 +213,10 @@ export default function ScreenRouter(props: ScreenRouterProps) {
       return props.gameState ? (
         <GameClient
           state={props.gameState}
-          presentationMode={props.presentationMode}
-          sceneDialogue={true}
+          sceneDialogue={import.meta.env.DEV && !PLAYER_BUILD}
           onIntent={props.onIntent}
           onWalkPath={props.onWalkPath}
+          automaticWalkEncounters={props.automaticWalkEncounters}
           onPrepareKojoForLocations={props.onPrepareKojoForLocations}
           onResolveWalkEncounter={props.onResolveWalkEncounter}
           onToggleFilter={props.onToggleFilter}
@@ -197,7 +227,7 @@ export default function ScreenRouter(props: ScreenRouterProps) {
 
     case "danmakuBattle":
       return props.gameState?.danmakuBattle ? (
-        <DanmakuBattleScreen state={props.gameState} />
+        <DanmakuBattleScreen key={props.gameState.danmakuBattle.id} state={props.gameState} />
       ) : (
         <p data-testid="danmaku-loading">正在准备弹幕战…</p>
       );
@@ -231,8 +261,7 @@ export default function ScreenRouter(props: ScreenRouterProps) {
           onResolveDailyEvent={props.onResolveDailyEvent ?? (() => undefined)}
           onRecoverDailyEvent={props.onRecoverDailyEvent ?? (() => undefined)}
           onContinue={() => {
-            // Minimal mode drops the post-night gap-shop page entirely.
-            setMorningInitialPanel(props.presentationMode === "minimal" ? null : "gap-shop");
+            setMorningInitialPanel("gap-shop");
             setScreen("morningMenu");
           }}
         />
@@ -250,6 +279,7 @@ export default function ScreenRouter(props: ScreenRouterProps) {
           onRefreshSlots={props.onRefreshSlots}
           saveSlots={props.saveSlots}
           onBuyCatalogItem={props.onBuyCatalogItem}
+          onBuyCatalogBatch={props.onBuyCatalogBatch}
           onUseInventoryItem={props.onUseInventoryItem}
           onSetWakeMinute={props.onSetWakeMinute}
           onSetHomeLocation={props.onSetHomeLocation}
@@ -261,6 +291,7 @@ export default function ScreenRouter(props: ScreenRouterProps) {
           onSetPortraitVariant={props.onSetPortraitVariant}
           onTogglePantyGapAuto={props.onTogglePantyGapAuto}
           onClaimPantyCollectionBonus={props.onClaimPantyCollectionBonus}
+          onReadTutorialTopic={props.onReadTutorialTopic}
           onSellPantyDuplicates={props.onSellPantyDuplicates}
           onTriggerManualNarrative={props.onTriggerManualNarrative}
           initialPanel={morningInitialPanel}
@@ -279,7 +310,16 @@ export default function ScreenRouter(props: ScreenRouterProps) {
       );
 
     case "developerTools":
-      return null;
+      // Unreachable in a PLAYER_BUILD (no entry point); guard anyway.
+      if (PLAYER_BUILD) return null;
+      return (
+        <DeveloperTools
+          key={props.saveKey}
+          saveKey={props.saveKey}
+          onRefreshSlots={props.onRefreshSlots}
+          onBack={() => setScreen("title")}
+        />
+      );
 
     default: {
       const _exhaustive: never = screen;

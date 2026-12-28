@@ -55,21 +55,26 @@ export function ensureSizeCoefficients(slot: CharaSlot, rng: () => number): void
   }
 }
 
+/** MAKE_SIZE height before ShowScaleInCM. A neutral coefficient gives a
+ * reference height without rolling a measurement or revealing hidden stats. */
+export function sizeHeight(gender: number, 体型: number, coefficient = 1000): number {
+  let height = Math.trunc(((gender === 2 ? 1700 : 1500) * coefficient) / 1000);
+  if (体型 === -2) height = times(height, 0.8);
+  else if (体型 === -1) height = times(height, 0.9);
+  else if (体型 === 1) height = times(height, 1.1);
+  else if (体型 === 2) height = times(height, 1.2);
+  else if (体型 === 3) height = times(height, 1.5);
+  return height;
+}
+
 /** Recompute BASE:20..24 from the coefficients + TALENT modifiers (MAKE_SIZE body). */
 export function makeSize(slot: CharaSlot): void {
   const st = slot.state;
   const t = (id: number) => st.TALENT[id] ?? 0;
   const coeff = (id: number) => st.MAXBASE[id] || 1000;
 
-  // === 身長 ===
-  let height = t(TALENT_ID.性別) === 2 ? 1700 : 1500;
-  height = Math.trunc((height * coeff(BASE_ID.身長)) / 1000);
   const 体型 = t(TALENT_ID.体型);
-  if (体型 === -2) height = times(height, 0.8);
-  else if (体型 === -1) height = times(height, 0.9);
-  else if (体型 === 1) height = times(height, 1.1);
-  else if (体型 === 2) height = times(height, 1.2);
-  else if (体型 === 3) height = times(height, 1.5);
+  const height = sizeHeight(t(TALENT_ID.性別), 体型, coeff(BASE_ID.身長));
   st.BASE[BASE_ID.身長] = height;
 
   // === 腰圍 ===

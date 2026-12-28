@@ -1,0 +1,13 @@
+{
+  "id": "forest-506-room",
+  "location": "魔法之森:無縁塚",
+  "displayName": "魔法之森 無縁塚",
+  "intro": "魔法之森:無縁塚。",
+  "exits": [
+    {
+      "commandNo": 50013,
+      "toLocation": "魔法之森:再思之道",
+      "label": "前往 再思之道"
+    }
+  ]
+}

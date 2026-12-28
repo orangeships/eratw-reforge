@@ -53,56 +53,31 @@
  * 宴会 gate (ERB 17-28): when target location is a banquet venue, music-skill
  *   floor checks apply. DEFERRED — requires location-resolution infrastructure.
  *
+ * The perform-music handler owns the instrument picker, guidebook, shared
+ * roll, listener loop and band bonus. The command router owns personal kojo.
  * **DEFERRED to later phases (documented, off in a clean state):**
  *   - Dynamic greatThreshold (LOCAL:2 = 9 + ABL:MASTER:音楽技能) — factory uses
  *     static greatThreshold.
  *   - `MAGIC_DLC_大成功相关` (LOCAL:2 += MAGIC_SuccessRate, M_TFLAG:成功 mirror).
- *   - Multi-target loop (FOR LOCAL, 1, NUM_TARGET + 1) — the factory handles a
- *     single target; the outer loop and cross-target scaling (BAND_BONUS,
- *     DANCE_BONUS, MUSIC_BONUS, per-target SOURCE 歓楽/征服/反感/鬱屈 adjust)
- *     are a Phase 7 orchestrator concern.
  *   - `TFLAG:192` arms: 強制成功(CASE 1), 強制失敗(CASE -1), 指令終了(CASE -2).
  *   - 宴会場所在判定(MASTER) — banquet-venue detection.
- *   - MUSIC_ABLE instrumental checks (乐器 30-34) — deferred to COM_ABLE phase.
- *   - ITEM:演奏指南書 bonus (EXP:演奏経験 += 2, line 59-60).
  *   - 投石 (THROW_STONE) and INTERRUPTED paths (ERB 63-104).
  *   - 约会 (IS_DATING_WITH_PLAYER) experience grants.
- *   - KOJO messages (KOJO_MESSAGE_SEND).
- *   - TFLAG:好感度BONUS = BAND_BONUS * 50.
  *   - 演奏集合 (eru-shuugo) — NPC congregation.
  *   - FAVOR_CALC, TRUST_CALC, TALENT/MARK/DLC personality modifiers.
  *   - GET_SUCCESS_RATE.
  */
 
 import type { HandlerEntry } from "../../types.js";
-import { ABL_ID, BASE_ID, CFLAG_ID, SOURCE_ID } from "../../../state/settlement.js";
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { ABL_ID, BASE_ID, EXP_ID, SOURCE_ID, TALENT_ID, TCVAR_ID } from "../../../state/settlement.js";
+import { canAccompanyMusic } from "../../../state/music-performance.js";
 import { makeComfHandler } from "../make-comf-handler.js";
 import {
   MUL_PLEASURE,
   MUL_POSITIVE,
   type ComfDef,
 } from "../comf-def.js";
-
-// ---------------------------------------------------------------------------
-// IDs not yet in settlement.ts enums
-// ---------------------------------------------------------------------------
-
-/** TALENT id for 音楽知識 (music knowledge). 1=楽器知識 2=歌唱知識 3=舞踏知識. */
-const TALENT_ONGAKU_CHISHIKI = 161;
-/** TALENT id for 音感 (sense of pitch). -1=音痴 1=音感 2=絶対音感. */
-const TALENT_ONKAN = 162;
-
-/** TCVAR id for 演奏日時 (performance timestamp). Custom ERB variable. */
-const TCVAR_ENSOU_TIME = 280;
-/** TCVAR id for 演奏参加 (performance participation type). 1=楽器 2=歌唱 3=舞踏. */
-const TCVAR_ENSOU_SANKA = 281;
-
-/** EXP id for 演奏経験 (performance experience). From exp.als id=79. */
-const EXP_ENSOU = 79;
-/** EXP id for 歌唱経験 (singing experience). From exp.als id=80. */
-const EXP_KASHOU = 80;
-/** EXP id for 舞踏経験 (dance experience). From exp.als id=83. */
-const EXP_BUTOU = 83;
 
 // ---------------------------------------------------------------------------
 // ComfDef
@@ -140,15 +115,8 @@ export const comf416Def: ComfDef = {
     //   CASE 1 (楽器知識), CASE 2 (歌唱知識), CASE 3 (舞踏知識):
     //     IF ACCOMPANY_ABLE → 歓楽 ×2.0, BASE drain, TCVAR, EXP
     //   CASEELSE: if master音楽技能<=target音楽技能 || target has 音楽知識 → EXP++
-    const targetMusicTalent = c.tTalent(TALENT_ONGAKU_CHISHIKI);
-
-    // ACCOMPANY_ABLE check: BASE:気力 >= 200, master音楽技能 >= 3, not working
-    const targetBaseVitality = c.t.state.BASE[BASE_ID.気力] ?? 0;
-    const accompanies =
-      targetMusicTalent >= 1 && targetMusicTalent <= 3 &&
-      targetBaseVitality >= 200 &&
-      musicSkill >= 3 &&
-      c.tCflag(CFLAG_ID.行动) !== 5; // ERB ACCOMPANY_ABLE: CFLAG:ARG:行動 == 5 (working)
+    const targetMusicTalent = c.tTalent(TALENT_ID.音楽知識);
+    const accompanies = targetMusicTalent >= 1 && targetMusicTalent <= 3 && canAccompanyMusic(c.next, c.t);
 
     if (accompanies) {
       kanraku = Math.trunc(kanraku * 2); // ERB 282/298/314: TIMES SOURCE:歓楽, 2.00
@@ -185,13 +153,13 @@ export const comf416Def: ComfDef = {
     if (!sources[SOURCE_ID.歓楽]) return;
 
     // TALENT:MASTER:音楽知識 (ERB 261-262)
-    const musicKnowledge = c.master.state.TALENT[TALENT_ONGAKU_CHISHIKI] ?? 0;
+    const musicKnowledge = c.master.state.TALENT[TALENT_ID.音楽知識] ?? 0;
     if (musicKnowledge !== 0) {
       sources[SOURCE_ID.歓楽] = Math.trunc(sources[SOURCE_ID.歓楽]! * 1.5);
     }
 
     // TALENT:MASTER:音感 (ERB 264-270)
-    const onkan = c.master.state.TALENT[TALENT_ONKAN] ?? 0;
+    const onkan = c.master.state.TALENT[TALENT_ID.音感] ?? 0;
     if (onkan === 2) {
       sources[SOURCE_ID.歓楽] = Math.trunc(sources[SOURCE_ID.歓楽]! * 2.0);
     } else if (onkan === 1) {
@@ -219,23 +187,12 @@ export const comf416Def: ComfDef = {
    *     EXP:MASTER:演奏経験++
    */
   body: (c) => {
-    // ERB 231: DOWNBASE:気力 += 100 (always per target)
-    c.t.state.BASE[BASE_ID.気力] = (c.t.state.BASE[BASE_ID.気力] ?? 0) - 100;
-
-    const targetMusicTalent = c.tTalent(TALENT_ONGAKU_CHISHIKI);
+    const targetMusicTalent = c.tTalent(TALENT_ID.音楽知識);
     const musicSkill = c.mAbl(ABL_ID.音楽技能);
     const targetMusicSkill = c.tAbl(ABL_ID.音楽技能);
-    const targetBaseVitality = c.t.state.BASE[BASE_ID.気力] ?? 0;
-
-    // Restore the pre-drain vitality for ACCOMPANY_ABLE check
-    // (ERB checks BASE before the DOWNBASE write)
-    const vitalityBeforeDrain = targetBaseVitality + 100;
-
-    const accompanies =
-      targetMusicTalent >= 1 && targetMusicTalent <= 3 &&
-      vitalityBeforeDrain >= 200 &&
-      musicSkill >= 3 &&
-      c.tCflag(CFLAG_ID.行动) !== 5; // ERB ACCOMPANY_ABLE: CFLAG:ARG:行動 == 5 (working)
+    const accompanies = targetMusicTalent >= 1 && targetMusicTalent <= 3 && canAccompanyMusic(c.next, c.t);
+    // Check before applying DOWNBASE to the listener.
+    c.t.state.BASE[BASE_ID.気力] = (c.t.state.BASE[BASE_ID.気力] ?? 0) - 100;
 
     if (accompanies) {
       // ERB 280/296/312: DOWNBASE:気力 += 200, DOWNBASE:体力 += 100
@@ -245,26 +202,27 @@ export const comf416Def: ComfDef = {
       // ERB 279/295/311: TCVAR:演奏日時 = 1440 * DAY + TIME
       // = tickValue (absolute minute); old `1440*dayIndex + tickValue` doubled
       // the day — see comf302 / oracle 9912.
-      c.t.state.TCVAR[TCVAR_ENSOU_TIME] = c.next.time.tickValue;
+      c.t.state.TCVAR[TCVAR_ID.演奏日時] = c.next.time.tickValue;
 
       // ERB 283/299/315: TCVAR:演奏参加 = 1/2/3
-      c.t.state.TCVAR[TCVAR_ENSOU_SANKA] = targetMusicTalent;
+      c.t.state.TCVAR[TCVAR_ID.演奏参加] = targetMusicTalent;
 
       // ERB 284/300/316: EXP grant (演奏経験/歌唱経験/舞踏経験)
       let expId: number;
-      if (targetMusicTalent === 1) expId = EXP_ENSOU;
-      else if (targetMusicTalent === 2) expId = EXP_KASHOU;
-      else expId = EXP_BUTOU;
-      c.master.state.EXP[expId] = (c.master.state.EXP[expId] ?? 0) + 1;
-
-      // ERB 287/303/319: If master音楽技能 >= target音楽技能 → additional EXP
-      if (musicSkill >= targetMusicSkill) {
-        c.master.state.EXP[expId] = (c.master.state.EXP[expId] ?? 0) + 1;
-      }
+      if (targetMusicTalent === 1) expId = EXP_ID.演奏経験;
+      else if (targetMusicTalent === 2) expId = EXP_ID.歌唱経験;
+      else expId = EXP_ID.舞踏経験;
+      // 276-323: MASTER learns ensemble playing. The listening character
+      // gains experience in their own part, including the teaching bonus.
+      const original = allowOriginalEffects(c.next);
+      const recipient = original ? c.t.state.EXP : c.master.state.EXP;
+      const trained = musicSkill >= targetMusicSkill ? 2 : 1;
+      recipient[expId] = (recipient[expId] ?? 0) + trained;
+      if (original) c.master.state.EXP[EXP_ID.演奏経験] = (c.master.state.EXP[EXP_ID.演奏経験] ?? 0) + 1;
     } else {
       // CASEELSE (ERB 323-325): if master音楽技能 <= target音楽技能 or target has 音楽知識
       if (musicSkill <= targetMusicSkill || targetMusicTalent !== 0) {
-        c.master.state.EXP[EXP_ENSOU] = (c.master.state.EXP[EXP_ENSOU] ?? 0) + 1;
+        c.master.state.EXP[EXP_ID.演奏経験] = (c.master.state.EXP[EXP_ID.演奏経験] ?? 0) + 1;
       }
     }
   },

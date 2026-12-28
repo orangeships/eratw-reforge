@@ -42,9 +42,9 @@
  *   - CASE 1 強制成功 / CASE -1 強制失敗 / CASE -2 指令終了 arms (ERB 43-66)
  *   - COM_KOJO_CALL on early-return (ERB 14)
  *   - SET_DERAY(6, TARGET) (ERB 149) — post-settlement delay
- *   - 露出 ×0.90 deviation on 通常 (ERB 140) — factory outcomeMul has no per-source 通常 slot
  */
 
+import { originalDailyOutcome } from "../daily-outcome.js";
 import type { HandlerEntry } from "../../types.js";
 import { ABL_ID, BASE_ID, SOURCE_ID } from "../../../state/settlement.js";
 import { makeComfHandler } from "../make-comf-handler.js";
@@ -58,10 +58,11 @@ const MUL_JOUAI: OutcomeMul = { great: 1.5, fail: 0.5 };
 /** 受動: great 2.00 / fail 0.50. */
 const MUL_JUDOU: OutcomeMul = { great: 2.0, fail: 0.5 };
 /** 露出: great 1.80 / fail 0.40. */
-const MUL_ROSHUTSU: OutcomeMul = { great: 1.8, fail: 0.4 };
+const MUL_ROSHUTSU: OutcomeMul = { great: 1.8, normal: 0.9, fail: 0.4 };
 
 export const comf305Def: ComfDef = {
   commandNo: 305,
+  resolveOutcome: originalDailyOutcome,
   label: "膝枕してもらう",
   timeCost: 20,
   maxRoll: 110,

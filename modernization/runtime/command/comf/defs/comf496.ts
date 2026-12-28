@@ -25,6 +25,7 @@ import { ABL_ID } from "../../../state/settlement.js";
 import { makeComfHandler } from "../make-comf-handler.js";
 import type { ComfDef } from "../comf-def.js";
 import { checkWeatherListInfo } from "../../../weather/list-info.js";
+import { radioEdition } from "../../../world/radio.js";
 
 export const comf496Def: ComfDef = {
   commandNo: 496,
@@ -56,4 +57,19 @@ export const comf496Def: ComfDef = {
   },
 };
 
-export const comf496HandlerEntry: HandlerEntry = makeComfHandler(comf496Def);
+const base = makeComfHandler(comf496Def);
+export const comf496HandlerEntry: HandlerEntry = {
+  ...base,
+  handler(ctx) {
+    const result = base.handler(ctx);
+    const broadcast = result.events[0];
+    if (result.outcome === "ok" && broadcast?.kind === "NARRATION") {
+      // The receiver is a command result, not replaceable TRAIN_MESSAGE filler.
+      delete broadcast.origin;
+      // Tune at switch-on, before the five minutes of listening elapse.
+      broadcast.radio = (ctx.state.master.state.ABL[ABL_ID.教養] ?? 0) < 2
+        ? null : radioEdition(ctx.state);
+    }
+    return result;
+  },
+};

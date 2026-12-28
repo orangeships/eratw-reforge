@@ -1,0 +1,13 @@
+{
+  "id": "village-shukuya",
+  "location": "人間之里:情人用宿屋",
+  "displayName": "人間之里 情人用宿屋",
+  "intro": "西大街深处的情人旅馆，招牌低调，门帘低垂。",
+  "exits": [
+    {
+      "commandNo": 12076,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    }
+  ]
+}

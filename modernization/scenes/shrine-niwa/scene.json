@@ -1,0 +1,21 @@
+﻿{
+  "id": "shrine-niwa",
+  "location": "神社:庭",
+  "displayName": "博麗神社 庭",
+  "intro": "后院的小庭院。晾衣竿上挂着白色布巾。",
+  "exits": [
+    {
+      "commandNo": 10734,
+      "toLocation": "神社:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 10745,
+      "toLocation": "神社:境内",
+      "label": "前往 境内"
+    },
+    { "commandNo": 10764, "toLocation": "神社:別屋", "label": "前往 別屋" },
+    { "commandNo": 10768, "toLocation": "神社:先代巫女的小屋", "label": "前往 先代巫女的小屋" }
+  ],
+  "backgroundImage": "scenes/shrine-niwa.webp"
+}

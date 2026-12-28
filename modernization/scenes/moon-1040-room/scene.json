@@ -1,0 +1,33 @@
+{
+  "id": "moon-1040-room",
+  "location": "绵月亭:二階回廊",
+  "displayName": "绵月亭 二階回廊",
+  "intro": "绵月亭:二階回廊。",
+  "exits": [
+    {
+      "commandNo": 100074,
+      "toLocation": "绵月亭:一階回廊",
+      "label": "前往 一階回廊"
+    },
+    {
+      "commandNo": 100075,
+      "toLocation": "绵月亭:豊姫私室",
+      "label": "前往 豊姫私室"
+    },
+    {
+      "commandNo": 100076,
+      "toLocation": "绵月亭:依姫私室",
+      "label": "前往 依姫私室"
+    },
+    {
+      "commandNo": 100077,
+      "toLocation": "绵月亭:書斎",
+      "label": "前往 書斎"
+    },
+    {
+      "commandNo": 100078,
+      "toLocation": "绵月亭:會客廳",
+      "label": "前往 會客廳"
+    }
+  ]
+}

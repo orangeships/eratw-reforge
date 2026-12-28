@@ -1,5 +1,5 @@
 import type { GameState } from "./game-state.js";
-import { CFLAG_ID } from "./settlement.js";
+import { CFLAG_ID } from "./settlement-ids.js";
 
 /** Canonical writer for direct favor/trust changes outside SOURCE settlement. */
 export function applyRelationshipDelta(

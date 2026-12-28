@@ -13,7 +13,9 @@ export function paintSceneDialogueFade(viewport: HTMLElement): void {
     const progress = bounds.height > 0
       ? Math.max(0, Math.min(1, ((rect.top + rect.bottom) / 2 - bounds.top) / Math.max(1, bottom - bounds.top)))
       : (index + 1) / Math.max(1, rows.length);
-    row.style.opacity = String(.22 + .78 * progress);
+    // A single wrapped paragraph can extend beyond the entire viewport.
+    // Its midpoint may be above the clip, even though it is the latest line.
+    row.style.opacity = rect === last ? "1" : String(.42 + .58 * progress);
   }
 }
 

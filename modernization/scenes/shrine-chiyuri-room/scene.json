@@ -1,0 +1,1 @@
+{"id":"shrine-chiyuri-room","location":"神社:千百合私室","displayName":"夢幻遺跡 千百合私室","intro":"北白河千百合的私人房间。","exits":[{"commandNo":10791,"toLocation":"神社:夢幻遺跡・一階通路","label":"前往 一階通路"}],"backgroundImage": "scenes/shrine-chiyuri-room.webp"}

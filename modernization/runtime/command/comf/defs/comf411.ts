@@ -37,12 +37,13 @@
  *   - `CALL ADD_TIRED(TARGET, …)` fatigue accrual.
  *   - `TCVAR:空腹時刻 -= 15` hunger-clock nudge (master + target).
  *   - `MAGIC_DLC*` arms (DLC EXP scaling, 約會経験).
- *   - `ITEM:101` / `ITEM:運動飲料` bonuses (item + RAND), `CFLAG:同行`.
+ *   - `CFLAG:同行`.
  *   - `TFLAG:信頼度管理` trust block (deferred uniformly in source-check).
  *
  * **No outcome roll** in the CASE-0 core, so the factory is pinned to 通常.
  */
 import type { HandlerEntry } from "../../types.js";
+import { hasItem, ITEM_ID, removeItem } from "../../../state/items.js";
 import {
   ABL_ID,
   BASE_ID,
@@ -97,7 +98,7 @@ export const comf411Def: ComfDef = {
     kanraku += bracketBonus(c.tAbl(ABL_ID.親密), SHINMITSU_PLEASURE_TRAIN_TIERS);
     kanraku += favorPleasureBonus(c.favor);
     if (kanraku < 0) kanraku = 0; // ERB 77
-    return { [SOURCE_ID.歓楽]: kanraku };
+    return { [SOURCE_ID.歓楽]: kanraku + (hasItem(c.ctx.state, ITEM_ID.運動飲料) ? 300 : 0) };
   },
 
   body: (c) => {
@@ -107,6 +108,13 @@ export const comf411Def: ComfDef = {
 
     // ERB 184: master always gains 1 (even drilling alone).
     grant(c.master, 1);
+    if (hasItem(c.ctx.state, ITEM_ID.戦術指南書) && c.ctx.rng.int(2) === 0) grant(c.master, 1);
+    if (hasItem(c.next, ITEM_ID.運動飲料)) {
+      // ERB 201–210 and MESSAGE_COM411: CASE 0 reduces master drain by 50/50.
+      c.master.state.BASE[BASE_ID.体力] = (c.master.state.BASE[BASE_ID.体力] ?? 0) + 50;
+      c.master.state.BASE[BASE_ID.気力] = (c.master.state.BASE[BASE_ID.気力] ?? 0) + 50;
+      removeItem(c.next, ITEM_ID.運動飲料, 1);
+    }
 
     if (trainEngaged(c)) {
       // ERB 43-44: target shares the master's CASE-0 BASE drain.
@@ -122,6 +130,9 @@ export const comf411Def: ComfDef = {
       grant(c.t, 1);
     }
   },
+
+  afterSettlement: (c) => hasItem(c.ctx.state, ITEM_ID.運動飲料)
+    ? "训练结束后喝了一瓶运动饮料，补充了体力和气力。" : undefined,
 
   narration: (c, favorDelta) => {
     if (!trainEngaged(c)) {

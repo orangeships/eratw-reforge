@@ -1,0 +1,23 @@
+{
+  "id": "village",
+  "location": "人間之里",
+  "displayName": "人間之里 人里的門",
+  "intro": "人間之里的出入口，朱漆大门在阳光下泛着微光，来往的村民络绎不绝。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 12001,
+      "toLocation": "人間之里:南大街",
+      "label": "前往 南大街"
+    }
+  ]
+}

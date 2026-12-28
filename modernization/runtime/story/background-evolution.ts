@@ -8,7 +8,7 @@ import { cloneGameState, type GameState } from "../state/game-state.js";
 import { setSlotLocation } from "../world/room-id-location.js";
 import { ROOM_CATALOG } from "../world/room-catalog.js";
 import { scheduleWeatherIncident } from "../weather/narrative-incident.js";
-import { ensureArcEvolution, ensureArcMaintenance } from "./arc-maintenance.js";
+import { ensureArcEvolution, ensureArcMaintenance, finishStoryArc } from "./arc-maintenance.js";
 import {
   NARRATIVE_ARC_EVOLUTION_COOLDOWN_TICKS,
   NARRATIVE_ARC_EVOLUTION_DAILY_LIMIT,
@@ -16,7 +16,7 @@ import {
   deterministicForegroundConflict,
 } from "./lifecycle.js";
 import { narrativeContextHash, compileRuntimeCapabilityOptions } from "./snapshot.js";
-import { applyStoryInteractionUpdate, compileStoryInteractionRequest, hasPendingStoryInteraction, validateStoryInteractionUpdate } from "./interaction-progress.js";
+import { applyStoryInteractionUpdate, canAssessStoryInteractions, compileStoryInteractionRequest, hasPendingStoryInteraction, validateStoryInteractionUpdate } from "./interaction-progress.js";
 import type {
   NarrativeArcEvolutionOutcome,
   NarrativeArcEvolutionProposalV1,
@@ -118,6 +118,7 @@ export function selectDueNarrativeArc(
 ): NarrativeArcEvolutionSelection | null {
   const candidates = (state.storyArcs ?? [])
     .filter((arc) => arc.status === "active" && state.time.tickValue <= arc.deadlineTick)
+    .filter(arc => canAssessStoryInteractions(state, arc.id))
     .filter((arc) => arcNpcIds(state, arc).length > 0)
     .filter((arc) => hasDueSignal(state, arc, trigger))
     .map((arc) => {
@@ -407,7 +408,8 @@ function applyNextOpportunity(arc: StoryArcInstanceV1, input: { earliestTick: nu
     deadline = extended;
     latestTick = Math.min(latestTick, extended);
   }
-  if (earliestTick > latestTick) earliestTick = latestTick;
+  // Equal bounds fail save validation and cannot be served by the director.
+  if (earliestTick >= latestTick) earliestTick = latestTick - 1;
   const opportunity = { earliestTick, latestTick, locationIds: [...new Set(input.locationIds)].slice(0, 8) };
   if (!arc.nextOpportunities.some((entry) => entry.earliestTick === opportunity.earliestTick && entry.latestTick === opportunity.latestTick && entry.locationIds.join("|") === opportunity.locationIds.join("|"))) {
     arc.nextOpportunities = [...arc.nextOpportunities, opportunity].slice(-8);
@@ -434,6 +436,14 @@ export function applyNarrativeArcEvolution(
   if (arc && computeStoryArcHash(arc) !== request.baseArcHash) diagnostics.push("background Arc changed while provider was running");
   if (state.time.dayIndex !== request.dayIndex) diagnostics.push("background request day changed");
   if (arc && hasPendingArcEncounter(state, arc) && !request.interaction?.pending) diagnostics.push("background Arc is waiting for a player encounter");
+  if (arc && proposal.outcome === "conclude") {
+    const interaction = arc.maintenance?.interaction;
+    if (interaction?.signals.some(s => !interaction.evaluatedEvidenceIds.includes(s.evidenceId)
+      && !request.interaction?.evidence.some(e => e.id === s.evidenceId))) diagnostics.push("unread interactions remain outside this assessment");
+    if (!proposal.interactionUpdate && interaction?.issues.some(i => i.status === "open" || i.status === "changed")) {
+      diagnostics.push("unresolved issues require a final interaction assessment");
+    }
+  }
   // Walking alone does not invalidate the Arc. Recheck the exact selected
   // grants against the live Runtime instead of requiring an unchanged clock.
   if (arc && Array.isArray(proposal.capabilityIds)) {
@@ -525,7 +535,7 @@ export function applyNarrativeArcEvolution(
     }
   }
 
-  if (proposal.nextOpportunity && proposal.interactionUpdate?.frontier !== "keep") applyNextOpportunity(arc!, proposal.nextOpportunity);
+  if (proposal.nextOpportunity && proposal.outcome !== "conclude" && proposal.interactionUpdate?.frontier !== "keep") applyNextOpportunity(arc!, proposal.nextOpportunity);
   else if (!arc!.maintenance?.nextChance && proposal.outcome !== "conclude" && proposal.interactionUpdate?.frontier !== "keep") {
     const locations = [...new Set(arcNpcIds(state, arc!).map((id) => state.charas[id]?.location).filter((id): id is string => !!id))];
     if (locations.length > 0) {
@@ -549,11 +559,15 @@ export function applyNarrativeArcEvolution(
   deferred.attemptsDayIndex = state.time.dayIndex;
   deferred.cooldownUntilTick = state.time.tickValue + NARRATIVE_ARC_EVOLUTION_COOLDOWN_TICKS;
   deferred.nextTrigger = "clock-boundary";
-  if (proposal.outcome === "conclude" && (deferred.pendingPlayerIntents ?? []).length === 0) {
-    arc!.status = "completed";
-    maintenance.disposition = "conclude";
-    maintenance.waitOn = null;
-    maintenance.nextChance = null;
+  if (proposal.outcome === "conclude" && (proposal.interactionUpdate || !deferred.pendingPlayerIntents?.length)) {
+    // A final assessment has its own receipt. It never marks a skipped graph
+    // branch as played, executes old intents or broadcasts private evidence.
+    if (arc!.templateId === "free-story") {
+      const id = `conclusion:${request.baseArcHash}`;
+      arc!.beatHistory.push({ eventId: id, programId: id, outcomeId: "background:conclude", resolvedAtTick: state.time.tickValue });
+      arc!.beatHistory = arc!.beatHistory.slice(-64);
+    }
+    finishStoryArc(state, arc!);
     arc!.lifecycleReason = "background Arc concluded";
   }
   state.acceptedAgentActionIds = [...(state.acceptedAgentActionIds ?? []), request.requestId].slice(-128);

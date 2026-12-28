@@ -1,0 +1,38 @@
+{
+  "id": "sanchou-802-room",
+  "location": "妖怪之山・山顶:橋",
+  "displayName": "妖怪之山・山顶 橋",
+  "intro": "妖怪之山・山顶:橋。",
+  "exits": [
+    {
+      "commandNo": 80003,
+      "toLocation": "妖怪之山・山顶",
+      "label": "前往 山頂入口"
+    },
+    {
+      "commandNo": 80004,
+      "toLocation": "妖怪之山・山顶:索道站",
+      "label": "前往 索道站"
+    },
+    {
+      "commandNo": 80005,
+      "toLocation": "妖怪之山・山顶:瀑布背面",
+      "label": "前往 瀑布背面"
+    },
+    {
+      "commandNo": 80006,
+      "toLocation": "妖怪之山・山顶:椛宅",
+      "label": "前往 椛宅"
+    },
+    {
+      "commandNo": 80007,
+      "toLocation": "妖怪之山・山顶:文宅",
+      "label": "前往 文宅"
+    },
+    {
+      "commandNo": 80008,
+      "toLocation": "妖怪之山・山顶:果宅",
+      "label": "前往 果宅"
+    }
+  ]
+}

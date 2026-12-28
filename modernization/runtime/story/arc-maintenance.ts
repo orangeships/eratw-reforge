@@ -1,4 +1,5 @@
 import type { StoryArcEvolutionStateV1, StoryArcInstanceV1, StoryArcMaintenanceV1 } from "./types.js";
+import type { GameState } from "../state/game-state.js";
 
 /** A fresh maintenance record for an Arc.
  *
@@ -26,6 +27,23 @@ export function createArcMaintenance(): StoryArcMaintenanceV1 {
 export function ensureArcMaintenance(arc: StoryArcInstanceV1): StoryArcMaintenanceV1 {
   arc.maintenance ??= createArcMaintenance();
   return arc.maintenance;
+}
+
+/** Both a played ending and an accepted final assessment retire promises.
+ * Never execute a proposed action or infer that an abandoned issue was solved. */
+export function finishStoryArc(state: GameState, arc: StoryArcInstanceV1): void {
+  const maintenance = ensureArcMaintenance(arc);
+  arc.status = "completed";
+  arc.unresolvedThreads = [];
+  arc.nextOpportunities = [];
+  maintenance.disposition = "conclude";
+  maintenance.waitOn = null;
+  maintenance.nextChance = null;
+  maintenance.plannedBeats = [];
+  maintenance.lastFailure = null;
+  if (maintenance.interaction) maintenance.interaction.pending = false;
+  if (maintenance.evolution) maintenance.evolution.pendingPlayerIntents = [];
+  if (state.activeEventContext?.arcId === arc.id) state.activeEventContext = null;
 }
 
 /** Materialize only the automatic-evolution bookkeeping that is about to be

@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-remilia-room",
+  "location": "紅魔館:蕾米莉亜私室",
+  "displayName": "紅魔館 蕾米莉亜私室",
+  "intro": "三层最华丽的房间，猩红之兽的寝居。",
+  "exits": [
+    {
+      "commandNo": 13061,
+      "toLocation": "紅魔館:二階廊下",
+      "label": "前往 二階廊下"
+    },
+    {
+      "commandNo": 13062,
+      "toLocation": "紅魔館:小露台",
+      "label": "前往 小露台"
+    }
+  ]
+}

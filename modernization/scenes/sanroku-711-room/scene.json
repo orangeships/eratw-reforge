@@ -1,0 +1,28 @@
+{
+  "id": "sanroku-711-room",
+  "location": "妖怪之山・山麓:休憩所",
+  "displayName": "妖怪之山・山麓 休憩所",
+  "intro": "妖怪之山・山麓:休憩所。",
+  "exits": [
+    {
+      "commandNo": 70026,
+      "toLocation": "妖怪之山・山麓:山道・分岐点",
+      "label": "前往 山道・分岐点"
+    },
+    {
+      "commandNo": 70027,
+      "toLocation": "妖怪之山・山麓:間欠泉地下中樞",
+      "label": "前往 間欠泉地下中樞"
+    },
+    {
+      "commandNo": 70028,
+      "toLocation": "妖怪之山・山麓:通向山頂的路",
+      "label": "前往 通向山頂的路"
+    },
+    {
+      "commandNo": 70029,
+      "toLocation": "圣域:圣域入口",
+      "label": "前往 圣域入口"
+    }
+  ]
+}

@@ -55,6 +55,8 @@ import {
   emptyHistoryArray,
   lockHolds,
 } from "./personal-history.js";
+import { recordPersonalHistory } from "./personal-history-record.js";
+export { recordPersonalHistory } from "./personal-history-record.js";
 import {
   getBattleAbilityDisplay,
   getFortune,
@@ -598,7 +600,7 @@ export function buildCompatTable(state: GameState, charaNum: number): CompatRow[
   const rows: CompatRow[] = [];
   const consider = (other: number, callName: string) => {
     if (other === charaNum) return;
-    const v = relationOf(charaNum, other);
+    const v = relationOf(charaNum, other, state);
     if (!v) return; // SIF !RELATION → CONTINUE
     rows.push({ charaNum: other, callName, value: v, tier: compatTier(v) });
   };
@@ -836,25 +838,6 @@ export function computePersonalHistory(state: GameState, charaNum: number): Pers
     });
   }
   return out;
-}
-
-/**
- * 写点 — 把某类别在某 dayIndex 首次发生的记录存入 `state.charasInfo`。
- * - 若 `arr[cat] === 0`：写入新值；
- * - 若已 > 0：保留首次值（不覆盖）；
- * - 上游还会写 `Qol_Info_World_Array`（周回数），modern 端先省略。
- */
-export function recordPersonalHistory(
-  state: GameState,
-  charaNum: number,
-  category: number,
-  dayIndex: number,
-): void {
-  if (category < 0 || category >= HISTORY_CATEGORY_COUNT) return;
-  if (!state.charasInfo) state.charasInfo = {};
-  const arr = state.charasInfo[charaNum] ?? emptyHistoryArray();
-  if (arr[category] < 0) arr[category] = dayIndex; // -1 哨兵 = 未记录（first-write-wins）
-  state.charasInfo[charaNum] = arr;
 }
 
 /** morning pipeline 钩子：遍历每角色 + 每类别，按 lockHolds 写当前 dayIndex。 */

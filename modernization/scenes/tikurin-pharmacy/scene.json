@@ -1,0 +1,28 @@
+{
+  "id": "tikurin-pharmacy",
+  "location": "永遠亭:配药室",
+  "displayName": "永遠亭 配药室",
+  "intro": "永远亭的配药室，架上摆满了各种草药与丹方。",
+  "exits": [
+    {
+      "commandNo": 14011,
+      "toLocation": "永遠亭:永遠亭入口",
+      "label": "前往 永遠亭入口"
+    },
+    {
+      "commandNo": 14012,
+      "toLocation": "永遠亭:診察室",
+      "label": "前往 診察室"
+    },
+    {
+      "commandNo": 14013,
+      "toLocation": "永遠亭:廚房",
+      "label": "前往 廚房"
+    },
+    {
+      "commandNo": 14014,
+      "toLocation": "永遠亭:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

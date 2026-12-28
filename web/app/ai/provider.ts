@@ -5,7 +5,7 @@ import type {
   AiTokenUsage,
 } from "./types.js";
 import { hasTauriRuntime } from "../ipc/tauri-bridge.js";
-import { requestAiHttp } from "../ipc/tauri-ai-bridge.js";
+import { requestAiHttp, requestAiHttpStream } from "../ipc/tauri-ai-bridge.js";
 import { completionMessages } from "./completion-messages.js";
 
 interface OpenAiCompatibleUsage {
@@ -159,6 +159,7 @@ export async function providerResponse(
   url: string,
   init: RequestInit,
   signal?: AbortSignal,
+  streamNative = false,
 ): Promise<Response> {
   if (!hasTauriRuntime()) {
     try {
@@ -180,12 +181,14 @@ export async function providerResponse(
   if (body !== undefined && body !== null && typeof body !== "string") {
     throw new Error("AI request body must be a JSON string");
   }
-  const nativeResponse = await requestAiHttp({
+  const request = {
     url,
     method: String(init.method ?? "GET"),
     apiKey: settings.apiKey,
     body: body == null ? undefined : body,
-  });
+  };
+  if (streamNative) return requestAiHttpStream(request, signal);
+  const nativeResponse = await requestAiHttp(request);
   throwIfAborted(signal);
   return new Response(nativeResponse.body, {
     status: nativeResponse.status,
@@ -227,6 +230,23 @@ function contentText(
     .join("");
 }
 
+class BlankJsonResponseError extends Error {
+  constructor(message: string, readonly usage: AiTokenUsage) { super(message); }
+}
+
+function emptyContentError(content: string, reasoning: string, finish: string | null | undefined, request: AiCompletionRequest, usage?: OpenAiCompatibleUsage) {
+  const detail = `finish_reason=${finish ?? "unknown"}, content_chars=${content.length}`;
+  if (request.jsonMode && finish === "stop" && (content.length || !reasoning.trim())) {
+    return new BlankJsonResponseError(`AI JSON response contained only whitespace (${detail}). Check the assistant history format and expected JSON schema.`,
+      providerTokenUsage(usage) ?? estimateAiTokenUsage(request, content));
+  }
+  if (reasoning.trim()) {
+    return new Error(`AI response contained only reasoning_content; no final content was emitted (${detail}). Check the reasoning and output token budgets.`);
+  }
+  if (finish === "length") return new Error(`AI response reached its token limit before emitting final content (${detail})`);
+  return new Error(`AI endpoint returned an empty response (${detail})`);
+}
+
 async function readEventStream(
   response: Response,
   signal: AbortSignal,
@@ -262,7 +282,7 @@ async function readEventStream(
     const delta = contentText(choice?.delta?.content ?? choice?.message?.content);
     if (!delta) return;
     output += delta;
-    onPartial?.(output);
+    if (output.trim()) onPartial?.(output);
   };
 
   while (true) {
@@ -276,13 +296,7 @@ async function readEventStream(
   }
   if (buffer.trim()) consumeLine(buffer);
   if (!output.trim()) {
-    if (reasoningOutput.trim()) {
-      throw new Error("AI response contained only reasoning_content; no final content was emitted (the model spent the whole completion budget on hidden reasoning — raise max_tokens, lower reasoning effort, or switch to a model with thinking disabled)");
-    }
-    if (finishReason === "length") {
-      throw new Error("AI response reached its token limit before emitting final content");
-    }
-    throw new Error("AI endpoint returned an empty response");
+    throw emptyContentError(output, reasoningOutput, finishReason, request, usage);
   }
   onUsage?.(providerTokenUsage(usage) ?? estimateAiTokenUsage(request, output));
   return output;
@@ -302,9 +316,13 @@ const KIMI_K3_REASONING_EFFORT = {
 export function createOpenAiCompatibleProvider(settings: AiSettings): AiProvider {
   return {
     async complete(request, signal, onPartial, onUsage) {
+      const isM31Flash = /^MiniMax-M3\.1-Flash$/i.test(settings.model.trim());
+      const packagedNeon = settings.apiKey === "builtin-neon";
+      const packagedFlash = isM31Flash && settings.apiKey === "builtin-minimax";
+      const effort = packagedNeon || packagedFlash ? "low" : settings.reasoningEffort;
       const isKimiK3 = /kimi[-_\s]*k3/i.test(settings.model);
       const isDeepSeek = /deepseek/i.test(settings.model);
-      const isGemini3 = /gemini[-_\s]*3(?:[._-]\d+)?/i.test(settings.model);
+      const supportsGeminiEffort = /gemini[-_\s]*(?:3(?:[._-]\d+)?|4-neon)/i.test(settings.model);
       // DeepSeek exposes low/high/max effort values and a separate flag for
       // disabling thinking. Keep the UI's four steps distinct: `off` uses the
       // flag, while low/medium/high map onto low/high/max respectively.
@@ -324,64 +342,79 @@ export function createOpenAiCompatibleProvider(settings: AiSettings): AiProvider
         "Content-Type": "application/json",
         ...authorizationHeaders(settings.apiKey),
       };
-      const response = await providerResponse(settings, completionUrl(settings.baseUrl), {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          model: settings.model.trim(),
-          messages: completionMessages(request),
-          temperature: request.temperature,
-          // DeepSeek-compatible reasoning models otherwise spend the small
-          // kojo budget in hidden reasoning and omit the final JSON entirely.
-          // kimi-k3 reasons unconditionally and its reasoning stream also
-          // consumes max_tokens, so it needs an even larger completion budget.
-          max_tokens: isDeepSeek
-            ? Math.max(settings.reasoningEffort === "off" ? 512 : 1024, request.maxTokens)
-            : isKimiK3
-              ? Math.max(1024, request.maxTokens)
-              : request.maxTokens,
-          ...deepseekThinking,
-          ...(isKimiK3
-            ? { reasoning_effort: KIMI_K3_REASONING_EFFORT[settings.reasoningEffort] }
-            : {}),
-          // Gemini 3's OpenAI-compatible API maps the standard effort values
-          // directly onto its thinking levels. UU exposes the same contract.
-          ...(isGemini3 && settings.reasoningEffort !== "off"
-            ? { reasoning_effort: settings.reasoningEffort }
-            : {}),
-          // MiniMax M3 supports `thinking:{type:"disabled"}` so the small kojo
-          // budget stays available for the JSON reply. The M2.x family ignores
-          // this flag (thinking is mandatory there) and burns the budget on a
-          // <think> block, so the shipped default is M3.
-          ...(/minimax[-_\s]*m3/i.test(settings.model)
-            ? { thinking: { type: "disabled" } }
-            : {}),
-          ...(request.jsonMode ? { response_format: { type: "json_object" } } : {}),
-          stream: true,
-        }),
-      }, signal);
-      if (!response.ok) {
+      const attempt = async (attemptRequest: AiCompletionRequest, forceJson: boolean, reportUsage?: (usage: AiTokenUsage) => void) => {
+        const response = await providerResponse(settings, completionUrl(settings.baseUrl), {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            model: settings.model.trim(),
+            messages: completionMessages(attemptRequest),
+            temperature: isM31Flash || packagedNeon ? 1 : attemptRequest.temperature,
+            // DeepSeek-compatible reasoning models otherwise spend the small
+            // kojo budget in hidden reasoning and omit the final JSON entirely.
+            // kimi-k3 reasons unconditionally and its reasoning stream also
+            // consumes max_tokens, so it needs an even larger completion budget.
+            ...(isM31Flash ? {
+              max_completion_tokens: packagedFlash ? 32_768 : request.maxTokens,
+              reasoning_effort: effort === "off" ? undefined : effort,
+            } : { max_tokens: packagedNeon ? 32_768 : isDeepSeek
+              ? Math.max(settings.reasoningEffort === "off" ? 512 : 1024, request.maxTokens)
+              : isKimiK3
+                ? Math.max(1024, request.maxTokens)
+                : request.maxTokens }),
+            ...deepseekThinking,
+            ...(isKimiK3
+              ? { reasoning_effort: KIMI_K3_REASONING_EFFORT[settings.reasoningEffort] }
+              : {}),
+            // Gemini 3's OpenAI-compatible API maps the standard effort values
+            // directly onto its thinking levels. UU exposes the same contract.
+            ...(supportsGeminiEffort && effort !== "off"
+              ? { reasoning_effort: effort }
+              : {}),
+            // MiniMax M3 supports `thinking:{type:"disabled"}` so the small kojo
+            // budget stays available for the JSON reply. The M2.x family ignores
+            // this flag (thinking is mandatory there) and burns the budget on a
+            // <think> block, so the shipped default is M3.
+            ...((!isM31Flash || effort === "off") && /minimax[-_\s]*m3/i.test(settings.model)
+              ? { thinking: { type: "disabled" } }
+              : {}),
+            ...(forceJson ? { response_format: { type: "json_object" } } : {}),
+            stream: true,
+          }),
+        }, signal, !!attemptRequest.gm);
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({})) as OpenAiCompatibleResponse;
+          throw new Error(body.error?.message || `AI endpoint returned HTTP ${response.status}`);
+        }
+        if (response.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
+          return readEventStream(response, signal, attemptRequest, onPartial, reportUsage);
+        }
         const body = await response.json().catch(() => ({})) as OpenAiCompatibleResponse;
-        throw new Error(body.error?.message || `AI endpoint returned HTTP ${response.status}`);
-      }
-      if (response.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
-        return readEventStream(response, signal, request, onPartial, onUsage);
-      }
-      const body = await response.json().catch(() => ({})) as OpenAiCompatibleResponse;
-      const choice = body.choices?.[0];
-      const content = contentText(choice?.message?.content);
-      if (!content.trim()) {
-        if (contentText(choice?.message?.reasoning_content).trim()) {
-          throw new Error("AI response contained only reasoning_content; no final content was emitted (the model spent the whole completion budget on hidden reasoning — raise max_tokens, lower reasoning effort, or switch to a model with thinking disabled)");
+        const choice = body.choices?.[0];
+        const content = contentText(choice?.message?.content);
+        if (!content.trim()) {
+          throw emptyContentError(content, contentText(choice?.message?.reasoning_content), choice?.finish_reason, attemptRequest, body.usage);
         }
-        if (choice?.finish_reason === "length") {
-          throw new Error("AI response reached its token limit before emitting final content");
-        }
-        throw new Error("AI endpoint returned an empty response");
+        onPartial?.(content);
+        reportUsage?.(providerTokenUsage(body.usage) ?? estimateAiTokenUsage(attemptRequest, content));
+        return content;
+      };
+      try {
+        return await attempt(request, request.jsonMode === true, onUsage);
+      } catch (error) {
+        if (!(error instanceof BlankJsonResponseError)) throw error;
+        throwIfAborted(signal);
+        // A successful HTTP response with only whitespace can be caused by
+        // provider JSON enforcement. Retry once using the original schema
+        // instructions and the caller's existing response validators.
+        const retry = { ...request, user: `${request.user}\n\n请直接输出符合上文全部字段与格式要求的非空 JSON 对象，从 { 开始。` };
+        return attempt(retry, false, usage => onUsage?.({
+          promptTokens: error.usage.promptTokens + usage.promptTokens,
+          completionTokens: error.usage.completionTokens + usage.completionTokens,
+          totalTokens: error.usage.totalTokens + usage.totalTokens,
+          source: error.usage.source === "provider" && usage.source === "provider" ? "provider" : "estimated",
+        }));
       }
-      onPartial?.(content);
-      onUsage?.(providerTokenUsage(body.usage) ?? estimateAiTokenUsage(request, content));
-      return content;
     },
   };
 }

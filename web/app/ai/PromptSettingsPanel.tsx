@@ -32,18 +32,23 @@ function groupSlots(mode: AiPromptMode): PromptGroup[] {
 
 export default function PromptSettingsPanel() {
   const [mode, setMode] = useState<AiPromptMode>("daily");
+  const [query, setQuery] = useState("");
+  const [editedOnly, setEditedOnly] = useState(false);
   const overrides = useAiStore((state) => state.settings.promptOverrides);
   const updateSettings = useAiStore((state) => state.updateSettings);
   const groups = useMemo(() => groupSlots(mode), [mode]);
   const visibleSlots = groups.flatMap((group) => group.slots);
   const editedCount = visibleSlots.filter((slot) => overrides[slot.id] !== undefined).length;
+  const search = query.trim().toLowerCase();
+  const results = groups.map(group => ({
+    ...group,
+    slots: group.slots.filter(slot =>
+      (!editedOnly || overrides[slot.id] !== undefined)
+      && [slot.group, slot.title, slot.id].some(text => text.toLowerCase().includes(search))),
+  })).filter(group => group.slots.length);
 
   return (
     <div className="ai-settings__prompt-editor" data-testid="ai-prompt-editor">
-      <p className="ai-settings__note">
-        下面是会参与发送的可编辑提示词块，按功能分组。改动立刻作用于下一次请求，并保存到本机。
-        生成时会根据场景自动选用日常或 H 提示词；这里的切换只改变正在编辑的内容。事实、人物卡、历史与输出格式仍由游戏提供；清空文本框等于恢复默认。
-      </p>
       <div className="ai-settings__prompt-mode-switch" role="group" aria-label="提示词编辑模式">
         {(["daily", "h"] as const).map((entry) => (
           <button
@@ -51,16 +56,32 @@ export default function PromptSettingsPanel() {
             type="button"
             aria-pressed={mode === entry}
             aria-controls="ai-prompt-mode-panel"
-            onClick={() => setMode(entry)}
+            onClick={() => {
+              if (mode !== entry) {
+                setMode(entry);
+                setQuery("");
+                setEditedOnly(false);
+              }
+            }}
           >
             {AI_PROMPT_MODE_TITLES[entry]}
           </button>
         ))}
       </div>
+      <div className="ai-settings__prompt-search">
+        <input type="search" aria-label="筛选提示词" placeholder="搜索名称、分组或编号"
+          value={query} onChange={event => setQuery(event.target.value)} />
+        <label><input type="checkbox" checked={editedOnly} onChange={event => setEditedOnly(event.target.checked)} />
+          只看已修改（{editedCount}）
+        </label>
+      </div>
+      <p className="ai-settings__note">
+        修改自动保存，下次请求生效。清空单项可恢复默认。这里的切换只影响编辑，游戏按场景选用提示词。
+      </p>
       {mode === "h" && (
         <p className="ai-settings__note">“H 场景写法”在角色清醒且非时停时使用；“H 场景时停任务”只在时停时使用。</p>
       )}
-      {editedCount > 0 && (
+      {editedCount > 0 && !search && (
         <div className="ai-settings__prompt-head">
           <span className="ai-settings__note">当前模式已修改 {editedCount} 块</span>
           <button type="button" onClick={() => updateSettings({
@@ -69,10 +90,11 @@ export default function PromptSettingsPanel() {
         </div>
       )}
       <div id="ai-prompt-mode-panel" aria-label={AI_PROMPT_MODE_TITLES[mode]}>
-        {AI_PROMPT_LAYER_ORDER.map((layer) => (
+        {!results.length && <p className="ai-settings__note" role="status">当前筛选下没有提示词。</p>}
+        {results.length > 0 && AI_PROMPT_LAYER_ORDER.map((layer) => (
           <section className="ai-settings__section" key={layer}>
             <h3>{AI_PROMPT_LAYER_TITLES[layer]}</h3>
-            {groups.map((group) => (
+            {results.map((group) => (
               <div className="ai-settings__prompt-group" key={group.title}>
                 <strong>{group.title}</strong>
                 {group.slots.map((slot) => {

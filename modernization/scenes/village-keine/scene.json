@@ -1,0 +1,23 @@
+{
+  "id": "village-keine",
+  "location": "人間之里:慧音宅",
+  "displayName": "人間之里 慧音宅",
+  "intro": "慧音的住所，书架与教案堆满书房。",
+  "exits": [
+    {
+      "commandNo": 12048,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    },
+    {
+      "commandNo": 12062,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    },
+    {
+      "commandNo": 12120,
+      "toLocation": "人間之里:寺子屋",
+      "label": "前往 寺子屋"
+    }
+  ]
+}

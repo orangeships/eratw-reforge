@@ -1,0 +1,13 @@
+{
+  "id": "moon-1044-room",
+  "location": "绵月亭:會客廳",
+  "displayName": "绵月亭 會客廳",
+  "intro": "绵月亭:會客廳。",
+  "exits": [
+    {
+      "commandNo": 100082,
+      "toLocation": "绵月亭:二階回廊",
+      "label": "前往 二階回廊"
+    }
+  ]
+}

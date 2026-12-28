@@ -1,0 +1,18 @@
+{
+  "id": "meikai-612-room",
+  "location": "是非曲直厅:法廷",
+  "displayName": "是非曲直厅 法廷",
+  "intro": "是非曲直厅:法廷。",
+  "exits": [
+    {
+      "commandNo": 60029,
+      "toLocation": "是非曲直厅:是非曲直庁大堂",
+      "label": "前往 是非曲直庁大堂"
+    },
+    {
+      "commandNo": 60030,
+      "toLocation": "是非曲直厅:是非曲直庁廊下",
+      "label": "前往 是非曲直庁廊下"
+    }
+  ]
+}

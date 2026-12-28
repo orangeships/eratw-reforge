@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-kaguya-room",
+  "location": "永遠亭:輝夜私室",
+  "displayName": "永遠亭 輝夜私室",
+  "intro": "蓬莱山辉夜的私人房间，奢华而慵懒的公主寝居。",
+  "exits": [
+    {
+      "commandNo": 14049,
+      "toLocation": "永遠亭:中廊下",
+      "label": "前往 中廊下"
+    },
+    {
+      "commandNo": 14050,
+      "toLocation": "永遠亭:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 14051,
+      "toLocation": "永遠亭:永琳私室",
+      "label": "前往 永琳私室"
+    }
+  ]
+}

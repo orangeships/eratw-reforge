@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-akomamroom",
+  "location": "紅魔館:小悪魔私室",
+  "displayName": "紅魔館 小悪魔私室",
+  "intro": "大图书馆旁的小恶魔私人室，到处是偷看的窥视孔。",
+  "exits": [
+    {
+      "commandNo": 13045,
+      "toLocation": "紅魔館:図書館",
+      "label": "前往 図書館"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "meikai-605-room",
+  "location": "彼岸:地獄",
+  "displayName": "彼岸 地獄",
+  "intro": "彼岸:地獄。",
+  "exits": [
+    {
+      "commandNo": 60019,
+      "toLocation": "彼岸:彼岸",
+      "label": "前往 彼岸"
+    },
+    {
+      "commandNo": 60020,
+      "toLocation": "彼岸:日狭美の家",
+      "label": "前往 日狭美の家"
+    },
+    {
+      "commandNo": 60021,
+      "toLocation": "彼岸:残無の家",
+      "label": "前往 残無の家"
+    }
+  ]
+}

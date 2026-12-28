@@ -21,7 +21,7 @@
  *      match, so the ×1.20 bonus never applies. See `firstStandNum` below.
  *   3. `流砂` compares `NAME_FIELD_TYPE(MUSHI_FIELD:99) == "[砂地]"`. That function
  *      concatenates every set bit, so equality only holds when the battle field is
- *      *exactly* bit 3 — never when the location maps to several field types.
+ *      *exactly* bit 3. SELECT_RANDOM_MUSHI_FIELD chooses one bit per match.
  *   4. `蝶効果` halves the HP of every insect including the user's own team.
  */
 
@@ -66,6 +66,13 @@ export function nameFieldType(bits: number): string {
     if (bits & (1 << bit)) out += FIELD_TYPE_NAMES[bit]!;
   }
   return out;
+}
+
+/** COMF449:1500-1518. The location mask describes possible fields, not
+ * simultaneous buffs. An invalid mask defaults to grass in the oracle. */
+export function selectBugBattleField(mask: number, rng: () => number): number {
+  const fields = Object.values(FIELD_TYPE).filter(bit => mask & bit);
+  return fields[eraRand(rng, fields.length)] ?? FIELD_TYPE.PLAIN;
 }
 
 // ---------------------------------------------------------------------------
@@ -140,6 +147,7 @@ export interface BattleLine {
  */
 export interface BattleSnapshot {
   player: number;
+  slot?: number;
   name: string;
   /** `standingBug` at this moment, or null when the slot is spent. */
   bugNum: number | null;
@@ -158,8 +166,28 @@ export interface BattleSnapshot {
   forfeited: boolean;
 }
 
-/** The finished battle. `rounds[i]` holds the lines emitted during round `i`. */
+/** One action or end-of-turn effect, with its post-action display state. */
+export interface DuelBeat {
+  actor: number;
+  messages: BattleLine[];
+  sides: BattleSnapshot[];
+}
+
+export interface DuelStock {
+  heavy: number;
+  guard: number;
+  heal: number;
+  charged: boolean;
+}
+
 export interface BattleResult {
+  /** Only for an explicitly directed duel. Frames are transient, never saved. */
+  duel?: {
+    valid: boolean;
+    stock: DuelStock[];
+    beats: DuelBeat[];
+    field: number;
+  };
   rounds: BattleLine[][];
   /** `snapshots[i]` is the state at the end of round `i`, one entry per battler. */
   snapshots: BattleSnapshot[][];
@@ -173,6 +201,14 @@ export interface BattleResult {
 
 /** Everything the engine needs; no ambient state is read. */
 export interface BattleSetup {
+  /** The command snapshots allowOriginalEffects once for the whole replay. */
+  originalRules?: boolean;
+  /** Presentation only. The caller supplies a separate dialogue RNG so
+   * selecting an authored variant cannot alter the action or draw order. */
+  speech?: (speaker: number, stage: "戦場に出した" | "攻撃時" | "倒れた時" | "敗退時",
+    remaining: number, bugName: string) => readonly string[];
+  /** A prefix is a read-only preview unless finish requests auto-completion. */
+  orders?: { moves: readonly string[]; finish: boolean };
   battlers: BattleBattler[];
   /** `MUSHI_FIELD:99` — the battle field bitset. */
   field: number;
@@ -202,9 +238,15 @@ export function eraRand(rng: () => number, n: number): number {
   return Math.floor(rng() * n);
 }
 
-/** `SKILL` 判定 — `RAND:100 < 確率`, where 確率 may be fractional after ×1.5. */
-function skillRoll(chance: number, rng: () => number): boolean {
-  return eraRand(rng, 100) < chance;
+/** MUSHI_BATTLE:727-740. Each TIMES writes back to an integer. Defensive
+ * skills and 硬撑 use the defender's statuses, mutations and 猛攻. */
+function skillRoll(engine: Engine, owner: BattleBattler, bug: BattleBug, chance: number): boolean {
+  const boost = (value: number) => engine.setup.originalRules ? Math.floor(value * 1.5) : value * 1.5;
+  if (owner.status.includes("得意地形")) chance = boost(chance);
+  if (bug.skl.includes("猛攻")) chance = boost(chance);
+  if (bug.xType) chance = boost(chance);
+  if (owner.status.includes("麻痹")) chance = 0;
+  return eraRand(engine.rng, 100) < chance;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,13 +265,14 @@ export interface PalamInput {
   battleHp?: number;
 }
 
-/**
- * Derive max HP / ATK / SPD / SIZE for one insect.
- * `補正値 = 80 + ((RANK + 1) / 2) + 特殊補正`, integer-truncated as in ERA.
- */
+/** Individual modifier before mutations and field bonuses (COMF449). */
+export function rankPercent(rank: number): number {
+  return 80 + Math.floor((rank + 1) / 2);
+}
+
 export function mushiPalam(input: PalamInput): { maxHp: number; atk: number; spd: number; size: number; hp: number } {
   const { def, rank, gType, xType, power, statuses } = input;
-  const correction = Math.floor(80 + ((rank + 1) / 2) + power);
+  const correction = Math.floor(rankPercent(rank) + power);
   let maxHp = Math.floor((def.hp * correction) / 100);
   let atk = Math.floor((def.atk * correction) / 100);
   let spd = Math.floor((def.spd * correction) / 100);
@@ -281,10 +324,12 @@ export interface MbpInput {
   humanTribe: string;
   /** True when the character is Kaguya or Eirin (月人 exception). */
   isLunarException: boolean;
+  /** Separate talent checked before the 外界人 modifier. */
+  isMakai?: boolean;
   /** 妖怪 tribe name: 鬼 / 河童 / 天狗 / 妖兽 / 妖鸟 / 妖虫 / 恶魔 / 小人 / 山童 / 妖怪 / other. */
   youkaiTribe: string;
   isVampire: boolean;
-  /** True when 妖怪 tribe is 妖精. */
+  /** GET_TRIBENAME(妖精) == 妖精. */
   isFairy: boolean;
   /** How many `怪诞/` entries appear in 料理：喜欢的味道. */
   likedBizarreCount: number;
@@ -297,13 +342,13 @@ export function mushiBattlePower(input: MbpInput): number {
   let value = 1000;
 
   const gatherTable: readonly number[] = [1, 2, 4, 8, 12, 18];
-  value *= input.gatheringLevel <= 5 ? gatherTable[input.gatheringLevel]! : 25;
+  value *= gatherTable[input.gatheringLevel] ?? 25;
 
   const refineTable: readonly number[] = [1, 1.2, 1.4, 1.6, 1.8, 2];
-  value *= input.refinement <= 5 ? refineTable[input.refinement]! : 2.4;
+  value *= refineTable[input.refinement] ?? 2.4;
 
   const combatTable: readonly number[] = [1, 1.1, 1.2, 1.3, 1.5, 1.7];
-  value *= input.combatAbility <= 5 ? combatTable[input.combatAbility]! : 2;
+  value *= combatTable[input.combatAbility] ?? 2;
 
   if (input.stenchResistance === -2) value *= 0.2;
   else if (input.stenchResistance === -1) value *= 0.5;
@@ -317,11 +362,13 @@ export function mushiBattlePower(input: MbpInput): number {
   if (input.humanTribe === "天人") value *= 0.3;
   else if (input.humanTribe === "仙人") value *= 1.5;
   else if (input.humanTribe === "月人" && !input.isLunarException) value *= 0.05;
-  else if (input.humanTribe === "魔界人") value *= 1.5;
+  else if (input.isMakai || input.humanTribe === "魔界人") value *= 1.5;
   else if (input.humanTribe === "外界人") value *= 0.8;
+  value = Math.floor(value);
 
   const youkai = input.youkaiTribe;
   if (youkai === "鬼") value *= 4;
+  else if (input.isVampire) value *= 1.5;
   else if (youkai === "河童") value *= 2;
   else if (youkai === "天狗") value *= 1.5;
   else if (youkai === "妖兽") value *= 2;
@@ -331,7 +378,7 @@ export function mushiBattlePower(input: MbpInput): number {
   else if (youkai === "小人") value *= 0.05;
   else if (youkai === "山童") value *= 4;
   else if (youkai === "妖怪") value *= 1.2;
-  else if (input.isVampire) value *= 1.5;
+  value = Math.floor(value);
 
   if (input.isFairy) value *= 15;
 
@@ -347,9 +394,8 @@ export function mushiBattlePower(input: MbpInput): number {
 }
 
 /**
- * `MBP_RANK` (COMF483:1028-1065) and the `RARE_MAX` ladder it feeds
- * (`CHARA_MUSHICAGE_SETTING`, COMF483:843-875). Both walk the same thresholds;
- * the rank ladder collapses each pair into one bucket.
+ * `MBP_RANK` (COMF483:1028-1065). The upper rarity limit has distinct
+ * thresholds; it is not simply the character's rank plus two.
  */
 const MBP_LADDER: readonly [number, number][] = [
   [300, 0], [1000, 0], [1600, 1], [2200, 1], [3200, 2], [5000, 2],
@@ -368,10 +414,13 @@ export function mushiBattlePowerRank(mbp: number): number {
 
 /** `RARE_MAX` for an NPC cage — the un-collapsed ladder (0..9). */
 export function rarityMaxForPower(mbp: number): number {
-  if (mbp >= 1000000) return 9;
-  for (const [threshold, rank] of MBP_LADDER) {
-    if (mbp < threshold) return Math.min(rank + 2, 9);
-  }
+  if (mbp < 300) return 2;
+  if (mbp < 1600) return 3;
+  if (mbp < 3200) return 4;
+  if (mbp < 6200) return 5;
+  if (mbp < 12000) return 6;
+  if (mbp < 30000) return 7;
+  if (mbp < 150000) return 8;
   return 9;
 }
 
@@ -419,6 +468,8 @@ export function toBattleBug(
 }
 
 export interface CageDrawRequest {
+  /** Preserve the existing unrestricted auto draw when original effects are off. */
+  legacyDraw?: boolean;
   /** Minimum rarity (upstream `RARE_MIN`, defaults to `mushiBattlePowerRank`). */
   rareMin?: number;
   rareMax?: number;
@@ -463,14 +514,17 @@ export function drawBugCageEntry(request: CageDrawRequest, rng: () => number): C
     isLunarException = false,
   } = request;
 
+  if (rareMin < 0 || rareMax > 9 || rareMin > rareMax || rankMin < 0 ||
+      rankMax > 100 || (rankMax === 0 ? rankMin !== 0 : rankMin >= rankMax)) return undefined;
   const NEVER_CATCHABLE = ["那个", "蚰蜒", "蝇", "蚊", "跳蚤"];
   const eligible = BUG_CATALOG.filter((bug) => {
-    if (bug.rarity < rareMin || bug.rarity > rareMax) return false;
+    if (rareMax && (bug.rarity < rareMin || bug.rarity > rareMax)) return false;
     if (field && !(bug.field & field)) return false;
     if (area && !(bug.area & area)) return false;
     if (tribe !== "" && !bug.tribe.includes(tribe)) return false;
     if (type !== "" && !bug.type.includes(type)) return false;
-    if (NEVER_CATCHABLE.some((name) => bug.name.includes(name))) return false;
+    // GROUPMATCH compares the whole name. A fruit fly is not 蝇.
+    if (request.legacyDraw ? NEVER_CATCHABLE.some((name) => bug.name.includes(name)) : NEVER_CATCHABLE.includes(bug.name)) return false;
     if (npc) return true;
     // 月人は機械のみ（輝夜と永琳を除く）; otherwise only 河童 may use 機械.
     if (humanTribe === "月人") {
@@ -484,7 +538,7 @@ export function drawBugCageEntry(request: CageDrawRequest, rng: () => number): C
   if (eligible.length === 0) return undefined;
   const def = eligible[eraRand(rng, eligible.length)]!;
 
-  // Rank: upstream loops until the roll clears RANK_MIN, which biases upward.
+  // Rank: upstream rejection sampling is uniform on [RANK_MIN, RANK_MAX).
   let rank = -1;
   if (rankMax) {
     let guard = 0;
@@ -518,13 +572,15 @@ export function buildNpcCage(
   request: CageDrawRequest = {},
   rng: () => number = () => 0.5,
 ): CaughtBug[] {
-  const rareMax = request.rareMax ?? rarityMaxForPower(power);
+  const level = mushiBattlePowerRank(power);
+  const rareMin = request.rareMin ?? (request.legacyDraw ? 0 : level);
+  const rareMax = request.rareMax ?? (request.legacyDraw ? Math.min(level + 2, 9) : rarityMaxForPower(power));
   const rankMin = request.rankMin ?? Math.max(0, Math.min(80, Math.floor(power / 2000)));
   const mutationRate = request.mutationRate ?? Math.max(1, Math.min(25, Math.floor(power / 10000)));
   const cage: CaughtBug[] = [];
   for (let index = 0; index < size; index++) {
     const entry = drawBugCageEntry(
-      { ...request, rareMax, rankMin, mutationRate, npc: true },
+      { ...request, rareMin, rareMax, rankMin, mutationRate, npc: request.npc ?? true },
       rng,
     );
     if (entry) cage.push(entry);
@@ -551,7 +607,8 @@ function applyDamage(bug: BattleBug, amount: number): void {
 }
 
 function countType(type: string, colour: string): number {
-  return type.includes(colour) ? 1 : 0;
+  // ERB STRCOUNT counts repeated colours, e.g. 赤赤 vs 緑.
+  return type.split(colour).length - 1;
 }
 
 /**
@@ -572,7 +629,7 @@ export function typeAdvantageStep(attackerType: string, defenderType: string): n
  * 回避率 (MUSHI_BATTLE.ERB:435-464). The ladder compares with integer division,
  * so a 1.0× speed gap gives 10% rather than 0% (ERA's `<` is strict).
  */
-export function evasionRate(attacker: BattleBug, defender: BattleBug, defenderStatuses: readonly BugStatus[], uncounterable: boolean): number {
+export function evasionRate(attacker: Pick<BattleBug, "spd">, defender: Pick<BattleBug, "spd" | "skl">, defenderStatuses: readonly BugStatus[], uncounterable: boolean): number {
   if (uncounterable) return 0;
   const a = attacker.spd;
   const d = defender.spd;
@@ -591,6 +648,26 @@ export function evasionRate(attacker: BattleBug, defender: BattleBug, defenderSt
   // 睡眠|麻痹|緩慢 zero the whole rate, not just the ladder part.
   if (["睡眠", "麻痹", "緩慢"].some((status) => defenderStatuses.includes(status as BugStatus))) rate = 0;
   return Math.min(rate, 80);
+}
+
+const HEAVY = 1.45;
+const CHARGE = 2;
+const HEAL = .35;
+const damageRoll = (base: number, roll: number, strike: number) =>
+  Math.floor(Math.floor(base * (80 + roll) / 100) * strike);
+
+/** Ordinary hits only. Skill procs, defensive effects and fixed hits are
+ * deliberately not predicted; previewing never consumes battle RNG. */
+export function duelForecast(actor: BattleSnapshot, target: BattleSnapshot, charged = false) {
+  const multiplier = 1.5 ** typeAdvantageStep(actor.type, target.type);
+  const base = Math.floor(actor.atk * multiplier);
+  const range = (factor: number) => [damageRoll(base, 0, factor), damageRoll(base, 39, factor)] as const;
+  const strike = charged ? CHARGE : 1;
+  const skl = bugDefFor(target.bugNum ?? 0)?.skl ?? "";
+  const unstoppable = bugDefFor(actor.bugNum ?? 0)?.skl.includes("怪诞攻撃") ?? false;
+  return { multiplier, normal: range(strike), heavy: range(strike * HEAVY),
+    heal: Math.min(actor.maxHp - actor.hp, Math.ceil(actor.maxHp * HEAL)),
+    evade: evasionRate(actor, { spd: target.spd, skl }, target.statuses, unstoppable) };
 }
 
 /** Status applied by each single-effect skill. */
@@ -623,11 +700,21 @@ interface Engine {
   order: number[];
   /** `MUSHI_ORDER:1` as upstream computes it: `player * 10 + slot`. */
   firstStandNum: number;
+  strike?: number;
+  guard?: boolean;
 }
 
 function emit(engine: Engine, kind: BattleLine["kind"], text: string): void {
   const line: BattleLine = { round: engine.round, kind, text };
   engine.lines.push(line);
+}
+
+function speak(engine: Engine, side: BattleBattler, stage: Parameters<NonNullable<BattleSetup["speech"]>>[1],
+  name = standOf(side)?.name ?? "") {
+  if (side.charaNum <= 0 || side.charaNum === 999 || !engine.setup.speech) return;
+  for (const text of engine.setup.speech(side.charaNum, stage, bugsRemaining(side), name)) {
+    emit(engine, "info", side.name + " " + text);
+  }
 }
 
 /** `MUSHI_BATTLE_ETB` (MUSHI_BATTLE.ERB:1040-1089) — field an insect and set up its statuses. */
@@ -636,6 +723,7 @@ function enterField(engine: Engine, battler: BattleBattler, index: number): void
   if (!bug) return;
   battler.standIndex = index;
   battler.status = [];
+  speak(engine, battler, "戦場に出した");
 
   const power = engine.setup.power?.[battler.player] ?? 0;
   const has = (token: string): boolean => bug.skl.includes(token);
@@ -644,6 +732,17 @@ function enterField(engine: Engine, battler: BattleBattler, index: number): void
   if (has("浄化")) {
     engine.field = FIELD_TYPE.TILES; // `SETBIT MUSHI_FIELD:99, 7`
     emit(engine, "skill", `《${bug.name}》的[浄化]发动！场地变化为＜${nameFieldType(engine.field)}＞了！`);
+    if (engine.setup.originalRules) {
+      // MUSHI_BATTLE:1095-1111 revisits every active insect, including
+      // the purifier. An earlier entrant must not keep the old field.
+      for (const side of engine.battlers) {
+        const active = standOf(side);
+        if (!active || active.hp <= 0 || side.forfeited) continue;
+        side.status = side.status.filter(status => status !== "得意地形");
+        if (active.field & engine.field) side.status.push("得意地形");
+        if (side !== battler) refreshStats(side, engine.setup.power?.[side.player]);
+      }
+    }
   } else if (bug.field & engine.field) {
     battler.status.push("得意地形");
   }
@@ -723,6 +822,7 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
     return;
   }
 
+  speak(engine, actor, "攻撃時");
   // 攻撃時判定 — ダメージ補正 is a percentage starting at 100.
   let modifier = 100;
   let fixedDamage = 0;
@@ -730,14 +830,11 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
   const skillNames: string[] = [];
   const has = (token: string): boolean => actorBug.skl.includes(token);
   const victimHas = (token: string): boolean => victimBug.skl.includes(token);
-  /** `スキル判定` — 得意地形/猛攻/Ｘ型 each ×1.5; 麻痹 forces 0. */
-  const proc = (chance: number): boolean => {
-    let c = chance;
-    if (actor.status.includes("得意地形")) c *= 1.5;
-    if (has("猛攻")) c *= 1.5;
-    if (actorBug.xType) c *= 1.5;
-    if (actor.status.includes("麻痹")) c = 0;
-    return skillRoll(c, engine.rng);
+  const proc = (chance: number) => skillRoll(engine, actor, actorBug, chance);
+  const defend = (chance: number) => engine.setup.originalRules
+    ? skillRoll(engine, victim, victimBug, chance) : proc(chance);
+  const announce = (skill: string) => {
+    if (engine.setup.originalRules) emit(engine, "attack", `【${actor.name}】《${actorBug.name}》的『${skill}』！`);
   };
 
   // 単独の攻撃スキル — an ELSEIF chain, so at most one fires.
@@ -772,6 +869,7 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
 
   // 複合攻撃スキル — independent IFs, so several can stack.
   if (has("強攻撃") && proc(40)) {
+    announce("強攻撃");
     if (victimHas("光の装甲")) {
       emit(engine, "info", `但是【${victim.name}】《${victimBug.name}》用『光の装甲』只受到了通常的伤害！`);
     } else {
@@ -780,6 +878,7 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
     }
   }
   if (has("要害攻撃") && proc(20)) {
+    announce("要害攻撃");
     if (victimHas("光の装甲")) {
       emit(engine, "info", `但是【${victim.name}】《${victimBug.name}》用『光の装甲』只受到了通常的伤害！`);
     } else {
@@ -788,6 +887,7 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
     }
   }
   if (has("致命攻撃") && proc(10)) {
+    announce("致命攻撃");
     if (victimHas("光の装甲")) {
       emit(engine, "info", `但是【${victim.name}】《${victimBug.name}》用『光の装甲』只受到了通常的伤害！`);
     } else {
@@ -797,15 +897,19 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
     }
   }
   if (has("红色极限黄金最大燃烧") && proc(30) && actorBug.hp < Math.floor(actorBug.maxHp / 3)) {
+    announce("红色极限黄金最大燃烧");
     emit(engine, "skill", "谜之能量溢出！造成3倍伤害！");
     modifier *= 3.0; skillNames.push("红色极限黄金最大燃烧");
   }
   if (has("激光攻撃") && proc(20)) {
+    announce("激光攻撃");
     emit(engine, "skill", "本次攻撃无法避開！！");
     skillNames.push("激光攻撃");
   }
 
-  if (attackSkill === "") emit(engine, "attack", `【${actor.name}】《${actorBug.name}》的『通常攻撃』！`);
+  if (attackSkill === "" && (!engine.setup.originalRules || !skillNames.length)) {
+    emit(engine, "attack", `【${actor.name}】《${actorBug.name}》的『通常攻撃』！`);
+  }
 
   // 追加ダメージUP
   //
@@ -844,12 +948,13 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
     emit(engine, "info", `【${victim.name}】《${victimBug.name}》只是幻影！`);
     victim.status = victim.status.filter((status) => status !== "陽炎");
     modifier = 0;
-  } else if (victimHas("Counter") && proc(10)) {
+  } else if (victimHas("Counter") && defend(10)) {
     emit(engine, "info", `《${victimBug.name}》的『Counter』発動！！返还等量伤害！！`);
-    const swapActor = actor;
-    actor = victim;
-    victim = swapActor;
-  } else if (victimHas("僅防禦") && proc(30)) {
+    // COMBAT:494-495 redirects the target, retaining the attacking bug's
+    // ATK, skill and type, even if the defender has much higher ATK.
+    victim = attacker;
+    if (!engine.setup.originalRules) actor = target;
+  } else if (victimHas("僅防禦") && defend(30)) {
     emit(engine, "info", `《${victimBug.name}》的『僅防禦』発動！受到伤害减半！`);
     modifier *= 0.5;
   }
@@ -861,7 +966,7 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
   if (!modifier) return;
 
   // 相性補正 (MULTIPLIES WITH the death code above — rarity bonus is omitted)
-  const steps = typeAdvantageStep(actorBug.type, victimBug.type);
+  const steps = typeAdvantageStep(actorBug.type, engine.setup.originalRules && victim === attacker ? actorBug.type : victimBug.type);
   for (let step = 0; step < steps; step++) modifier *= 1.5;
   if (steps > 0) emit(engine, "skill", "属性相性卓越！");
 
@@ -869,9 +974,9 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
   const attackerBugNow = standOf(actor);
   const victimBugNow = standOf(victim);
   if (!attackerBugNow || !victimBugNow) return;
-  let dealt = Math.floor((attackerBugNow.atk * modifier) / 100);
-  dealt = Math.floor((dealt * (80 + eraRand(engine.rng, 40))) / 100);
-  if (fixedDamage) dealt = fixedDamage;
+  const factor = (actor.player === 1 ? engine.strike ?? 1 : 1) * (victim.player === 1 && engine.guard ? .4 : 1);
+  const rolled = damageRoll(Math.floor(attackerBugNow.atk * modifier / 100), eraRand(engine.rng, 40), factor);
+  const dealt = fixedDamage || rolled;
 
   applyDamage(victimBugNow, dealt);
   emit(engine, "damage", `【${victim.name}】《${victimBugNow.name}》受到了 ${dealt} 的伤害！`);
@@ -910,9 +1015,13 @@ function combat(engine: Engine, attacker: BattleBattler, target: BattleBattler):
       applyDamage(victimBugNow, extra);
       emit(engine, "damage", `【${victim.name}】《${victimBugNow.name}》因诅咒遭受了 ${extra} 的伤害！`);
     }
-    refreshStats(victim);
+    if (victimBugNow.hp <= 0) checkKo(engine, actor);
+    else refreshStats(victim);
   }
 
+  // MUSHI_BATTLE:577 ends combat on a decisive hit. Confusion and other
+  // riders cannot knock out a winner after the result has been announced.
+  if (engine.winner !== 0) return;
   // --- Post-damage rider skills (MUSHI_BATTLE.ERB:629-720) ------------------
   // All of these run after the main hit resolves, in this exact order.
 
@@ -1018,15 +1127,7 @@ function checkKo(engine: Engine, attacker?: BattleBattler): void {
 
     if (bug.hp === 0) {
       // 硬撑 — 15% to survive at 1 HP.
-      let survive = false;
-      if (bug.skl.includes("硬撑")) {
-        let chance = 15;
-        if (battler.status.includes("得意地形")) chance *= 1.5;
-        if (bug.skl.includes("猛攻")) chance *= 1.5;
-        if (bug.xType) chance *= 1.5;
-        if (battler.status.includes("麻痹")) chance = 0;
-        survive = skillRoll(chance, engine.rng);
-      }
+      const survive = bug.skl.includes("硬撑") && skillRoll(engine, battler, bug, 15);
       if (survive) {
         bug.hp = 1;
         emit(engine, "info", `《${bug.name}》的『硬撑』発動！！`);
@@ -1035,6 +1136,7 @@ function checkKo(engine: Engine, attacker?: BattleBattler): void {
         // -1 (not 0) so the next sweep skips it, per upstream.
         bug.hp = -1;
         battler.bugs[battler.standIndex] = undefined;
+        speak(engine, battler, "倒れた時", bug.name);
         if (attacker && attacker !== battler && standOf(attacker)?.skl.includes("高揚") && !attacker.status.includes("高揚")) {
           attacker.status.push("高揚");
           emit(engine, "skill", `《${standOf(attacker)!.name}》的『高揚』発動！因敌人倒下而进入了<高揚>状態！！`);
@@ -1069,6 +1171,7 @@ function checkDropout(engine: Engine): boolean {
     const out = (bugsRemaining(battler) === 0 || battler.mental === 0) && battler.mental >= 0;
     if (!out) continue;
     emit(engine, "forfeit", `【${battler.name}】敗退！！`);
+    speak(engine, battler, "敗退時");
     battler.mental = -1;
     battler.forfeited = true;
     engine.eliminated.push(battler.player);
@@ -1091,19 +1194,17 @@ function checkDropout(engine: Engine): boolean {
   // flagged forfeited and its cage is empty, so there is nothing to field.
   if (lastFilled === 1) {
     const survivor = engine.battlers.find((b) => b.player === engine.finish[1]);
-    const survivorBug = survivor ? standOf(survivor) : undefined;
-    if (survivor && survivorBug) {
-      emit(engine, "info", `什么、【${survivor.name}】《${survivorBug.name}》用最後的力量站了起来！！`);
+    if (survivor) {
+      emit(engine, "info", `什么、【${survivor.name}】《${standOf(survivor)?.name ?? "战虫"}》用最後的力量站了起来！！`);
       lastFilled = 2;
     }
   }
 
   // Nobody left standing: settle immediately instead of spinning to the round cap.
   if (engine.battlers.every((b) => b.forfeited || bugsRemaining(b) === 0)) {
-    const survivor = engine.battlers.find((b) => !b.forfeited && bugsRemaining(b) > 0);
-    engine.winner = survivor?.player ?? engine.battlers[0]?.player ?? 0;
+    engine.winner = engine.finish[1] || engine.battlers[0]?.player || 0;
     engine.finish[0] = engine.winner;
-    emit(engine, "result", `（全员败退，判定 ${engine.winner !== 0 ? engine.winner : 0}）`);
+    emit(engine, "result", `☆☆☆勝者　【${engine.battlers.find(b => b.player === engine.winner)?.name ?? engine.winner}】☆☆☆`);
     return true;
   }
 
@@ -1128,7 +1229,9 @@ function checkDropout(engine: Engine): boolean {
           emit(engine, "result", `☆☆☆勝者　团队【${battler.name}】☆☆☆`);
         }
       });
-      engine.winner = engine.finish[1] ?? 0;
+      engine.winner = engine.battlers.find(b => !b.forfeited && bugsRemaining(b) > 0)?.player
+        ?? engine.finish[1] ?? 0;
+      engine.finish[0] = engine.winner;
       return true;
     }
     return false;
@@ -1138,13 +1241,59 @@ function checkDropout(engine: Engine): boolean {
   if (lastFilled === 2) {
     const champion = engine.battlers.find((b) => !b.forfeited && bugsRemaining(b) > 0);
     if (champion) {
-      engine.finish[0] = champion.player;
+      engine.finish[1] = engine.finish[0] = champion.player;
       engine.winner = champion.player;
       emit(engine, "result", `☆☆☆勝者　【${champion.name}】☆☆☆`);
       return true;
     }
   }
   return false;
+}
+
+function replaceStanding(engine: Engine, battler: BattleBattler, index: number) {
+  const incoming = battler.bugs[index]!;
+  const damaged = incoming.hp < incoming.maxHp;
+  const hp = incoming.hp;
+  enterField(engine, battler, index);
+  // Re-entering the field must not heal a damaged reserve.
+  if (engine.setup.orders && damaged && hp > 0) incoming.hp = Math.min(hp, incoming.maxHp);
+  emit(engine, "info", `【${battler.name}】派出了《${incoming.name}》！`);
+}
+
+function prepareOrder(engine: Engine, action: string, stock: DuelStock[]) {
+  const player = engine.battlers[0]!;
+  const bug = standOf(player);
+  const uses = stock[player.standIndex];
+  if (!bug || !uses) return false;
+  engine.guard = false;
+  engine.strike = 1;
+  if (/^swap:[0-2]$/.test(action)) {
+    const index = Number(action.slice(-1));
+    if (index === player.standIndex || !player.bugs[index]) return false;
+    replaceStanding(engine, player, index);
+    return true;
+  }
+  if (action === "heal" && uses.heal && bug.hp < bug.maxHp) {
+    uses.heal--;
+    const value = Math.min(bug.maxHp - bug.hp, Math.ceil(bug.maxHp * HEAL));
+    bug.hp += value;
+    emit(engine, "skill", `《${bug.name}》回春，体力 +${value}。`);
+    return true;
+  }
+  if (action === "guard" && uses.guard && !uses.charged) {
+    uses.guard--;
+    uses.charged = engine.guard = true;
+    emit(engine, "skill", `《${bug.name}》蓄力防守，下次攻击强化。`);
+    return true;
+  }
+  if (action === "heavy" && uses.heavy) {
+    uses.heavy--;
+    engine.strike = HEAVY;
+    emit(engine, "attack", `《${bug.name}》使出重击！`);
+  } else if (action !== "attack") return false;
+  if (uses.charged) engine.strike *= CHARGE;
+  uses.charged = false;
+  return true;
 }
 
 /** `MUSHI_BATTLE_ENDSTEP` (MUSHI_BATTLE.ERB:881-1006). */
@@ -1227,7 +1376,7 @@ function endStep(engine: Engine): boolean {
       continue;
     }
     const stand = standOf(battler);
-    if (stand && stand.hp <= 0) {
+    if (!stand || stand.hp <= 0) {
       const choose = engine.setup.chooseSwap;
       let next: BattleBug | undefined;
       if (choose) {
@@ -1237,7 +1386,9 @@ function endStep(engine: Engine): boolean {
         next = battler.bugs.find((candidate) => candidate !== undefined);
       }
       const index = next ? battler.bugs.indexOf(next) : -1;
-      if (index >= 0) enterField(engine, battler, index);
+      if (index >= 0) {
+        replaceStanding(engine, battler, index);
+      }
       else {
         checkDropout(engine);
         if (engine.winner !== 0) return true;
@@ -1275,18 +1426,50 @@ export function runBugBattle(setup: BattleSetup, rng: () => number): BattleResul
     const first = battler.bugs.findIndex((bug) => bug !== undefined);
     if (first < 0) continue;
     enterField(engine, battler, first);
-    emit(engine, "info", `【${battler.name}】派《${standOf(battler)!.name}》を进入了戦場！`);
+    emit(engine, "info", `【${battler.name}】派出《${standOf(battler)!.name}》！`);
   }
 
   const maxRounds = setup.maxRounds ?? 500;
   let decided = false;
   const snapshots: BattleSnapshot[][] = [snapshotOf(setup.battlers)];
 
+  const orders = setup.orders;
+  const stock = (orders ? setup.battlers[0]?.bugs ?? [] : []).map(() => ({ heavy: 3, guard: 2, heal: 2, charged: false }));
+  const beats: DuelBeat[] = [];
+  let valid = true;
+  let waiting = false;
+  let consumed = 0;
+  let firstLine = 0;
+  function record(actor: number) {
+    if (!orders || firstLine >= engine.lines.length) return;
+    beats.push({ actor, messages: engine.lines.slice(firstLine), sides: snapshotOf(setup.battlers) });
+    firstLine = engine.lines.length;
+  }
   while (!decided && engine.round < maxRounds) {
+    firstLine = 0;
+    // Remaining players finish the battle even when the player is out.
+    // Extra orders after elimination are rejected by the consumed check.
+    const canOrder = orders && !setup.battlers[0]?.forfeited;
+    const action = canOrder ? orders.moves[engine.round - 1] : undefined;
+    if (canOrder && engine.round > 0 && action === undefined && !orders.finish) {
+      waiting = true;
+      break;
+    }
     if (engine.round === 0) {
       emit(engine, "info", `◆回合一 ＜场地类型：${nameFieldType(engine.field)}＞`);
     } else {
       emit(engine, "info", `◆回合 ${engine.round} ＜场地类型：${nameFieldType(engine.field)}＞`);
+    }
+
+    let skipPlayer = false;
+    if (canOrder && engine.round > 0) {
+      if (action !== undefined) consumed++;
+      if (!prepareOrder(engine, action ?? "attack", stock)) {
+        valid = false;
+        break;
+      }
+      skipPlayer = action !== undefined && action !== "attack" && action !== "heavy";
+      if (skipPlayer) record(1);
     }
 
     // 行動順判定 — highest SPD first, each taken once.
@@ -1315,17 +1498,21 @@ export function runBugBattle(setup: BattleSetup, rng: () => number): BattleResul
     if (engine.round > 0) {
       for (const player of engine.order) {
         if (decided) break;
+        if (skipPlayer && player === 1) continue;
         const battler = setup.battlers.find((b) => b.player === player);
         if (!battler) continue;
+        if (!standOf(battler) || battler.forfeited) continue;
         const target = selectTarget(engine, battler);
         if (!target) {
           emit(engine, "info", `【${battler.name}】《${standOf(battler)?.name ?? ""}》的攻撃索敌没有成功…`);
           continue;
         }
         combat(engine, battler, target);
+        record(player);
         if (engine.winner !== 0) { decided = true; break; }
       }
       if (!decided) decided = endStep(engine);
+      record(0);
     }
 
     engine.rounds.push(engine.lines);
@@ -1334,13 +1521,13 @@ export function runBugBattle(setup: BattleSetup, rng: () => number): BattleResul
     engine.round++;
   }
 
-  if (!decided && engine.winner === 0) {
+  if (!waiting && valid && !decided && engine.winner === 0) {
     // Round cap reached without a resolution — fall back to "still holding wins"
     // so a caller never gets an unresolved battle.
     const survivor = setup.battlers.find((b) => !b.forfeited);
     if (survivor) {
       engine.winner = survivor.player;
-      engine.finish[0] = survivor.player;
+      engine.finish[1] = engine.finish[0] = survivor.player;
       emit(engine, "result", `（回合上限 ${maxRounds}，判定未结算）`);
     }
   }
@@ -1349,6 +1536,7 @@ export function runBugBattle(setup: BattleSetup, rng: () => number): BattleResul
   snapshots.push(snapshotOf(setup.battlers));
 
   return {
+    ...(orders ? { duel: { valid: valid && consumed === orders.moves.length, stock, beats, field: engine.field } } : {}),
     rounds: engine.rounds,
     snapshots,
     finish: engine.finish,
@@ -1363,6 +1551,7 @@ function snapshotOf(battlers: readonly BattleBattler[]): BattleSnapshot[] {
     const bug = standOf(battler);
     return {
       player: battler.player,
+      slot: bug?.slot,
       name: battler.name,
       bugNum: bug ? bug.bugNum : null,
       bugName: bug ? bug.name : null,

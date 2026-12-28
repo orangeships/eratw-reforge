@@ -27,6 +27,8 @@
  * `TFLAG:情緒BONUS`, `TCVAR:20` 先制, the 宴会 re-roll (`CFLAG:350 == 49`).
  */
 
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { originalDailyOutcome } from "../daily-outcome.js";
 import type { HandlerEntry } from "../../types.js";
 import { ABL_ID, BASE_ID, SOURCE_ID, TCVAR_ID } from "../../../state/settlement.js";
 import { makeComfHandler } from "../make-comf-handler.js";
@@ -34,13 +36,15 @@ import { MUL_NONE, MUL_PLEASURE, MUL_POSITIVE, type ComfDef } from "../comf-def.
 
 export const comf302Def: ComfDef = {
   commandNo: 302,
+  resolveOutcome: originalDailyOutcome,
   label: "スキンシップ",
   timeCost: 10,
   maxRoll: 100,
   greatThreshold: 10,
   failThreshold: 90,
 
-  downbase: { [BASE_ID.気力]: 60 }, // ERB 80-81: DOWNBASE:気力+=30 + DOWNBASE:MASTER:気力+=30
+  downbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next) ? 30 : 60 }),
+  targetDownbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next) ? 30 : 0 }),
 
   buildSources: (c) => {
     const shinmitsu = c.tAbl(ABL_ID.親密);

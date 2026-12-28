@@ -16,7 +16,9 @@
  * up ERB edits (Phase 10 may add file watching for dev mode).
  */
 
-import { parseKojoSource } from "./source-parser.js";
+import { expandCommandDialogueHelpers } from "./command-helpers.js";
+import { kojoSourceError, parseKojoSource } from "./source-parser.js";
+import { checkedKojoPath, decodeStudioSnapshot, stableSourceFingerprint, type KojoSourceFile } from "./source-file.js";
 import type { KojoAsyncParser } from "./async-parser.js";
 import { recordKojoPerformance } from "./performance.js";
 import type {
@@ -34,17 +36,18 @@ import type {
   IraiSceneLocation,
 } from "./types.js";
 import {
+  resolveEventNode,
   resolveKojoNode,
   resolveKojoNodeDetailed,
   resolveKojoFunctionDetailed,
   resolveKojoNodeWithChoices,
+  resolveMinigameKojoNode,
+  resolveDanmakuKojoNode,
   hasActionableKojoNode,
 } from "./static-router.js";
 import { resolveActiveKojoVariantCode } from "./variant-selection.js";
 import {
-  DEFAULT_KOJO_SYMBOLS,
-  SCOPED_KOJO_SYMBOLS,
-  mergeKojoSymbolTables,
+  kojoSymbolsFor,
 } from "./symbol-table.js";
 import { withMarkKojoContext } from "./mark-kojo.js";
 import { palamKojoKey } from "./palam-kojo.js";
@@ -56,22 +59,12 @@ import {
   type InteractiveKojoPreparationOptions,
   type InteractiveKojoTarget,
 } from "./interactive-preparation.js";
-import { iraiKojoSelectorKeys, mergeIraiKojoResolutions } from "./irai-kojo.js";
+import { iraiKojoSelectorKeys, mergeIraiKojoResolutions, resolveIraiNodeDetailed } from "./irai-kojo.js";
 import { iraiIdToClient } from "../state/commission.js";
 import { resolveDiaryCall } from "./diary-call.js";
 import { getTflag, TFLAG_ID } from "../state/tflag.js";
 import type { GameState } from "../state/index.js";
 import type { Rng } from "../command/types.js";
-
-function stableSourceFingerprint(text: string): string {
-  // FNV-1a keeps this synchronous and dependency-free in Browser/Tauri.
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-}
 
 function emptyKojoResolution(
   status: "not-authored" | "gated",
@@ -123,22 +116,19 @@ const ROLEPLAY_KOJO_PRESENT_CFLAG_ID = 373;
 
 /** Cache key → parsed KojoNode tree. */
 type CacheEntry = { node: KojoNode | null; cachedAt: number; sourceFingerprint?: string };
-type SourceEntry = { text: string; lines: string[]; fingerprint: string };
+type SourceEntry = { text: string; lines: string[]; fingerprint: string; byteFingerprint?: string };
 
 /**
  * Build a `SourceEntry` with a lazily computed `fingerprint`.
  *
- * The index generator stamps `contentFingerprint` on 100% of the 51095
- * locations it emits, and both writers use `loc.contentFingerprint ??
- * source.fingerprint` — so the runtime hash is a fallback that in practice is
- * never read. It was still being computed eagerly on every cold file, as a
- * char-by-char FNV-1a pass over the whole text: 2.3 million iterations for
- * `M_KOJO_K58_1_日常系コマンド.ERB`, on the main thread, for a value nobody
- * asks for. A getter keeps the value identical whenever it *is* consulted.
+ * Validate a file only when used and share the result across all its
+ * functions. Speculative preloading should not hash unused source text.
  */
-export function makeSourceEntry(text: string): SourceEntry {
+export function makeSourceEntry(input: string | KojoSourceFile): SourceEntry {
+  const text = (typeof input === "string" ? input : input.text).replace(/^\uFEFF/, "");
   const entry: SourceEntry = {
     text,
+    ...(typeof input === "string" ? {} : { byteFingerprint: input.byteFingerprint }),
     lines: text.split("\n"),
     fingerprint: "",
   };
@@ -181,7 +171,7 @@ function commandLocationFor(
  * `ERB/口上・メッセージ関連/`; the caller decides whether that means Node fs,
  * Tauri asset://, or a test fixture.
  */
-export type KojoSourceReader = (filePath: string, projectRoot: string) => string;
+export type KojoSourceReader = (filePath: string, projectRoot: string) => string | KojoSourceFile;
 
 /** Optional construction deps. */
 export interface KojoCacheOptions {
@@ -212,7 +202,7 @@ export interface KojoCacheOptions {
    * (Node runtime, tests, bundle routers), `preloadSources` is a no-op and
    * the synchronous reader keeps today's semantics.
    */
-  readTextAsync?: (filePath: string, projectRoot: string) => Promise<string>;
+  readTextAsync?: (filePath: string, projectRoot: string) => Promise<string | KojoSourceFile>;
   /** Optional background compiler. Its request contains source identity, never GameState. */
   parseAsync?: KojoAsyncParser;
   /**
@@ -279,13 +269,13 @@ function recordSourceRead(filePath: string, text: string, ms: number): void {
 }
 
 export class KojoCache implements DialogueRouter {
-  private readonly index: KojoCommandIndex;
+  private index: KojoCommandIndex;
   private readonly projectRoot: string;
   private readonly nameResolver?: (charaNum: number) => string | undefined;
   /** Read one ERB source file synchronously (see `readTextAsync` for the
    *  preload mirror). */
   private readonly readText: KojoSourceReader;
-  private readonly readTextAsync?: (filePath: string, projectRoot: string) => Promise<string>;
+  private readonly readTextAsync?: KojoCacheOptions["readTextAsync"];
   private readonly parseAsync?: KojoAsyncParser;
   private readonly preparing = new Map<string, Promise<void>>();
   /** Parsed KojoNode cache. Key = `${charaNum}:${variantCode}:${comType}:${cmd}`. */
@@ -370,19 +360,32 @@ export class KojoCache implements DialogueRouter {
         const preparationKey = `${generation}:${task.key}:${JSON.stringify(location)}`;
         let pending = this.preparing.get(preparationKey);
         if (!pending) {
+          const snapshots = this.index.studioSources;
+          const archived = snapshots && [location.filePath, ...Object.keys(location.callLinks ?? {})]
+            .every(path => Object.hasOwn(snapshots, path));
           // Shared work is not owned by one caller's AbortSignal: cancelling room
           // speculation must not cancel a click that is waiting for the same node.
           pending = this.parseAsync({
             location, charaNum: task.charaNum, revision: generation,
             calleeName: this.nameResolver?.(task.charaNum),
             expandSameFileStaticCalls: task.expandSameFileStaticCalls,
+          }).catch(error => {
+            if (!archived) throw error;
+            return { node: null, sourceFingerprint: location.contentFingerprint };
           }).then((result) => {
             if (generation !== this.cacheGeneration) return;
             if (location.contentFingerprint !== task.location.contentFingerprint) throw new Error("kojo source index changed during compilation");
             const current = this.cache.get(task.key);
             if (current && (!location.contentFingerprint || current.sourceFingerprint === location.contentFingerprint)) return;
+            // The Worker reads the editable files. A rejected edit may have
+            // changed those bytes. Recompile only from the fully archived
+            // closure so a background request never performs a sync read.
+            let node = result.node;
+            if (archived && (!node || (node.type === "unsupported-effect" && node.raw.startsWith("KOJO_SOURCE ")))) {
+              node = this.parseFuncFromFile(location, task.charaNum, task.variantCode, false, task.expandSameFileStaticCalls);
+            }
             this.cache.set(task.key, {
-              node: result.node, cachedAt: Date.now(),
+              node: node ?? kojoSourceError(location, "empty background compilation"), cachedAt: Date.now(),
               sourceFingerprint: location.contentFingerprint ?? result.sourceFingerprint,
             });
             this.preparedCacheKeys.add(task.key);
@@ -396,13 +399,14 @@ export class KojoCache implements DialogueRouter {
         if (cancelled()) return;
         continue;
       }
-      await this.preloadSources([task.location.filePath]);
+      const paths = [task.location.filePath, ...Object.keys(task.location.callLinks ?? {})];
+      await this.preloadSources(paths);
       if (cancelled()) return;
       await yieldControl();
       if (cancelled()) return;
       // An unreadable or evicted file must never fall through to the blocking reader.
       const source = this.sourceCache.get(task.location.filePath);
-      if (!source) continue;
+      if (!source || paths.some(path => !this.sourceCache.has(path))) continue;
       // A player command may have parsed this route while preparation yielded.
       const current = this.cache.get(task.key);
       if (current && (!task.location.contentFingerprint || current.sourceFingerprint === task.location.contentFingerprint)) continue;
@@ -434,51 +438,16 @@ export class KojoCache implements DialogueRouter {
     state: Readonly<GameState>,
     rng: Rng,
   ): KojoLine[] {
-    if (!this.kojoEnabledForTarget(state, charaNum)) return [];
+    // Keep the same route decision as Browser and collectDetailed. A
+    // rejected authored command cannot fall through to a generic response.
+    return this.collectDetailed(charaNum, commandNo, state, rng).lines;
+  }
 
-    // 1. Resolve active variant
-    const variantCode = this.resolveVariant(charaNum, state);
-    const variant = this.findVariant(charaNum, variantCode);
-
-    // 2. Select the command body using the same TFLAG:50 dispatch as the
-    // upstream KOJO_MESSAGE.ERB and browser bundle.
-    const commandKind = commandKindFor(state);
-
-    // The fallback chain is walked top-down; the FIRST step that yields
-    // at least one line wins. A step that resolves to zero lines is a
-    // miss (e.g. a personal body whose only branch is gated behind a
-    // function-call predicate the parser can't evaluate → `unknown`),
-    // so we continue to the next personal-kojo fallback.
-    const tryNode = (node: KojoNode | null): KojoLine[] =>
-      node
-        ? resolveKojoNodeDetailed(
-            node,
-            charaNum,
-            state,
-            rng,
-            [],
-            { commandNo },
-          ).lines
-        : [];
-
-    if (variant) {
-      const loc = commandLocationFor(variant, commandKind, commandNo);
-      if (loc) {
-        const lines = tryNode(this.getOrParse(charaNum, variantCode, commandKind, commandNo, loc));
-        if (lines.length > 0) return lines;
-      }
-      if (variant.catchAll) {
-        const lines = tryNode(this.getOrParse(charaNum, variantCode, "CATCHALL", 0, variant.catchAll));
-        if (lines.length > 0) return lines;
-      }
-    }
-
-    // 3. Nothing found. EVENT_MESSAGE_COMxxx is now routed by
-    // TrainMessageRouter as common
-    // action prose, not by this personal-kojo cache.
-
-    // 4. Nothing found — silent (no crash).
-    return [];
+  usesLinkedCommand(charaNum: number, commandNo: number, state: Readonly<GameState>): boolean {
+    const variant = this.findVariant(charaNum, this.resolveVariant(charaNum, state));
+    if (!variant) return false;
+    const loc = commandLocationFor(variant, commandKindFor(state), commandNo) ?? variant.catchAll;
+    return loc?.strictCalls === true;
   }
 
   collectDetailed(
@@ -501,7 +470,9 @@ export class KojoCache implements DialogueRouter {
     }
     if (variant.catchAll) {
       const node = this.getOrParse(charaNum, variantCode, "CATCHALL", 0, variant.catchAll);
-      if (node) return resolveKojoNodeDetailed(node, charaNum, state, rng, [], context);
+      if (node && !(variant.catchAll.emptyCatchAll && node.type === "seq" && node.children.length === 0)) {
+        return resolveKojoNodeDetailed(node, charaNum, state, rng, [], context);
+      }
     }
     return emptyKojoResolution("not-authored");
   }
@@ -550,7 +521,7 @@ export class KojoCache implements DialogueRouter {
         0,
         variant.catchAll,
       );
-      if (node) {
+      if (node && !(variant.catchAll.emptyCatchAll && node.type === "seq" && node.children.length === 0)) {
         return resolveKojoNodeWithChoices(
           node,
           charaNum,
@@ -590,7 +561,7 @@ export class KojoCache implements DialogueRouter {
     //    朝夜挨拶. Bodies whose every branch is gated behind a `LOCAL:1 = 0`
     //    记入チェック (disabled by the author) resolve to [] — faithful.
     const node = this.getOrParseEventArm(charaNum, variantCode, arm, loc);
-    return node ? resolveKojoNode(node, charaNum, state, rng, args) : [];
+    return node ? resolveEventNode(node, charaNum, arm, state, rng, args).lines : [];
   }
 
   resolveEventKojoDetailed(charaNum: number, arm: number, state: Readonly<GameState>, rng: Rng, args: number[] = []) {
@@ -600,7 +571,7 @@ export class KojoCache implements DialogueRouter {
     const loc = variant?.events?.[`EVENT:${arm}`];
     const node = loc ? this.getOrParseEventArm(charaNum, variantCode, arm, loc) : null;
     return node
-      ? resolveKojoNodeDetailed(node, charaNum, state, rng, args)
+      ? resolveEventNode(node, charaNum, arm, state, rng, args)
       : emptyKojoResolution("not-authored");
   }
 
@@ -641,6 +612,54 @@ export class KojoCache implements DialogueRouter {
     args: number[] = [],
   ): KojoLine[] {
     return this.resolveDailyKojoDetailed(charaNum, eventId, state, rng, args).lines;
+  }
+
+  resolveSuccessKojoDetailed(
+    charaNum: number, commandNo: number, state: Readonly<GameState>, rng: Rng,
+  ): KojoResolution {
+    if (!this.kojoEnabledForTarget(state, charaNum)) return emptyKojoResolution("gated");
+    const code = this.resolveVariant(charaNum, state);
+    const loc = this.findVariant(charaNum, code)?.successes?.[commandNo];
+    if (!loc) return emptyKojoResolution("not-authored");
+    const key = `SUCCESS:${charaNum}:${code}:${commandNo}`;
+    const cached = this.cache.get(key);
+    const node = cached?.node ?? this.parseFuncFromFile(loc, charaNum, code);
+    if (!node) return { ...emptyKojoResolution("gated"), status: "unsupported",
+      unsupportedEffects: ["unparseable SUCCESS"], diagnostics: [{ code: "unsupported-effect", detail: "unparseable SUCCESS" }] };
+    if (!cached) this.cache.set(key, { node, cachedAt: Date.now(), sourceFingerprint: loc.contentFingerprint });
+    return resolveKojoNodeDetailed(node, charaNum, state, rng, [], { commandSuccess: true });
+  }
+
+  resolveMinigameKojoDetailed(
+    charaNum: number, category: "SUIKA" | "MUSHI_BATTLE", stage: string,
+    state: Readonly<GameState>, rng: Rng, argument = 0, bugName?: string,
+  ): KojoResolution {
+    if (!this.kojoEnabledForTarget(state, charaNum)) return emptyKojoResolution("gated");
+    const code = this.resolveVariant(charaNum, state);
+    const loc = this.findVariant(charaNum, code)?.minigames?.[category];
+    if (!loc) return emptyKojoResolution("not-authored");
+    const key = `MINIGAME:${charaNum}:${code}:${category}`;
+    const cached = this.cache.get(key);
+    const node = cached?.node ?? this.parseFuncFromFile(loc, charaNum, code);
+    if (!node) return { ...emptyKojoResolution("gated"), status: "unsupported",
+      unsupportedEffects: ["unparseable " + category], diagnostics: [{ code: "unsupported-effect", detail: "unparseable " + category }] };
+    if (!cached) this.cache.set(key, { node, cachedAt: Date.now(), sourceFingerprint: loc.contentFingerprint });
+    return resolveMinigameKojoNode(node, charaNum, stage, state, rng, argument, bugName);
+  }
+
+  resolveDanmakuKojoDetailed(
+    charaNum: number, stage: string, state: Readonly<GameState>, rng: Rng, remaining: number, extra?: number,
+    choices?: readonly number[],
+  ): KojoResolution & { pending?: InteractiveKojoResolution["pending"] } {
+    if (!this.kojoEnabledForTarget(state, charaNum)) return emptyKojoResolution("gated");
+    const code = this.resolveVariant(charaNum, state);
+    const loc = this.findVariant(charaNum, code)?.minigames?.DANMAKU;
+    if (!loc) return emptyKojoResolution("not-authored");
+    const key = `MINIGAME:${charaNum}:${code}:DANMAKU`;
+    const cached = this.cache.get(key);
+    const node = cached?.node ?? this.parseFuncFromFile(loc, charaNum, code);
+    if (!cached) this.cache.set(key, { node, cachedAt: Date.now(), sourceFingerprint: loc.contentFingerprint });
+    return resolveDanmakuKojoNode(node, charaNum, stage, state, rng, remaining, extra, choices);
   }
 
   resolveDailyKojoDetailed(
@@ -1203,7 +1222,8 @@ export class KojoCache implements DialogueRouter {
       page,
       args,
       mode,
-      mergeKojoSymbolTables(DEFAULT_KOJO_SYMBOLS, SCOPED_KOJO_SYMBOLS[String(charaNum)]),
+      kojoSymbolsFor(charaNum),
+      (id) => state.charas[id]?.callName ?? this.nameResolver?.(id),
     );
     return node
       ? resolveKojoNode(node, charaNum, state, rng, call.args, call.context)
@@ -1220,7 +1240,8 @@ export class KojoCache implements DialogueRouter {
       page,
       args,
       mode,
-      mergeKojoSymbolTables(DEFAULT_KOJO_SYMBOLS, SCOPED_KOJO_SYMBOLS[String(charaNum)]),
+      kojoSymbolsFor(charaNum),
+      (id) => state.charas[id]?.callName ?? this.nameResolver?.(id),
     );
     return node
       ? resolveKojoNodeDetailed(node, charaNum, state, rng, call.args, call.context)
@@ -1249,7 +1270,8 @@ export class KojoCache implements DialogueRouter {
       page,
       args,
       mode,
-      mergeKojoSymbolTables(DEFAULT_KOJO_SYMBOLS, SCOPED_KOJO_SYMBOLS[String(charaNum)]),
+      kojoSymbolsFor(charaNum),
+      (id) => state.charas[id]?.callName ?? this.nameResolver?.(id),
     );
     return node
       ? resolveKojoNodeWithChoices(
@@ -1340,6 +1362,7 @@ export class KojoCache implements DialogueRouter {
         typeof reference === "number" ? this.nameResolver?.(reference) : undefined,
       callNameAliases: { CHARA: targetName, CLIENT_ID: clientName },
       subjectAliases: { CLIENT_ID: clientId },
+      iraiRole: role,
       targetName,
     };
 
@@ -1351,7 +1374,7 @@ export class KojoCache implements DialogueRouter {
       if (!loc) continue;
       const node = this.getOrParseIrai(charaNum, variantCode, selector, role, scene, loc);
       if (node) {
-        resolutions.push(resolveKojoNodeDetailed(node, charaNum, state, rng, [], context));
+        resolutions.push(resolveIraiNodeDetailed(node, charaNum, state, rng, context, scene, iraiId));
       } else {
         resolutions.push({
           status: "unsupported",
@@ -1381,9 +1404,11 @@ export class KojoCache implements DialogueRouter {
    */
   async preloadSources(filePaths: readonly string[]): Promise<void> {
     if (!this.readTextAsync) return;
+    const generation = this.cacheGeneration;
     const pending = [...new Set(filePaths)].filter((filePath) =>
       !this.sourceCache.has(filePath));
     for (let index = 0; index < pending.length; index += KOJO_PRELOAD_CONCURRENCY) {
+      if (generation !== this.cacheGeneration) return;
       const batch = pending.slice(index, index + KOJO_PRELOAD_CONCURRENCY);
       await Promise.all(batch.map((filePath) => this.preloadOne(filePath)));
     }
@@ -1394,12 +1419,14 @@ export class KojoCache implements DialogueRouter {
     if (inFlight) return inFlight;
     const generation = this.cacheGeneration;
     const load = (async () => {
-      const text = (await this.readTextAsync!(filePath, this.projectRoot)).replace(/^\uFEFF/, "");
+      const snapshot = this.index.studioSources?.[checkedKojoPath(filePath)];
+      const result = snapshot !== undefined ? decodeStudioSnapshot(snapshot) : await this.readTextAsync!(filePath, this.projectRoot);
       // A synchronous `getSource` may have cached the file while the async
       // read was in flight — never overwrite the entry the sync path trusts.
       if (generation === this.cacheGeneration && !this.sourceCache.has(filePath)) {
-        this.sourceCache.set(filePath, makeSourceEntry(text));
-        this.sourceCacheChars += text.length;
+        const entry = makeSourceEntry(result);
+        this.sourceCache.set(filePath, entry);
+        this.sourceCacheChars += entry.text.length;
         this.evictSourcesIfNeeded();
       }
     })().finally(() => {
@@ -1414,6 +1441,13 @@ export class KojoCache implements DialogueRouter {
   /** Number of cached entries. */
   cacheSize(): number {
     return this.cache.size;
+  }
+
+  /** The host publishes a complete replacement only at a safe boundary.
+   * Keep the router identity, but invalidate every in-flight preparation. */
+  replaceIndex(index: KojoCommandIndex): void {
+    this.clearCache();
+    this.index = index;
   }
 
   /** Clear all cached entries (e.g. for hot-reload in dev mode). */
@@ -1500,9 +1534,8 @@ export class KojoCache implements DialogueRouter {
       return cached.node;
     }
 
-    const source = this.getSource(loc.filePath);
-    const node = this.parseFuncFromFile(loc, charaNum, variantCode);
-    this.cache.set(key, { node, cachedAt: Date.now(), sourceFingerprint: loc.contentFingerprint ?? source.fingerprint });
+    const node = this.parseFuncFromFile(loc, charaNum, variantCode, false, expandCommandDialogueHelpers(charaNum, cmd));
+    this.cache.set(key, { node, cachedAt: Date.now(), sourceFingerprint: loc.contentFingerprint });
     return node;
   }
 
@@ -1530,12 +1563,12 @@ export class KojoCache implements DialogueRouter {
       return cached;
     }
     const startedAt = performance.now();
-    const text = this.readText(filePath, this.projectRoot).replace(/^\uFEFF/, "");
-    recordSourceRead(filePath, text, performance.now() - startedAt);
-    const entry = makeSourceEntry(text);
+    const snapshot = this.index.studioSources?.[checkedKojoPath(filePath)];
+    const entry = makeSourceEntry(snapshot !== undefined ? decodeStudioSnapshot(snapshot) : this.readText(filePath, this.projectRoot));
+    recordSourceRead(filePath, entry.text, performance.now() - startedAt);
     recordKojoPerformance("read", performance.now() - startedAt);
     this.sourceCache.set(filePath, entry);
-    this.sourceCacheChars += text.length;
+    this.sourceCacheChars += entry.text.length;
     this.evictSourcesIfNeeded();
     return entry;
   }
@@ -1733,12 +1766,11 @@ export class KojoCache implements DialogueRouter {
     if (cached && (!loc.contentFingerprint || cached.sourceFingerprint === loc.contentFingerprint)) {
       return cached.node;
     }
-    const source = this.getSource(loc.filePath);
     const node = this.parseFuncFromFile(loc, charaNum, variantCode);
     this.cache.set(key, {
       node,
       cachedAt: Date.now(),
-      sourceFingerprint: loc.contentFingerprint ?? source.fingerprint,
+      sourceFingerprint: loc.contentFingerprint,
     });
     return node;
   }
@@ -1865,8 +1897,7 @@ export class KojoCache implements DialogueRouter {
 
   /**
    * Read an ERB file slice, extract the @-func, parse it into a
-   * KojoNode tree. Returns null on any failure (file missing, parse
-   * error, etc.) so the caller can continue the fallback chain.
+   * KojoNode tree. Failed reads remain authored and explain the failure.
    */
   private parseFuncFromFile(
     loc: FuncLocation | IraiSceneLocation,
@@ -1874,15 +1905,19 @@ export class KojoCache implements DialogueRouter {
     _variantCode: string,
     captureFunctionResults = false,
     expandSameFileStaticCalls = false,
-  ): KojoNode | null {
+  ): KojoNode {
     try {
+      const linkedSources = loc.callLinks && Object.fromEntries(
+        Object.keys(loc.callLinks).map(path => [path, this.getSource(path)]),
+      );
       return parseKojoSource(loc, charaNum, this.getSource(loc.filePath), {
         calleeName: this.nameResolver?.(charaNum),
+        linkedSources,
         captureFunctionResults,
         expandSameFileStaticCalls,
       });
     } catch {
-      return null;
+      return kojoSourceError(loc, "unreadable source or dependency");
     }
   }
 }

@@ -1,0 +1,53 @@
+{
+  "id": "village-west",
+  "location": "人間之里:西大街",
+  "displayName": "人間之里 西大街",
+  "intro": "西大街连着花屋与长屋，飘来阵阵花香与炊烟。",
+  "exits": [
+    {
+      "commandNo": 12010,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12052,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    },
+    {
+      "commandNo": 12067,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12069,
+      "toLocation": "人間之里:花屋",
+      "label": "前往 花屋"
+    },
+    {
+      "commandNo": 12071,
+      "toLocation": "人間之里:瞭望樓",
+      "label": "前往 瞭望樓"
+    },
+    {
+      "commandNo": 12073,
+      "toLocation": "人間之里:稗田邸",
+      "label": "前往 稗田邸"
+    },
+    {
+      "commandNo": 12075,
+      "toLocation": "人間之里:情人用宿屋",
+      "label": "前往 情人用宿屋"
+    },
+    {
+      "commandNo": 12077,
+      "toLocation": "人間之里:鯢呑亭",
+      "label": "前往 鯢呑亭"
+    },
+    {
+      "commandNo": 12079,
+      "toLocation": "人間之里:小兎姫私室",
+      "label": "前往 小兎姫私室"
+    }
+  ]
+}

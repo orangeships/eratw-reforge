@@ -1,0 +1,18 @@
+{
+  "id": "moon-1015-room",
+  "location": "月之世界:砂浜",
+  "displayName": "月之世界 砂浜",
+  "intro": "月之世界:砂浜。",
+  "exits": [
+    {
+      "commandNo": 100034,
+      "toLocation": "月之世界:桃林",
+      "label": "前往 桃林"
+    },
+    {
+      "commandNo": 100035,
+      "toLocation": "月之世界:入海口",
+      "label": "前往 入海口"
+    }
+  ]
+}

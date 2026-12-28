@@ -1,0 +1,23 @@
+{
+  "id": "moon-1024-room",
+  "location": "绵月亭:玉兎食堂",
+  "displayName": "绵月亭 玉兎食堂",
+  "intro": "绵月亭:玉兎食堂。",
+  "exits": [
+    {
+      "commandNo": 100055,
+      "toLocation": "绵月亭:綿月亭・門",
+      "label": "前往 綿月亭・門"
+    },
+    {
+      "commandNo": 100056,
+      "toLocation": "绵月亭:綿月亭・玄関",
+      "label": "前往 綿月亭・玄関"
+    },
+    {
+      "commandNo": 100057,
+      "toLocation": "绵月亭:玉兎詰め所",
+      "label": "前往 玉兎詰め所"
+    }
+  ]
+}

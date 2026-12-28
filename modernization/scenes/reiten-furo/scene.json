@@ -1,0 +1,13 @@
+{
+  "id": "reiten-furo",
+  "location": "命蓮寺:風呂",
+  "displayName": "命蓮寺 風呂",
+  "intro": "熱氣騰騰的澡堂，湯泉清澈，牆上貼著蓮花壁畫。",
+  "exits": [
+    {
+      "commandNo": 11030,
+      "toLocation": "命蓮寺:土間",
+      "label": "前往 土間"
+    }
+  ]
+}

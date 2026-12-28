@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-cirno-bing",
+  "location": "霧之湖:琪露諾的冰屋",
+  "displayName": "霧之湖 琪露諾的冰屋",
+  "intro": "琪露诺的冰屋，上面写着\"NO.9\"的招牌。",
+  "exits": [
+    {
+      "commandNo": 13093,
+      "toLocation": "霧之湖:湖畔",
+      "label": "前往 湖畔"
+    }
+  ]
+}

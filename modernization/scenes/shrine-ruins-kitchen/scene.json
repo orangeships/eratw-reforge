@@ -1,0 +1,10 @@
+{
+  "id": "shrine-ruins-kitchen",
+  "location": "神社:夢幻遺跡・調理室",
+  "displayName": "夢幻遺跡 調理室",
+  "intro": "遗迹的调理室，与食堂直通。",
+  "exits": [
+    { "commandNo": 10821, "toLocation": "神社:夢幻遺跡・食堂兼談話室", "label": "返回 食堂" }
+  ],
+  "backgroundImage": "scenes/shrine-ruins-kitchen.webp"
+}

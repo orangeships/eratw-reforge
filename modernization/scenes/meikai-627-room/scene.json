@@ -1,0 +1,13 @@
+{
+  "id": "meikai-627-room",
+  "location": "白玉楼:風呂",
+  "displayName": "白玉楼 風呂",
+  "intro": "白玉楼:風呂。",
+  "exits": [
+    {
+      "commandNo": 60063,
+      "toLocation": "白玉楼:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

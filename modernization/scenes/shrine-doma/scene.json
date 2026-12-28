@@ -1,0 +1,24 @@
+﻿{
+  "id": "shrine-doma",
+  "location": "神社:土間",
+  "displayName": "博麗神社 土間",
+  "intro": "玄关土间的地面冰凉。草鞋整齐排列。",
+  "exits": [
+    {
+      "commandNo": 10742,
+      "toLocation": "神社:本堂",
+      "label": "前往 本堂"
+    },
+    {
+      "commandNo": 10721,
+      "toLocation": "神社:厨房",
+      "label": "前往 厨房"
+    },
+    {
+      "commandNo": 10722,
+      "toLocation": "神社:居間",
+      "label": "前往 居間"
+    }
+  ],
+  "backgroundImage": "scenes/shrine-doma.webp"
+}

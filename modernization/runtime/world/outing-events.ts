@@ -1,3 +1,5 @@
+import { rememberLife } from "./life-history.js";
+import { readDuel, finishDuel } from "./road-duel.js";
 import type { GameState } from "../state/game-state.js";
 import type {
   OutingChoicePromptLine,
@@ -9,11 +11,13 @@ import type { ObservationEvent } from "../../schemas/types.js";
 import type { Rng } from "../command/types.js";
 import { createRng } from "../command/rng.js";
 import { getTflag, setTflag, TFLAG_ID } from "../state/tflag.js";
+import { FARM_ITEM } from "../state/farm.js";
 import { addItem, ITEM_ID, itemCount, buyItem } from "../state/items.js";
 import { BASE_ID, CFLAG_ID, EX_ID, EXP_ID, FLAG_ID, MARK_ID, TALENT_ID, TCVAR_ID, advanceTimeTicks } from "../state/settlement.js";
 import { cloneGameState } from "../state/game-state.js";
 import { compileEventOpportunitySet, consumeEventRanking, type EventOpportunitySet } from "./event-ranking.js";
 import { mapIdOfLocation } from "./location-predicates.js";
+import { POOL_MOD, WAKASAGIHIME_ID, poolHasMod } from "../state/pool.js";
 
 const RETURN_EVENT_BIT = 1 << 11;
 const DEPARTURE_EVENT_BIT = 1 << 15;
@@ -21,12 +25,12 @@ const MARISA_CHARA_ID = 11;
 
 /** Interactive upstream event ids — events that present a player ASK_M before
  *  settling. The non-interactive events (0/4/8) settle deterministically and
- *  never pause. EV1 is intentionally retired (no authoritative battle). */
-const INTERACTIVE_EVENT_IDS: ReadonlyArray<2 | 3 | 5 | 6 | 7> = [2, 3, 5, 6, 7];
+ *  never pause. EV1 uses a seeded multi-round duel. */
+const INTERACTIVE_EVENT_IDS: ReadonlyArray<number> = [1, 2, 3, 5, 6, 7];
 
 const OUTING_EVENT_NAMES: Record<number, string> = {
-  0: "返程亲密时光", 1: "返程事件1", 2: "返程事件2", 3: "返程事件3",
-  4: "据点来访", 5: "返程事件5", 6: "返程事件6", 7: "返程事件7", 8: "返程事件8",
+  0: "返程亲密时光", 1: "路人对战", 2: "狸猫宴会", 3: "赠药的路人",
+  4: "据点来访", 5: "陌生人的邀请", 6: "兽的报恩", 7: "因幡行商", 8: "偷书贼",
 };
 
 const EV6_REWARDS = [
@@ -168,11 +172,15 @@ export type { OutingChoiceValue } from "../state/game-state.js";
  *  `prompt` and forwards the player's answer back via
  *  `resolveOutingChoiceSession`. */
 function createChoiceSession(
-  eventId: 2 | 3 | 5 | 6 | 7,
+  eventId: OutingChoiceSession["eventId"],
   channel: "outing-departure" | "outing-return",
   state: GameState,
   rngSeed: number,
 ): OutingChoiceSession {
+  if (eventId === 1) {
+    return { kind: "outing-choice", eventId, channel, startedAtTick: state.time.tickValue,
+      rngSeed, duelMoves: [], prompt: readDuel(state, rngSeed, []).prompt };
+  }
   const prompt = INTERACTIVE_EVENT_PROMPTS[eventId];
   const sessionPrompt: OutingChoicePromptSpec = eventId === 7
     ? {
@@ -180,6 +188,10 @@ function createChoiceSession(
         options: prompt.options.map((option) => {
           if (typeof option.id !== "number") return { ...option };
           const item = EV7_SHOP.find((candidate) => candidate.id === option.id);
+          if (item?.id === ITEM_ID.奇跡之石 &&
+              (!((state.dailyEventFlags?.[23] ?? 0) & 1) || itemCount(state, item.id) > 0)) {
+            return { ...option, disabled: true, detail: itemCount(state, item.id) ? "已经持有" : "暂未进货" };
+          }
           return item && state.money < item.price
             ? { ...option, disabled: true, detail: `${item.price} 円（钱不够）` }
             : { ...option };
@@ -241,27 +253,7 @@ export function outingEventOpportunitySet(state: Readonly<GameState>, channel: "
       safety: ["deterministic", "fail-closed"] as const,
     })),
   });
-  /* Kept below as the historical shape until the generated event audit is
-   * refreshed; the return above is the authoritative nine-event manifest.
-  return compileEventOpportunitySet({
-    channel,
-    dayIndex: state.time.dayIndex,
-    contextKey: state.master.location,
-    candidates: Array.from({ length: 9 }, (_, id) => ({
-      id,
-      name: OUTING_EVENT_NAMES[id]!,
-      source: "upstream" as const,
-      probability: id === 1
-        ? channel === "outing-departure" ? "1/7" : "1/3"
-        : id === 3 || id === 5 || id === 7
-          ? channel === "outing-departure" ? "1/12" : "1/10"
-          : id === 2
-            ? channel === "outing-return" ? "1/10" : "not-applicable"
-          : id === 0 || id === 4 ? "1/10" : "未实现",
-      safety: ["deterministic", "fail-closed"] as const,
-    })),
-  });
-  */
+
 }
 
 const event = (state: GameState, text: string): ObservationEvent => ({ kind: "NARRATION", timestamp: state.time.tickValue, text });
@@ -303,19 +295,15 @@ function hasDate(state: Readonly<GameState>): boolean {
   return datePartner(state) !== undefined || (state.master.state.CFLAG[CFLAG_ID.约会中] ?? 0) !== 0;
 }
 
-/** EV1 is intentionally disabled until the original fight-or-flee battle can
- * be settled authoritatively. The previous implementation auto-dodged the
- * encounter and awarded battle experience without running BATTLE_SYSTEM. */
-function runEv1(): ObservationEvent[] {
-  return [];
-}
-
 /** Mirror of each event's pre-condition + RNG check. Used by the runner to
  *  decide whether the event WOULD fire (and therefore warrants a prompt) when
  *  no choice has been provided yet. Consumes the same RNG calls as the event
  *  itself so the post-roll RNG state is identical to `runEvent` having run. */
 function preflightWouldFire(state: GameState, rng: Rng, id: number, channel: "outing-departure" | "outing-return"): boolean {
   switch (id) {
+    case 1:
+      return !hasDate(state) && !(getTflag(state, TFLAG_ID.一日一回) & (1 << 9))
+        && rng.int(channel === "outing-departure" ? 7 : 3) === 0;
     case 2:
       if (channel !== "outing-return") return false;
       if (hasDate(state)) return false;
@@ -515,10 +503,9 @@ function runEv4(state: GameState, rng: Rng): ObservationEvent[] {
     const slot = state.charas[charaNum];
     if (!slot || excludedForEv4(state, slot)) continue;
     const name = slot.callName ?? "";
-    // The upstream 若鷺姫 pool/pool-weather dependency is not represented in
-    // the modern roster; fail closed instead of inventing eligibility.
-    if (name.includes("若鷺") || name.includes("若鹭") || name.includes("わかさぎ")) continue;
-    if (name.includes("妹紅") || name.includes("妹红") || name.includes("輝夜") || name.includes("辉夜")) {
+    if (charaNum === WAKASAGIHIME_ID) {
+      if (!poolHasMod(state, POOL_MOD.bubble)) continue;
+    } else if (name.includes("妹紅") || name.includes("妹红") || name.includes("輝夜") || name.includes("辉夜")) {
       if ((slot.state.CFLAG[CFLAG_ID.好感度] ?? 0) <= 500) continue;
     } else if (!(slot.state.TALENT[TALENT_ID.思慕] || slot.state.TALENT[TALENT_ID.恋慕])) continue;
     slot.state.CFLAG[CFLAG_ID.拠点来訪] = 1;
@@ -560,8 +547,27 @@ function runEv6(state: GameState, rng: Rng, channel: "outing-departure" | "outin
     minutes = 60;
     events.push(event(state, "猎人追来训斥了你一番。你什么也没得到，只能疲惫地继续赶路。"));
   }
+  if (luck <= 4 && !state.animalVisit) {
+    state.animalVisit = { species: prey, day: state.time.dayIndex + 1 };
+    events.push(event(state, `拐过最后一道弯时，你发现那只${prey}还远远跟着你。泥地上留了两行小爪印。`));
+  }
   events.push(...advanceTimeTicks(state, minutes));
   return events;
+}
+
+export function collectAnimalVisit(state: GameState, now: () => number): ObservationEvent[] {
+  const visit = state.animalVisit;
+  if (!visit || visit.day > state.time.dayIndex) return [];
+  delete state.animalVisit;
+  const fox = visit.species === "狐狸";
+  const item = fox ? ITEM_ID.運動飲料 : FARM_ITEM.肥料;
+  const before = itemCount(state, item);
+  addItem(state, item, 2);
+  const gained = itemCount(state, item) - before;
+  rememberLife(state, fox ? "fox" : "tanuki");
+  const text = fox ? "门外传来两声轻响。你认出了昨天那只狐狸，嘴里叼着一捆用草绳系好的饮料。"
+    : "一串小爪印从大门一直延伸到菜畦。昨天救过的狸猫正把最后一捧腐叶土推到篱笆下。";
+  return [{ kind: "NARRATION", timestamp: now(), text: `【迟来的谢礼】${text}　${fox ? "运动饮料" : "肥料"} +${gained}` }];
 }
 
 function marisaEligible(state: GameState, departure: boolean): boolean {
@@ -612,7 +618,7 @@ function runEvent(
     // preflight calls observe the same state.
     return preflightWouldFire(state, rng, id, channel) ? null : [];
   }
-  if (id === 1) return runEv1();
+  if (id === 1) return []; // Only the interactive continuation settles a duel.
   if (id === 2) return channel === "outing-return" ? runEv2(state, rng, choice) : [];
   if (id === 3) return runEv3(state, rng, channel, choice);
   if (id === 5) return runEv5(state, rng, channel, choice);
@@ -627,8 +633,9 @@ function runEvent(
 export function runOutingDepartureEvents(state: GameState, rng: Rng, choice?: OutingEventChoice): OutingEventResult {
   let next = cloneGameState(state);
   const events: ObservationEvent[] = [];
-  // Clear a stale session from the retired EV1 modal before normal travel
-  // events are evaluated. It carries no authoritative settlement.
+  if (next.outingEventSession && next.outingEventSession.kind !== "outing-ev1") {
+    return { state: next, ended: false, events, diagnostics: ["outing event already pending"] };
+  }
   next.outingEventSession = null;
   const tflag = getTflag(next, TFLAG_ID.一日一回);
   if ((tflag & DEPARTURE_EVENT_BIT) !== 0) return { state: next, ended: false, events, diagnostics: [] };
@@ -645,7 +652,8 @@ export function runOutingDepartureEvents(state: GameState, rng: Rng, choice?: Ou
         // player. Do NOT consume the day's departure-event TFLAG yet: the
         // resolution path will mark settlement on completion, so a cancelled
         // prompt still allows retrying the same day.
-        const pausedEventId = id as 2 | 3 | 5 | 6 | 7;
+        const pausedEventId = id as OutingChoiceSession["eventId"];
+        consumeEventRanking(next, opportunity);
         next.outingEventSession = createChoiceSession(
           pausedEventId,
           "outing-departure",
@@ -680,6 +688,9 @@ export function runOutingDepartureEvents(state: GameState, rng: Rng, choice?: Ou
 export function runOutingReturnEvents(state: GameState, rng: Rng, choice?: OutingEventChoice): OutingEventResult {
   let next = cloneGameState(state);
   const events: ObservationEvent[] = [];
+  if (next.outingEventSession && next.outingEventSession.kind !== "outing-ev1") {
+    return { state: next, ended: false, events, diagnostics: ["outing event already pending"] };
+  }
   const tflag = getTflag(next, TFLAG_ID.一日一回);
   if ((tflag & RETURN_EVENT_BIT) !== 0) return { state: next, ended: false, events, diagnostics: [] };
   const opportunity = outingEventOpportunitySet(next, "outing-return");
@@ -691,7 +702,8 @@ export function runOutingReturnEvents(state: GameState, rng: Rng, choice?: Outin
     try {
       const selected = runEvent(candidate, rng, id, "outing-return", choice);
       if (selected === null) {
-        const pausedEventId = id as 2 | 3 | 5 | 6 | 7;
+        const pausedEventId = id as OutingChoiceSession["eventId"];
+        consumeEventRanking(next, opportunity);
         next.outingEventSession = createChoiceSession(
           pausedEventId,
           "outing-return",
@@ -749,17 +761,7 @@ export function resolveOutingEventSession(
         diagnostics: ["outing choice result awaiting dismissal"],
       };
     }
-    // Caller is forcing another resolution — restart by clearing and re-running
-    // the resolution path with the original session data.
-    next.outingEventSession = {
-      kind: "outing-choice",
-      eventId: session.eventId,
-      channel: session.channel,
-      startedAtTick: session.startedAtTick,
-      prompt: session.prompt,
-      ...(session.rngSeed !== undefined ? { rngSeed: session.rngSeed } : {}),
-    };
-    return resolveOutingEventSession(next, answer);
+    return { state: next, ended: true, events: [], diagnostics: ["outing choice already settled"] };
   }
   // kind === "outing-choice"
   if (!answer) {
@@ -797,7 +799,29 @@ export function resolveOutingEventSession(
   const choice: OutingEventChoice = { eventId: answer.eventId, value: answer.value };
   let events: ObservationEvent[];
   try {
-    events = runEvent(branchState, rng, session.eventId, session.channel, choice) ?? [];
+    if (session.eventId === 1) {
+      const moves = session.duelMoves ?? [];
+      if (session.rngSeed === undefined) throw new Error("missing duel seed");
+      const duel = readDuel(branchState, session.rngSeed, moves);
+      if (duel.result) throw new Error("expired duel");
+      if (answer.value === "decline") {
+        advanceTimeTicks(branchState, 5);
+        events = [event(next, "趁着弹幕散开的间隙，你沿着小径绕了过去。耗时 5 分钟。")];
+      } else {
+        if (typeof answer.value !== "number") throw new Error("invalid duel choice");
+        const duelMoves = [...moves, answer.value];
+        const updated = readDuel(branchState, session.rngSeed, duelMoves);
+        if (!updated.result) {
+          next.outingEventSession = { ...session, duelMoves, prompt: updated.prompt };
+          return { state: next, ended: false, events: [], diagnostics: [], selectedEventId: 1 };
+        }
+        rememberLife(branchState, updated.result === "win" ? "roadWin" : updated.result === "loss" ? "roadLoss" : "roadDraw");
+        events = finishDuel(branchState, updated).map((line) => event(branchState, line));
+      }
+      setTflag(branchState, TFLAG_ID.一日一回, getTflag(branchState, TFLAG_ID.一日一回) | (1 << 9));
+    } else {
+      events = runEvent(branchState, rng, session.eventId, session.channel, choice) ?? [];
+    }
   } catch (error) {
     const safeEvents = [event(next, "这次遭遇无法继续，已经安全结束了。")];
     next.outingEventSession = {
@@ -838,6 +862,23 @@ export function resolveOutingEventSession(
       events,
       diagnostics: [`outing choice ${session.eventId} produced no visible branch; ended without effects`],
     };
+  }
+  if (session.eventId !== 1) {
+    const changes: string[] = [];
+    const change = (name: string, delta: number) => {
+      if (delta) changes.push(`${name} ${delta > 0 ? "+" : ""}${delta}`);
+    };
+    const elapsed = branchState.time.tickValue - next.time.tickValue;
+    if (elapsed) changes.push(`耗时 ${elapsed} 分钟`);
+    change("钱", branchState.money - next.money);
+    for (const [name, id] of [["体力", BASE_ID.体力], ["气力", BASE_ID.気力], ["酒气", BASE_ID.酒気]] as const) {
+      change(name, (branchState.master.state.BASE[id] ?? 0) - (next.master.state.BASE[id] ?? 0));
+    }
+    change("清扫经验", (branchState.master.state.EXP[EXP_ID.清掃経験] ?? 0) - (next.master.state.EXP[EXP_ID.清掃経験] ?? 0));
+    for (const id of ["睡眠薬", "媚薬", "運動飲料", "どぶろく", "清酒", "鬼殺し"] as const) {
+      change(id, itemCount(branchState, ITEM_ID[id]) - itemCount(next, ITEM_ID[id]));
+    }
+    if (changes.length) events.push(event(branchState, changes.join("　")));
   }
   Object.assign(next, branchState);
   // Transition the session into `outing-choice-result` so the result panel can

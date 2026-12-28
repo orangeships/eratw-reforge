@@ -88,8 +88,10 @@ export interface ComfCtx {
   readonly favor: number;
 }
 
-/** Per-SOURCE outcome scaling: `great` on 大成功, `fail` on 失敗 (×1 on 通常). */
+/** Per-SOURCE scaling. 4.980 occasionally scales ordinary success too. */
 export interface OutcomeMul {
+  /** 4.980 通常 multiplier, default 1. Existing AI results stay at 1. */
+  normal?: number;
   great: number;
   fail: number;
 }
@@ -334,12 +336,12 @@ export interface ComfDef {
    */
   consumeItem?: { id: number; qty?: number };
   /**
-   * Slice C — an item the command requires HOLDING (not consumed), e.g.
-   * 调教装备 跳蛋(0)/按摩棒(1)/阴蒂夹(2). Gates `execCheck` on `hasItem`;
+   * Slice C — item the command requires holding (not consumed), or a list
+   * of alternatives, at least one of which must be held.
    * for a `toggleTequip` command, the item is not required to remove an
    * already-equipped toggle.
    */
-  requiresItem?: number;
+  requiresItem?: number | readonly number[];
   /**
    * Slice C — equipment-toggle: the TEQUIP slot this command flips.
    * When already equipped → clear it and exit (no settlement); when free →

@@ -1,0 +1,18 @@
+{
+  "id": "moon-1014-room",
+  "location": "月之世界:桃林",
+  "displayName": "月之世界 桃林",
+  "intro": "月之世界:桃林。",
+  "exits": [
+    {
+      "commandNo": 100032,
+      "toLocation": "月之世界:玉兎街",
+      "label": "前往 玉兎街"
+    },
+    {
+      "commandNo": 100033,
+      "toLocation": "月之世界:砂浜",
+      "label": "前往 砂浜"
+    }
+  ]
+}

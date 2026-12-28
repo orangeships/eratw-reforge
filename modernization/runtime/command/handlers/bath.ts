@@ -13,25 +13,20 @@
  *   - `FLAG:70` 時間停止 → block; `CFLAG:睡眠`/`陪睡中` → block.
  *   - `!BATHCHECK(loc) && !IS_GAP_GUEST`: needs 簡易泳池 ITEM + summer
  *     (`DAY:2==2`) or 温水機能 (`FLAG:泳池 bit1`) + `OPENPLACE==2` (spacious
- *     outdoor) + `AT_HOME`. **Pool arm deferred** (簡易泳池 ITEM + FLAG:泳池
- *     not modeled) → block when not at a real bath. (Gap-guest arm deferred
- *     too, so the whole non-bath branch blocks — faithful, not a stub.)
+ *     outdoor) + `AT_HOME`. Gap-guest arm is deferred.
  *   - `PLACE_SENTO(loc)` → block (use COMF432 銭湯 instead).
  *   - `CFLAG:诶嘿嘿==2` → block.
  *
  * **@COM431 body, faithful:**
  *   - 入浴 interval gate (`EX:上次的入浴時间`): the魔改 replaced `< 360` with
  *     `< 0`, so it never trips (monotonic tickValue) → no cooldown.
- *   - BathType: `BATHCHECK(loc)` → 1 (real bath); else → 3 (pool). Since the
- *     execCheck pool arm blocks, only BathType 1 reaches the body live.
+ *   - BathType: `BATHCHECK(loc)` → 1 (real bath); else → 3 (pool).
  *   - `CFLAG:MASTER:風呂 = 0` (clear at real bath).
  *   - `ODEKAKE_OFURO(MASTER, BathType)`.
  *   - If `TARGET > 0 && CFLAG:TARGET:態度 > 0 && !睡眠`: `ODEKAKE_OFURO(TARGET, BathType)`.
  *   - `TIME += 30`.
  *
- * **DEFERRED:** 簡易泳池 arm (ITEM:簡易泳池 + FLAG:泳池 bits + summer gate —
- * the whole non-bath path), STAIN reset (no STAIN namespace), 桧木浴室 bonus,
- * 銭湯/温泉 display variants (`COM431_DISPLAY`), the pool STAIN arm, KOJO.
+ * **DEFERRED:** 桧木浴室 bonus, 銭湯/温泉 display variants (`COM431_DISPLAY`), KOJO.
  *
  * No upstream file mutation. No LLM. See `CLAUDE.md`.
  */
@@ -57,6 +52,7 @@ import {
   BATH_TYPE_POOL,
   minutesSinceLastBath,
 } from "../../state/bath.js";
+import { canRelaxInPool } from "../../state/pool.js";
 
 // ---------------------------------------------------------------------------
 // execCheck — `@COM_ABLE431` core (ERB 67-104)
@@ -80,10 +76,8 @@ function checkBathRelax(state: GameState):
   }
 
   // ERB 79-94: お風呂のある場所以外は不可 (unless IS_GAP_GUEST).
-  // !BATHCHECK(loc) && !IS_GAP_GUEST → needs 簡易泳池 pool arm (deferred).
-  if (!bathCheck(state, loc) && !isGapGuest(state, 0)) {
-    // Pool arm: ITEM:簡易泳池 + summer(DAY:2==2)||温水(FLAG:泳池 bit1)
-    // + OPENPLACE==2 + AT_HOME. All pool preconditions deferred → block.
+  // !BATHCHECK(loc) && !IS_GAP_GUEST → needs a pool in a suitable outdoor space.
+  if (!bathCheck(state, loc) && !isGapGuest(state, 0) && !canRelaxInPool(state)) {
     return {
       ok: false,
       reason: { kind: "precondition", message: "这里没有浴室。" },
@@ -112,6 +106,10 @@ function checkBathRelax(state: GameState):
 
 export const bathRelaxHandlerEntry: HandlerEntry = {
   commandNo: 431,
+  displayCheck: (ctx) => {
+    const pool = !bathCheck(ctx.state, ctx.state.master.location) && canRelaxInPool(ctx.state);
+    return pool ? { shown: true, labelOverride: "在泳池放松" } : { shown: true };
+  },
   execCheck: (ctx) => {
     const r = checkBathRelax(ctx.state);
     return r.ok ? { ok: true } : { ok: false, reason: r.reason };
@@ -129,8 +127,7 @@ export const bathRelaxHandlerEntry: HandlerEntry = {
       };
     }
 
-    // BathType: BATHCHECK → 1 (real bath); else 3 (pool). Pool arm can't
-    // reach here (execCheck blocks it) but stay faithful to the select.
+    // BathType: BATHCHECK → 1 (real bath); else 3 (pool).
     const bathType = bathCheck(next, loc) ? BATH_TYPE_BATH : BATH_TYPE_POOL;
 
     // ERB 27: CFLAG:MASTER:風呂 = 0 at a real bath.

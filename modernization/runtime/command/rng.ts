@@ -84,5 +84,5 @@ export function createRng(seed: number): Rng {
     return arr[idx]!;
   };
 
-  return { next, int, pick };
+  return { next, int, pick, checkpoint: () => state | 0 };
 }

@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-store-genmukan",
+  "location": "夢幻館:倉庫",
+  "displayName": "夢幻館 倉庫",
+  "intro": "梦幻馆的仓库，堆放着旧家具与杂物。",
+  "exits": [
+    {
+      "commandNo": 14139,
+      "toLocation": "夢幻館:大堂",
+      "label": "前往 大堂"
+    }
+  ]
+}

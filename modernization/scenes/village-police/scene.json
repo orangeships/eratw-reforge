@@ -1,0 +1,23 @@
+{
+  "id": "village-police",
+  "location": "人間之里:警察署",
+  "displayName": "人間之里 警察署",
+  "intro": "村里的警察署，小兔姬正倚在桌边打盹。",
+  "exits": [
+    {
+      "commandNo": 12022,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12064,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    },
+    {
+      "commandNo": 12129,
+      "toLocation": "人間之里:小兎姫私室",
+      "label": "前往 小兎姫私室"
+    }
+  ]
+}

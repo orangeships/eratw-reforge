@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-704-room",
+  "location": "妖怪之山・山麓:河童の宣傳站",
+  "displayName": "妖怪之山・山麓 河童の宣傳站",
+  "intro": "妖怪之山・山麓:河童の宣傳站。",
+  "exits": [
+    {
+      "commandNo": 70013,
+      "toLocation": "妖怪之山・山麓:玄武之澤",
+      "label": "前往 玄武之澤"
+    }
+  ]
+}

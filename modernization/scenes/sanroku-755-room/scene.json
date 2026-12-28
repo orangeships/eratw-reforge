@@ -1,0 +1,28 @@
+{
+  "id": "sanroku-755-room",
+  "location": "浅间净秽山:化石丛林荒地",
+  "displayName": "浅间净秽山 化石丛林荒地",
+  "intro": "浅间净秽山:化石丛林荒地。",
+  "exits": [
+    {
+      "commandNo": 70123,
+      "toLocation": "浅间净秽山:四季竖穴",
+      "label": "前往 四季竖穴"
+    },
+    {
+      "commandNo": 70124,
+      "toLocation": "浅间净秽山:月海通路",
+      "label": "前往 月海通路"
+    },
+    {
+      "commandNo": 70125,
+      "toLocation": "浅间净秽山:巧克力河",
+      "label": "前往 巧克力河"
+    },
+    {
+      "commandNo": 70126,
+      "toLocation": "浅间净秽山:化石深道",
+      "label": "前往 化石深道"
+    }
+  ]
+}

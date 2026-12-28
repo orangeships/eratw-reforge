@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-lakebottom",
+  "location": "霧之湖:霧之湖・湖底",
+  "displayName": "霧之湖 霧之湖・湖底",
+  "intro": "雾之湖的湖底，透过浓雾可以看到奇异的光。",
+  "exits": [
+    {
+      "commandNo": 13099,
+      "toLocation": "霧之湖:霧之湖",
+      "label": "前往 霧之湖"
+    }
+  ]
+}

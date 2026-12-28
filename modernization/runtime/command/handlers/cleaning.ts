@@ -28,8 +28,7 @@
  *   - 虫籠 (P54) sweep-along + ×5 power (ERB 67-76) — room-specific.
  *   - 胖次発見 event (ERB 59-61, 239-274).
  *   - 大地図 GMF_MAP_SWEEP (ERB 78-79), MAGIC_DLC 魔法奖励 (ERB 154-172).
- *   - 同行 +20 (ERB 100-101). (EX:今日的掃除回数 ERB 77 is now wired — see below.)
- *   - ITEM:特制竹箒 / ITEM:977 broom & catalyst bonuses (ERB 285-292, 317).
+ *   - No MAGIC_DLC awards. Existing ITEM:977 still lowers the sweep limit.
  *   - 大掃除 gate (ERB 340-341) — the 大掃除 event subsystem isn't modeled.
  *     (約会中 ERB 330 / 宴会 ERB 339 / 外出=拠点外 ERB 343 are now wired in
  *      execCheck.)
@@ -41,10 +40,13 @@ import type { CharaSlot, GameState } from "../../state/game-state.js";
 import type { ObservationEvent } from "../../../schemas/types.js";
 import type { CommandContext, HandlerEntry } from "../types.js";
 import { cloneGameState } from "../../state/game-state.js";
+import { acquirePants, MAXPANTS, pantyPieceName } from "../../state/panty-collection.js";
+import { pickOne } from "../prompt.js";
 import {
   ABL_ID,
   BASE_ID,
   CFLAG_ID,
+  EQUIP_SLOT,
   EX_ID,
   EXP_ID,
   FLAG_ID,
@@ -55,6 +57,8 @@ import {
   setMasterBase,
 } from "../../state/settlement.js";
 import { applySourceCheck } from "../source-check.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { setTflag, TFLAG_ID } from "../../state/tflag.js";
 import {
   dirtSeverity,
   getYogore,
@@ -63,7 +67,7 @@ import {
   sweepAmount,
   sweepPower,
 } from "../../state/yogore.js";
-import { atPlayerBase, chkDateNow } from "../../world/location-predicates.js";
+import { atPlayerBase, chkDateNow, inRoom } from "../../world/location-predicates.js";
 import { OMANEKI_PLACE } from "../../world/omaneki.js";
 
 // ---------------------------------------------------------------------------
@@ -112,7 +116,7 @@ function isShirahu(state: GameState, targetNum: number): boolean {
  * JOB_宴会の片づけ)))`. TFLAG is a per-command transient flag in ERA; we
  * compute the predicate inline (no state storage needed — single use).
  */
-function helperJoinsCleaning(state: GameState, targetNum: number): boolean {
+export function helperJoinsCleaning(state: GameState, targetNum: number): boolean {
   if (!isShirahu(state, targetNum)) return false;
   const target = state.charas[targetNum]!;
   const ablSum =
@@ -217,8 +221,32 @@ function kairakuFromKoukaido(koukaido: number): number {
 // handler — `@COM410` core (A + B + C)
 // ---------------------------------------------------------------------------
 
+/** COM410 胖次発見. The last successful resident supplies the single choice. */
+function findLaundry(ctx: CommandContext) {
+  const { state, target } = ctx;
+  if (target > 0 && isShirahu(state, target)) return;
+  const dirt = getYogore(state, state.master.location);
+  if (dirt < osoujiLimit(state.master, state)) return;
+  const limit = state.flagStore[FLAG_ID.祈願内容] === 202 ? 4000 : 5000;
+  let found: { owner: number; id: number; name: string } | undefined;
+  for (const slot of Object.values(state.charas)) {
+    if (slot.homeLocation !== state.master.location) continue;
+    const id = slot.state.EQUIP[EQUIP_SLOT.下半身内衣２] ?? 0;
+    if (id > 0 && id < MAXPANTS && dirt > ctx.rng.int(limit))
+      found = { owner: slot.charaNum, id, name: slot.callName + "的" + pantyPieceName(state, slot.charaNum, id) };
+  }
+  return found;
+}
+
 export const cleaningHandlerEntry: HandlerEntry = {
   commandNo: 410,
+  prompt(ctx) {
+    if (!checkCleaningEligible(ctx).ok) return null;
+    const found = findLaundry(ctx);
+    return found ? pickOne(found.name + "掉在地上……", [
+      { id: 0, label: "悄悄收起来" }, { id: 1, label: "放进洗衣篮" },
+    ]) : null;
+  },
   execCheck: (ctx) => {
     const r = checkCleaningEligible(ctx);
     return r.ok ? { ok: true } : { ok: false, reason: r.reason };
@@ -230,7 +258,7 @@ export const cleaningHandlerEntry: HandlerEntry = {
 
     // ERB 18-26: if the room isn't messy enough (below the master's
     // OSOUJI_LIMIT), the master won't bother — noop.
-    if (dirt < osoujiLimit(next.master)) {
+    if (dirt < osoujiLimit(next.master, next)) {
       return {
         state: next,
         events: [
@@ -250,11 +278,19 @@ export const cleaningHandlerEntry: HandlerEntry = {
       helperJoined && ctx.target > 0 ? next.charas[ctx.target] : undefined;
 
     // ERB 64: power = SWEEP_POWER_CALC(helper slot if joined, else 0).
-    const power = sweepPower(next.master, helper);
+    const power = sweepPower(next.master, helper, next);
 
     // ===== Sweep (ERB 67-68) =====
     const removed = sweepAmount(dirt, power);
     const severityBefore = dirtSeverity(dirt);
+    const original = allowOriginalEffects(next);
+    if (original) {
+      setTflag(next, TFLAG_ID.情緒上昇抑制, 1);
+      setTflag(next, TFLAG_ID.SELECTCOM的分岐, Number(helperJoined));
+      setTflag(next, TFLAG_ID.SOURCEなどに影響しないSELECTCOMの分岐, severityBefore);
+      const flags = next.charas[ctx.target]?.state.CFLAG;
+      if (flags?.[CFLAG_ID.同行] && !next.flagStore[FLAG_ID.時間停止]) flags[CFLAG_ID.同行]! += 20;
+    }
     setYogore(next, loc, dirt - removed);
 
     // ERB 77: `EX:MASTER:今日的掃除回数 += SWEEP_YOGORE` — accumulate today's
@@ -304,6 +340,13 @@ export const cleaningHandlerEntry: HandlerEntry = {
     // Collects ObservationEvents from applySourceCheck (may be STATE_DELTA /
     // STATUS_MESSAGE / etc.), spread into the result `events` array below.
     const sourceEvents: ObservationEvent[] = [];
+    const found = findLaundry(ctx);
+    if (found && ctx.promptAnswer?.kind === "pick_one" && [0, 1].includes(Number(ctx.promptAnswer.value))) {
+      const take = ctx.promptAnswer.value === 0;
+      if (take) acquirePants(next, found.owner, found.id);
+      sourceEvents.push({ kind: "NARRATION", timestamp: ctx.now(),
+        text: take ? "悄悄收起了" + found.name + "。" : "把" + found.name + "放进了洗衣篮。" });
+    }
     const targetChara = ctx.target > 0 ? next.charas[ctx.target] : undefined;
     if (targetChara && isShirahu(next, ctx.target)) {
       const 诶嘿嘿 = targetChara.state.CFLAG[CFLAG_ID.诶嘿嘿] ?? 0;
@@ -319,6 +362,7 @@ export const cleaningHandlerEntry: HandlerEntry = {
         // ERB 135: 征服 = 300 + 100*施虐属性.
         sources[SOURCE_ID.征服] =
           300 + 100 * (targetChara.state.ABL[ABL_ID.施虐属性] ?? 0);
+        if (original) setTflag(next, TFLAG_ID.信頼度管理, 3);
         const settled = applySourceCheck(next, ctx.target, sources, 0);
         sourceEvents.push(...settled.events);
       } else {
@@ -339,12 +383,13 @@ export const cleaningHandlerEntry: HandlerEntry = {
       }
     }
 
+    const place = inRoom(next, loc) === 0 ? "地面" : "房间";
     const tone =
       severityBefore >= 3
-        ? "把脏乱不堪的房间"
+        ? `把脏乱不堪的${place}`
         : severityBefore >= 1
-          ? "把房间"
-          : "把略显凌乱的房间";
+          ? `把${place}`
+          : `把略显凌乱的${place}`;
     const joinText = helperJoined ? "和%CALLNAME:TARGET%一起" : "";
     return {
       state: next,

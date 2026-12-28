@@ -15,6 +15,8 @@
  * draft.
  */
 
+import AsciiBackdrop from "../ascii/AsciiBackdrop.js";
+import OpeningChapter from "./OpeningChapter.js";
 import { useState } from "react";
 import { usePreGameStore } from "../../state/pre-game-store.js";
 import {
@@ -46,6 +48,7 @@ const SETUP_PAGES = [
 ] as const;
 
 export interface NewGameSetupProps {
+  initialPage?: "profile" | "talent";
   onNext: () => void;
   onBack: () => void;
 }
@@ -53,7 +56,7 @@ export interface NewGameSetupProps {
 export default function NewGameSetup(props: NewGameSetupProps) {
   const draft = usePreGameStore((s) => s.draft);
   const setDraft = usePreGameStore((s) => s.setDraft);
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(props.initialPage === "talent" ? SETUP_PAGES.length - 1 : 0);
   const page = SETUP_PAGES[pageIndex]!;
   const isFirstPage = pageIndex === 0;
   const isLastPage = pageIndex === SETUP_PAGES.length - 1;
@@ -86,17 +89,22 @@ export default function NewGameSetup(props: NewGameSetupProps) {
   };
 
   return (
-    <section className="pre-screen pre-screen--setup" data-testid="screen-newgame">
-      <IntroText lines={INTRO} testId="newgame-intro" />
-
+    <section className="pre-screen pre-screen--setup" data-page={page.id} data-testid="screen-newgame">
+      <OpeningChapter step={page.label} />
       {page.id === "profile" && (
-        <>
+        <div className="arrival">
+          <div className="arrival__art"><AsciiBackdrop sceneId="title-moonlit-approach" /></div>
+          <div className="arrival__voice">
+            <strong>◇ 八云紫</strong>
+            <IntroText lines={INTRO} testId="newgame-intro" />
+          </div>
           <div className="pre-screen__field" data-testid="newgame-page-profile">
             <h3 className="pre-screen__field-title">称呼</h3>
             <input
               className="pre-screen__input"
               data-testid="callname-input"
               value={draft.callName}
+              aria-label="称呼"
               maxLength={16}
               onChange={(e) => setDraft({ callName: e.target.value })}
               placeholder="主人公"
@@ -121,7 +129,7 @@ export default function NewGameSetup(props: NewGameSetupProps) {
               ))}
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {page.id === "ability" && (
@@ -133,6 +141,10 @@ export default function NewGameSetup(props: NewGameSetupProps) {
               return (
                 <div key={a.id} className="abl-row" data-testid="abl-row" data-abl={a.id}>
                   <span className="abl-row__name">{a.name}</span>
+                  <span aria-hidden="true" className="ability-marks">
+                    {Array.from({ length: ANATA_ABL_MAX }, (_, i) =>
+                      <span key={i} data-on={i < lv}>{i < lv ? "◆" : "◇"}</span>)}
+                  </span>
                   <button
                     type="button"
                     className="abl-row__step"
@@ -178,7 +190,7 @@ export default function NewGameSetup(props: NewGameSetupProps) {
           disabled={draft.callName.trim().length === 0}
           onClick={goNext}
         >
-          {isLastPage ? "确定，前往下一步 →" : `继续：${SETUP_PAGES[pageIndex + 1]?.label ?? ""} →`}
+          {isLastPage ? "继续：口上 →" : `继续：${SETUP_PAGES[pageIndex + 1]?.label ?? ""} →`}
         </button>
         <button type="button" data-testid="newgame-back" onClick={goBack}>
           {isFirstPage ? "返回标题" : "← 返回上一项"}

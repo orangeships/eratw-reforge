@@ -1,0 +1,13 @@
+{
+  "id": "moon-1009-room",
+  "location": "月之世界:清蘭宅",
+  "displayName": "月之世界 清蘭宅",
+  "intro": "月之世界:清蘭宅。",
+  "exits": [
+    {
+      "commandNo": 100025,
+      "toLocation": "月之世界:玉兎街",
+      "label": "前往 玉兎街"
+    }
+  ]
+}

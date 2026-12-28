@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-patchroom",
+  "location": "紅魔館:帕秋莉私室",
+  "displayName": "紅魔館 帕秋莉私室",
+  "intro": "大图书馆深处的帕秋莉私人室，魔导书堆积如山。",
+  "exits": [
+    {
+      "commandNo": 13043,
+      "toLocation": "紅魔館:図書館",
+      "label": "前往 図書館"
+    }
+  ]
+}

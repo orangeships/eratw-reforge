@@ -1,0 +1,18 @@
+{
+  "id": "reiten-kyakuman",
+  "location": "霊廟:客間",
+  "displayName": "霊廟 客間",
+  "intro": "接待客人的客間，炬燵上桌，茶香裊裊。",
+  "exits": [
+    {
+      "commandNo": 11091,
+      "toLocation": "霊廟:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 11093,
+      "toLocation": "霊廟:枯山水",
+      "label": "前往 枯山水"
+    }
+  ]
+}

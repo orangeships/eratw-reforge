@@ -1,0 +1,33 @@
+{
+  "id": "sanchou-834-room",
+  "location": "比那名居邸:比那名居邸土間",
+  "displayName": "比那名居邸 比那名居邸土間",
+  "intro": "比那名居邸:比那名居邸土間。",
+  "exits": [
+    {
+      "commandNo": 80095,
+      "toLocation": "比那名居邸:比那名居邸前",
+      "label": "前往 比那名居邸前"
+    },
+    {
+      "commandNo": 80096,
+      "toLocation": "比那名居邸:比那名居邸會客廳",
+      "label": "前往 比那名居邸會客廳"
+    },
+    {
+      "commandNo": 80097,
+      "toLocation": "比那名居邸:比那名居邸厨房",
+      "label": "前往 比那名居邸厨房"
+    },
+    {
+      "commandNo": 80098,
+      "toLocation": "比那名居邸:比那名居邸風呂",
+      "label": "前往 比那名居邸風呂"
+    },
+    {
+      "commandNo": 80099,
+      "toLocation": "比那名居邸:比那名居邸居間",
+      "label": "前往 比那名居邸居間"
+    }
+  ]
+}

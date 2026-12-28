@@ -1,0 +1,13 @@
+{
+  "id": "chitei-935-room",
+  "location": "旧都:情人旅館",
+  "displayName": "旧都 情人旅館",
+  "intro": "旧都:情人旅館。",
+  "exits": [
+    {
+      "commandNo": 90076,
+      "toLocation": "旧都:後街",
+      "label": "前往 後街"
+    }
+  ]
+}

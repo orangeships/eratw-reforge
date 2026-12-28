@@ -1,0 +1,10 @@
+{
+  "id": "shrine-small-warehouse",
+  "location": "神社:小的倉庫",
+  "displayName": "博麗神社 小的倉庫",
+  "intro": "神社内部的小仓库。这里是留琴在原始配置中的初期位置。",
+  "exits": [
+    { "commandNo": 10793, "toLocation": "神社:走廊", "label": "前往 走廊" }
+  ],
+  "backgroundImage": "scenes/shrine-small-warehouse.webp"
+}

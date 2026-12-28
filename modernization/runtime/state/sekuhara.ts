@@ -20,11 +20,6 @@
  *
  * **DEFERRED (documented, off-by-default in the trial slice):**
  *   - `MAGIC_DLC_大成功相关` 重做 branch (GET_SUCCESS_RATE line 8) — DLC.
- *   - TALENT terms not in our enum: 態度 / 目立ちたがり / 容易高潮 / 愛欲 /
- *     魅惑 / 謎之魅力 / 魅力, and `OTOKOGIRAI()` / `RELATION` — all 0 for a
- *     clean chara. Their arms are skipped (faithful: a fresh chara has them
- *     off), not silently dropped.
- *   - `TFLAG:幸運補正` — not modeled → 0.
  *   - `TFLAG:192` force arms (CASE 1/-1/-2) — resolver doesn't pass it; we
  *     always take CASE 0. `TFLAG:193 == -2 → RETURN -1` therefore never
  *     fires (it's the CASE -1 force-terminate artifact).
@@ -37,6 +32,10 @@
  */
 
 import type { CharaSlot, GameState } from "./game-state.js";
+import { getTflag, TFLAG_ID } from "./tflag.js";
+import { allowOriginalEffects } from "./original-effects.js";
+import { incompatiblePreference } from "./original-bond.js";
+import { relationOf } from "../world/relation.js";
 import {
   ABL_ID,
   CFLAG_ID,
@@ -57,47 +56,51 @@ const palam = (s: CharaSlot, id: number) => s.state.PALAM[id] ?? 0;
  * `CHARA` defaulting to the target. Returns the success-rate used by the
  * セクハラ outcome roll (`LOCAL:1 = MIN(109, 90 + rate/5)`).
  *
- * Ports every term our enum can read; the unimported TALENT arms are
- * skipped (a clean chara has them off, so this is faithful). `RELATION`,
- * `OTOKOGIRAI`, the player 魅惑/魅力 cluster, and `TFLAG:幸運補正` defer
- * to 0. Floor 0 (ERB line 84-85).
+ * An explicit offline state supplies the full COMMON_J modifiers. Callers
+ * without a session, and AI sessions, retain the previous calculation.
  */
-export function getSuccessRate(t: CharaSlot, master: CharaSlot): number {
+export function getSuccessRate(t: CharaSlot, master: CharaSlot, state?: GameState): number {
+  const original = state && allowOriginalEffects(state);
   let local = 0;
   // 親密 (line 11).
   local += Math.min(abl(t, ABL_ID.親密), 10) * 5;
   // 恭順 PALAM level (line 13).
   local += palamLevel(palam(t, PALAM_ID.恭順), 5) * 3;
-  // 態度 (line 16) — TALENT not imported → 0.
+  if (original) local -= talent(t, TALENT_ID.態度) * 5;
   // 胆量 (line 18).
   if (talent(t, TALENT_ID.胆量) > 0) local -= 5;
   // 自尊心 (lines 22-26).
   if (talent(t, TALENT_ID.自尊心) > 0) local -= 15;
   else if (talent(t, TALENT_ID.自尊心) < 0) local += 5;
-  // 目立ちたがり (line 28) — not imported → 0.
+  if (original && talent(t, TALENT_ID.目立ちたがり)) local += 2;
   // 自己愛 (line 31) — 圧抑.
   if (talent(t, TALENT_ID.自己愛) < 0) local -= 10;
   // 抵抗 (line 34).
   if (talent(t, TALENT_ID.抵抗)) local -= 10;
-  // 容易高潮 (line 37) — not imported → 0.
-  // OTOKOGIRAI (line 40) — not imported → 0.
+  if (original && talent(t, TALENT_ID.容易高潮)) local += 10;
+  if (original && incompatiblePreference(t, master)) local -= 7;
   // 心情 (line 43).
   local += talent(t, TALENT_ID.心情) * 15;
-  // PLAYER 魅惑/謎之魅力/魅力 (lines 47-53) — not imported → 0.
-  // RELATION (lines 56-69) — not imported → 0.
+  if (original) {
+    for (const id of [TALENT_ID.魅惑, TALENT_ID.謎之魅力, TALENT_ID.魅力]) {
+      if (talent(master, id)) local += 6;
+    }
+    const relation = relationOf(t.charaNum, master.charaNum);
+    if (relation > 0) local += relation < 30 ? -10 : relation < 70 ? -6 : relation < 100 ? -3
+      : relation < 130 ? 3 : relation < 170 ? 6 : 10;
+  }
   // 好感度 (line 72).
   local += Math.min(Math.trunc(cflag(t, CFLAG_ID.好感度) / 200), 50);
   // 信頼度 (line 74).
   local += Math.min(Math.trunc(cflag(t, CFLAG_ID.信頼度) / 20), 50);
-  // 思慕 || 愛欲 (line 77) — 愛欲 not imported; 思慕 modeled.
-  if (talent(t, TALENT_ID.思慕)) local += 20;
+  if (talent(t, TALENT_ID.思慕) || (original && talent(t, TALENT_ID.愛欲))) local += 20;
   // 恋慕 (line 80).
   if (talent(t, TALENT_ID.恋慕)) local += 40;
   // 地位差 (line 82): (CFLAG:MASTER:310 - CFLAG:CHARA:310) / 500.
   local += Math.trunc(
     (cflag(master, CFLAG_ID.地位) - cflag(t, CFLAG_ID.地位)) / 500,
   );
-  // TFLAG:幸運補正 (line 83) — not modeled → 0.
+  if (original) local += getTflag(state, TFLAG_ID.幸運補正) * 20;
   if (local < 0) local = 0;
   return local;
 }

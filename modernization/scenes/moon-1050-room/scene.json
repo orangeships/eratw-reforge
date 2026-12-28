@@ -1,0 +1,28 @@
+{
+  "id": "moon-1050-room",
+  "location": "哆来咪宅:哆来咪宅・居間",
+  "displayName": "哆来咪宅 哆来咪宅・居間",
+  "intro": "哆来咪宅:哆来咪宅・居間。",
+  "exits": [
+    {
+      "commandNo": 100083,
+      "toLocation": "月之世界",
+      "label": "前往 槐安通路"
+    },
+    {
+      "commandNo": 100084,
+      "toLocation": "哆来咪宅:哆来咪宅・寝室",
+      "label": "前往 哆来咪宅・寝室"
+    },
+    {
+      "commandNo": 100085,
+      "toLocation": "哆来咪宅:哆来咪宅・倉庫",
+      "label": "前往 哆来咪宅・倉庫"
+    },
+    {
+      "commandNo": 100086,
+      "toLocation": "哆来咪宅:哆来咪宅・洗面所",
+      "label": "前往 哆来咪宅・洗面所"
+    }
+  ]
+}

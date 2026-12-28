@@ -1,0 +1,23 @@
+{
+  "id": "reiten-doma",
+  "location": "命蓮寺:土間",
+  "displayName": "命蓮寺 土間",
+  "intro": "鋪著石板的土間走廊，連接著寺內各個房間。",
+  "exits": [
+    {
+      "commandNo": 11010,
+      "toLocation": "命蓮寺:境内",
+      "label": "前往 境内"
+    },
+    {
+      "commandNo": 11027,
+      "toLocation": "命蓮寺:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 11029,
+      "toLocation": "命蓮寺:風呂",
+      "label": "前往 風呂"
+    }
+  ]
+}

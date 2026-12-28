@@ -1,0 +1,24 @@
+﻿{
+  "id": "shrine-kitchen",
+  "location": "神社:厨房",
+  "displayName": "博麗神社 厨房",
+  "intro": "灶台擦得干净。茶壶搁在炉子上。",
+  "exits": [
+    {
+      "commandNo": 10723,
+      "toLocation": "神社:土間",
+      "label": "前往 土間"
+    },
+    {
+      "commandNo": 10725,
+      "toLocation": "神社:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 10724,
+      "toLocation": "神社:走廊",
+      "label": "前往 走廊"
+    }
+  ],
+  "backgroundImage": "scenes/shrine-kitchen.webp"
+}

@@ -1,0 +1,49 @@
+{
+  "id": "shrine-keidai",
+  "location": "神社:境内",
+  "displayName": "博麗神社 境内",
+  "intro": "铺着砂砾的广场。扫帚靠在墙边。",
+  "exits": [
+    {
+      "commandNo": 10739,
+      "toLocation": "神社:鳥居",
+      "label": "前往 鳥居"
+    },
+    {
+      "commandNo": 10714,
+      "toLocation": "神社:賽銭箱",
+      "label": "前往 賽銭箱"
+    },
+    {
+      "commandNo": 10741,
+      "toLocation": "神社:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 10758,
+      "toLocation": "神社:阿吽の棲家",
+      "label": "前往 阿吽の棲家"
+    },
+    {
+      "commandNo": 10760,
+      "toLocation": "神社:庫房",
+      "label": "前往 庫房"
+    },
+    {
+      "commandNo": 10770,
+      "toLocation": "神社:守矢神社分社",
+      "label": "前往 守矢神社分社"
+    },
+    {
+      "commandNo": 10795,
+      "toLocation": "神社:手水舎",
+      "label": "前往 手水舎"
+    },
+    {
+      "commandNo": 10799,
+      "toLocation": "神社:破舊小屋",
+      "label": "前往 破舊小屋"
+    }
+  ],
+  "backgroundImage": "scenes/shrine-keidai.webp"
+}

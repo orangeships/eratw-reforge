@@ -1,3 +1,5 @@
+import { lifeClues } from "../../../modernization/runtime/world/daily-life.js";
+import { lifeOutcomes } from "../../../modernization/runtime/world/life-history.js";
 /**
  * Ex_COM display panels (能力显示 / 能力显示(主角) / 日历 / 污渍显示).
  *
@@ -13,7 +15,9 @@
  * needs an item-id→name table; 外出 needs the out-of-shrine locations built.
  * Those render as disabled buttons with a reason, not fake actions.
  */
+import CharacterFace from "./CharacterFace.js";
 import type { BanquetEventInstance, GameState } from "../../../modernization/runtime/state/index.js";
+import { StatMeter } from "./ascii/AsciiEffects.js";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import NarrativeStatusPanel from "../ai/NarrativeStatusPanel.js";
@@ -25,7 +29,7 @@ import {
   fermentDays,
   fermentTarget,
 } from "../../../modernization/runtime/state/brewing.js";
-import itemsBundle from "./items.bundle.json";
+import InventoryPanel from "./InventoryPanel.js";
 import {
   getNamedStat,
   getRelationStat,
@@ -100,26 +104,9 @@ function AbilityView({ slot, name, isTarget, abilityGrid }: { slot: Slot; name: 
         <div className="excom-panel__subtitle">能力等级</div>
         <ExComAbilityGrid grid={abilityGrid} />
       </div>
-      {NAMED_STAT_KEYS.map((label) => {
-        const { value, max } = getNamedStat(slot, label);
-        const fill = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-        return (
-          <div key={label} className="excom-panel__statline">
-            <span className="excom-panel__statlabel">{label}</span>
-            <span
-              className="excom-panel__bar"
-              role="progressbar"
-              aria-label={label}
-              aria-valuemin={0}
-              aria-valuemax={Math.max(0, max)}
-              aria-valuenow={Math.max(0, value)}
-            >
-              <span className="excom-panel__bar-fill" style={{ width: `${fill}%` }} />
-            </span>
-            <span className="excom-panel__statnum">{value}/{max}</span>
-          </div>
-        );
-      })}
+      {NAMED_STAT_KEYS.map(label => (
+        <StatMeter key={label} label={label} {...getNamedStat(slot, label)} cells={40} />
+      ))}
 
       {isTarget && (
         <div className="excom-panel__relations">
@@ -188,6 +175,17 @@ export function CalendarDetails({ state, onCancelAppointment }: { state: GameSta
           </div>
         ))}
       </dl>
+      <details className="excom-panel__life" data-testid="calendar-life">
+        <summary>乡间见闻　·　事件线索与足迹</summary>
+        <div className="excom-panel__subtitle">回家歇息或外出时，有机会遇到这些事</div>
+        {lifeClues(state).map(line => <p key={line}>◇　{line}</p>)}
+        {!!state.lifeHistory?.length && <>
+          <div className="excom-panel__subtitle">近来的足迹</div>
+          {state.lifeHistory.slice().reverse().map((m, i) => (
+            <p key={i}>第 {m.day + 1} 天　{m.partner ? state.charas[m.partner]?.callName : ""}　{lifeOutcomes[m.outcome]}</p>
+          ))}
+        </>}
+      </details>
       <div className="excom-panel__subtitle">未来七日</div>
       <div className="excom-panel__calendar-wrap" data-testid="excom-calendar-upcoming">
         <table className="excom-panel__calendar-table">
@@ -313,11 +311,6 @@ function LivingView({ state }: { state: GameState }) {
   const target = fermentTarget(ferment);
   const days = fermentDays(ferment);
   const known = Object.keys(state.brewKnown ?? {}).length;
-  const names = (itemsBundle as { byId: Record<string, { name?: string } | undefined> }).byId;
-  const owned = Object.entries(state.items ?? {})
-    .map(([id, count]) => ({ id: Number(id), count, name: names[id]?.name ?? `未命名道具 #${id}` }))
-    .filter((item) => item.count > 0)
-    .sort((a, b) => a.id - b.id);
 
   return (
     <div className="excom-panel__living" data-testid="excom-living-body">
@@ -342,15 +335,11 @@ function LivingView({ state }: { state: GameState }) {
       </section>
       <section>
         <div className="excom-panel__subtitle">持有道具</div>
-        {owned.length > 0 ? (
-          <div className="excom-panel__items">
-            {owned.map((item) => <div key={item.id}><span>{item.name}</span><span>×{item.count}</span></div>)}
-          </div>
-        ) : <p className="excom-panel__note">当前没有持有道具。</p>}
+        <InventoryPanel state={state} />
       </section>
       <section className="excom-panel__deferred" aria-disabled="true">
         <div className="excom-panel__subtitle">原版栏目（待建模）</div>
-        <div>□ 保温容器与鲜度提示　□ 酒虫迁移　□ 道具分类筛选　□ 配方图鉴详情</div>
+        <div>□ 酒虫迁移　□ 配方图鉴详情</div>
       </section>
     </div>
   );
@@ -386,6 +375,7 @@ function WhereaboutsView({ state, onTrackChara }: { state: GameState; onTrackCha
             onClick={() => onTrackChara?.(row.charaNum)}
             disabled={!onTrackChara}
           >
+            <span className="whereabouts__face" aria-hidden="true"><CharacterFace state={state} charaNum={row.charaNum} size={36} /></span>
             <span className={row.resident ? "whereabouts__name whereabouts__name--resident" : "whereabouts__name"}>{row.name}</span>
             <span className="whereabouts__mark">{row.commissionMark}</span>
             <span className={row.heart ? "whereabouts__heart" : "whereabouts__dim"}>{row.heart ? "♥" : "·"}</span>
@@ -419,12 +409,14 @@ const TITLES: Record<ExComTool, string> = {
   yogore: "污渍显示",
   living: "生活与物品",
   whereabouts: "所在地察觉",
-  "l3-status": "L3 剧情状态 / 调试",
+  "l3-status": "故事手记",
 };
 
 export default function ExComPanel({
   state,
   tool,
+  onStartPlay,
+  onStartTable,
   target,
   onClose,
   onTrackChara,
@@ -432,6 +424,8 @@ export default function ExComPanel({
 }: {
   state: GameState;
   tool: ExComTool;
+  onStartPlay?: () => void;
+  onStartTable?: () => void;
   /** charaNum for ability-target. */
   target?: number;
   onClose: () => void;
@@ -449,7 +443,7 @@ export default function ExComPanel({
       <p className="excom-panel__note" data-testid="excom-no-target">未选择对象。</p>
     );
   } else if (tool === "l3-status") {
-    body = <NarrativeStatusPanel state={state} />;
+    body = <NarrativeStatusPanel state={state} onStartTable={onStartTable} onStartPlay={onStartPlay} />;
   } else if (tool === "calendar") {
     body = <CalendarDetails state={state} onCancelAppointment={onCancelAppointment} />;
   } else if (tool === "yogore") {

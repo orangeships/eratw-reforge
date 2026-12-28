@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-708-room",
+  "location": "妖怪之山・山麓:大蛤蟆之池",
+  "displayName": "妖怪之山・山麓 大蛤蟆之池",
+  "intro": "妖怪之山・山麓:大蛤蟆之池。",
+  "exits": [
+    {
+      "commandNo": 70034,
+      "toLocation": "妖怪之山・山麓:山道・分岐点",
+      "label": "前往 山道・分岐点"
+    }
+  ]
+}

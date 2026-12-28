@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-761-room",
+  "location": "浅间净秽山:浴室",
+  "displayName": "浅间净秽山 浴室",
+  "intro": "浅间净秽山:浴室。",
+  "exits": [
+    {
+      "commandNo": 70134,
+      "toLocation": "浅间净秽山:四季竖穴",
+      "label": "前往 四季竖穴"
+    }
+  ]
+}

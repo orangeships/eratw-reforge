@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-754-room",
+  "location": "浅间净秽山:空房间(P754)",
+  "displayName": "浅间净秽山 空房间(P754)",
+  "intro": "浅间净秽山:空房间(P754)。",
+  "exits": [
+    {
+      "commandNo": 70122,
+      "toLocation": "浅间净秽山:四季竖穴",
+      "label": "前往 四季竖穴"
+    }
+  ]
+}

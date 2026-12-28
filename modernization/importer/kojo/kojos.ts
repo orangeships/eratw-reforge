@@ -41,13 +41,6 @@ const KOJO_RE = /^M_KOJO_(K\d+(?:_\d+)*|KX)_(.+)\.(?:ERB|erb)$/i;
 const CHARA_DIR_RE = /^(\d+)\s+(.+?)(?:\s+\[([^\]]+)\])?$/;
 const AT_RE = /^@([^\s(,;]+)/;
 
-/** Strip a trailing `;...` comment + surrounding whitespace. */
-function trimComment(line: string): string {
-  const semi = line.indexOf(";");
-  const out = semi >= 0 ? line.slice(0, semi) : line;
-  return out.replace(/\s+$/, "").replace(/^\s+/, "");
-}
-
 /**
  * Parse a chara dir name like `001 Reimu [霊夢]` or `159 先代`.
  * Returns `null` if the dir name doesn't start with a 1+ digit number —

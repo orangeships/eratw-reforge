@@ -234,6 +234,9 @@ export {
   danmakuBossMeterVisible,
   danmakuPhaseCount,
   danmakuPhaseLabel,
+  danmakuTrainingFrames,
+  danmakuTwinOffset,
+  danmakuConfigForCommand,
   DANMAKU_PATTERNS,
   isRealtimeDanmakuTarget,
   patternForTarget,
@@ -343,8 +346,11 @@ export {
 export {
   resolveKojoNode,
   resolveKojoNodeDetailed,
+  resolveEventNode,
   resolveKojoFunctionDetailed,
   resolveKojoNodeWithChoices,
+  resolveMinigameKojoNode,
+  resolveDanmakuKojoNode,
   hasActionableKojoNode,
 } from "./kojo/static-router.js";
 export { applyKojoEffects } from "./kojo/effects.js";
@@ -379,7 +385,7 @@ export {
   type RebellionMarkLevel,
 } from "./kojo/mark-kojo.js";
 export { palamKojoKey } from "./kojo/palam-kojo.js";
-export { iraiKojoSelectorKeys, mergeIraiKojoResolutions } from "./kojo/irai-kojo.js";
+export { iraiKojoSelectorKeys, mergeIraiKojoResolutions, resolveIraiNodeDetailed } from "./kojo/irai-kojo.js";
 export { isKojoAiFallbackEligible } from "./kojo/ai-fallback.js";
 export {
   createNativeDialogueRouter,

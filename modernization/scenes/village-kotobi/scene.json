@@ -1,0 +1,23 @@
+{
+  "id": "village-kotobi",
+  "location": "人間之里:小兎姫私室",
+  "displayName": "人間之里 小兎姫私室",
+  "intro": "警察署内的小兔姬私室，档案柜靠墙排列。",
+  "exits": [
+    {
+      "commandNo": 12066,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    },
+    {
+      "commandNo": 12080,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    },
+    {
+      "commandNo": 12130,
+      "toLocation": "人間之里:警察署",
+      "label": "前往 警察署"
+    }
+  ]
+}

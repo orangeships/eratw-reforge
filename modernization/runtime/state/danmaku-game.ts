@@ -1,12 +1,16 @@
 /** Fixed-step, browser-safe danmaku simulation for the full-screen battle. */
+import { SHRINE_PATTERNS, spawnShrinePattern } from "./danmaku-shrine.js";
+import { DANMAKU_COUNTER_TSP, DANMAKU_EVASION_TSP, danmakuAssist, danmakuShotDamage, isDanmakuTimeAssist, type DanmakuLoadout } from "./danmaku-loadout.js";
+
 export type DanmakuMode = "training" | "duel";
-export interface BattleInput { up: boolean; down: boolean; left: boolean; right: boolean; focus: boolean; }
+export interface BattleInput { up: boolean; down: boolean; left: boolean; right: boolean; focus: boolean; burst?: boolean; }
 export const EMPTY_BATTLE_INPUT: BattleInput = { up: false, down: false, left: false, right: false, focus: false };
 
 export type DanmakuBulletShape = "orb" | "needle" | "diamond" | "petal";
 export type DanmakuBulletBehavior = "linear" | "aunn-bend" | "aunn-dog" | "spiral";
-export type DanmakuPattern = "training" | "aunn" | "suika";
+export type DanmakuPattern = "training" | "aunn" | "suika" | keyof typeof SHRINE_PATTERNS;
 export type DanmakuEmitterKind =
+  | "shrine"
   | "aunn-bend"
   | "aunn-dog"
   | "aunn-cross"
@@ -56,16 +60,31 @@ export interface DanmakuBattleState {
   emitters: DanmakuEmitter[];
   shots: DanmakuShot[];
   grazes: number;
+  /** Derived only from replayed frames, independent of automatic bombs. */
+  spirit: number;
+  bursts: number;
+  lastBurstFrame?: number;
   hits: number;
   autoBombs: number;
+  tspSpent: number;
   gravityStrength: number;
   status: "active" | "victory" | "defeat" | "complete";
 }
-export interface DanmakuBattleConfig { mode: DanmakuMode; target: number; targetName: string; pattern: DanmakuPattern; seed: number; }
+export interface DanmakuBattleConfig {
+  mode: DanmakuMode; target: number; targetName: string; pattern: DanmakuPattern; seed: number;
+  /** Snapshot per shot. Absent on pre-shrine replays, which keep their original balance. */
+  attackPower?: number;
+  trainingPhase?: DanmakuBattleState["phase"];
+  loadout?: DanmakuLoadout;
+  assistTsp?: number;
+  assistOpponentAbility?: number;
+  /** Suwako's permanent item. Realtime B power maps to invulnerability duration. */
+  bombBoost?: boolean;
+}
 export interface DanmakuBattleKojoLine { text: string; }
 /** Frame state is a deterministic projection of config + inputFrames. */
 export interface DanmakuBattleSession { id: string; commandNo: 411 | 480; config: DanmakuBattleConfig; startedAtTick: number; inputFrames: BattleInput[]; kojoLines?: DanmakuBattleKojoLine[]; }
-export interface DanmakuStepEvent { kind: "graze" | "hit" | "auto-bomb" | "phase" | "end"; }
+export interface DanmakuStepEvent { kind: "burst" | "graze" | "hit" | "auto-bomb" | "phase" | "end"; }
 
 const WIDTH = 480;
 const HEIGHT = 640;
@@ -97,6 +116,7 @@ export interface DanmakuPatternDefinition {
  * grammars here and only add a new emitter implementation when their motion
  * genuinely cannot be expressed by an existing one. */
 export const DANMAKU_PATTERNS: Readonly<Record<DanmakuPattern, DanmakuPatternDefinition>> = {
+  ...SHRINE_PATTERNS,
   training: {
     id: "training",
     bossHp: 1,
@@ -146,11 +166,28 @@ export function danmakuBossMeterVisible(state: DanmakuBattleState, config: Danma
   return !phaseDefinition(state, config).hideBossMeter;
 }
 
-export function patternForTarget(target: number, mode: DanmakuMode): DanmakuBattleConfig["pattern"] {
-  return mode === "training" ? "training" : target === 120 ? "aunn" : target === 10 ? "suika" : "training";
+const opponents = new Map<number, DanmakuPattern>();
+for (const { id, target } of Object.values(DANMAKU_PATTERNS)) {
+  if (target !== undefined) opponents.set(target, id);
 }
 
-export function isRealtimeDanmakuTarget(target: number): boolean { return target === 10 || target === 120; }
+export function patternForTarget(target: number, _mode: DanmakuMode): DanmakuBattleConfig["pattern"] {
+  return opponents.get(target) ?? "training";
+}
+
+export function isRealtimeDanmakuTarget(target: number): boolean { return opponents.has(target); }
+
+export function danmakuTrainingFrames(config: DanmakuBattleConfig): number {
+  return config.pattern === "training" ? 600 : 1800;
+}
+
+/** The two portraits, their emissions and both hit circles share one separation. */
+export function danmakuTwinOffset(state: DanmakuBattleState, config: DanmakuBattleConfig): number {
+  if (config.pattern !== "aunn" || state.phase < 3) return 0;
+  if (config.attackPower === undefined || config.mode === "training" || state.phase === 4) return 68;
+  const t = Math.min(1, state.phaseFrame / 24);
+  return 68 * t * t * (3 - 2 * t);
+}
 
 export function danmakuPhaseCount(config: DanmakuBattleConfig): 2 | 4 {
   return patternDefinition(config).phases.length as 2 | 4;
@@ -158,7 +195,11 @@ export function danmakuPhaseCount(config: DanmakuBattleConfig): 2 | 4 {
 
 export function createDanmakuBattleState(config: DanmakuBattleConfig): DanmakuBattleState {
   const training = config.mode === "training";
-  const hp = training ? 1 : patternDefinition(config).bossHp;
+  const definition = patternDefinition(config);
+  const targeted = training && config.pattern !== "training";
+  const fullHp = config.attackPower === undefined ? definition.bossHp
+    : config.pattern === "aunn" ? 7200 : config.pattern === "suika" ? 8800 : definition.bossHp;
+  const hp = !training ? fullHp : targeted ? fullHp / definition.phases.length : config.attackPower === undefined ? 1 : 1080;
   return {
     frame: 0,
     phaseFrame: 0,
@@ -166,22 +207,25 @@ export function createDanmakuBattleState(config: DanmakuBattleConfig): DanmakuBa
     playerY: HEIGHT - 80,
     playerHp: 100,
     playerMaxHp: 100,
-    playerLives: training ? 99 : 3,
-    bombs: training ? 0 : 2,
+    playerLives: training ? 99 : 3 + (config.loadout?.assistItem === 856 ? 1 : 0),
+    bombs: training ? 0 : 2 + (config.loadout?.assistItem === 857 ? 1 : 0),
     invulnerableFrames: 120,
     bossInvulnerableFrames: 0,
     bossX: WIDTH / 2,
-    bossY: 108,
+    bossY: config.pattern === "suika" && config.attackPower !== undefined ? 152 : 108,
     bossHp: hp,
     bossMaxHp: hp,
-    phase: 1,
+    phase: targeted ? config.trainingPhase ?? 1 : 1,
     bullets: [],
     lasers: [],
     emitters: [],
     shots: [],
     grazes: 0,
+    spirit: 0,
+    bursts: 0,
     hits: 0,
     autoBombs: 0,
+    tspSpent: 0,
     gravityStrength: 0,
     status: "active",
   };
@@ -337,11 +381,12 @@ function spawnSuikaHeavy(state: DanmakuBattleState): DanmakuBullet[] {
 type EmitterSpawner = (state: DanmakuBattleState, config: DanmakuBattleConfig) => DanmakuBullet[];
 
 const EMITTER_SPAWNERS: Readonly<Record<DanmakuEmitterKind, EmitterSpawner>> = {
-  "aunn-bend": (state, config) => spawnAunnNormalOne(state, config.mode === "training"),
-  "aunn-dog": (state, config) => spawnAunnDogWalk(state, config.mode === "training", config.seed),
-  "aunn-cross": (state) => [
-    ...spawnAunnCrossWeb(state, -68, 0),
-    ...spawnAunnCrossWeb(state, 68, 40),
+  "shrine": (state, config) => spawnShrinePattern(state, config, makeBullet),
+  "aunn-bend": (state, config) => spawnAunnNormalOne(state, config.pattern === "training"),
+  "aunn-dog": (state, config) => spawnAunnDogWalk(state, config.pattern === "training", config.seed),
+  "aunn-cross": (state, config) => [
+    ...spawnAunnCrossWeb(state, -danmakuTwinOffset(state, config), 0),
+    ...spawnAunnCrossWeb(state, danmakuTwinOffset(state, config), 40),
   ],
   "aunn-cluster": (state) => [
     ...spawnAunnTopClusters(state, -68, 0),
@@ -353,7 +398,11 @@ const EMITTER_SPAWNERS: Readonly<Record<DanmakuEmitterKind, EmitterSpawner>> = {
 };
 
 function spawnPattern(state: DanmakuBattleState, config: DanmakuBattleConfig): DanmakuBullet[] {
-  return phaseDefinition(state, config).emitters.flatMap((kind) => EMITTER_SPAWNERS[kind](state, config));
+  const bullets = phaseDefinition(state, config).emitters.flatMap((kind) => EMITTER_SPAWNERS[kind](state, config));
+  if (config.attackPower !== undefined && (config.pattern === "aunn" || config.pattern === "suika")) {
+    bullets.push(...spawnShrinePattern(state, config, makeBullet));
+  }
+  return bullets;
 }
 
 function updateBullet(bullet: DanmakuBullet, playerX: number, playerY: number): void {
@@ -433,9 +482,9 @@ export function stepDanmakuBattle(
     next.bossX = WIDTH / 2 + Math.sin(next.frame / 97) * 5;
     next.bossY = 152 + Math.sin(next.frame / 61) * 5;
   } else {
-    const bossRange = next.phase === 4 ? 42 : 64;
-    next.bossX = WIDTH / 2 + Math.sin(next.frame / 82) * bossRange;
-    next.bossY = 108 + Math.sin(next.frame / 53) * (next.phase === 4 ? 8 : 14);
+    const finalBlend = next.phase !== 4 ? 0 : config.attackPower === undefined ? 1 : Math.min(1, next.phaseFrame / 45);
+    next.bossX = WIDTH / 2 + Math.sin(next.frame / 82) * (64 - 22 * finalBlend);
+    next.bossY = 108 + Math.sin(next.frame / 53) * (14 - 6 * finalBlend);
   }
 
   const activePhase = phaseDefinition(next, config);
@@ -449,21 +498,33 @@ export function stepDanmakuBattle(
     next.playerY = Math.max(PLAYER_RADIUS, Math.min(HEIGHT - PLAYER_RADIUS, next.playerY + gy / distance * pull));
   }
 
-  if (next.frame % 5 === 0) {
-    next.shots.push({ id: next.frame * 2, x: next.playerX - 5, y: next.playerY - 13, vy: -11, damage: 6 });
-    next.shots.push({ id: next.frame * 2 + 1, x: next.playerX + 5, y: next.playerY - 13, vy: -11, damage: 6 });
+  if (next.frame % (danmakuAssist(config.loadout?.assistItem)?.shotInterval ?? 5) === 0) {
+    const damage = danmakuShotDamage(config.attackPower ?? 6, config.loadout);
+    next.shots.push({ id: next.frame * 2, x: next.playerX - 5, y: next.playerY - 13, vy: -11, damage });
+    next.shots.push({ id: next.frame * 2 + 1, x: next.playerX + 5, y: next.playerY - 13, vy: -11, damage });
   }
   const keptShots: DanmakuShot[] = [];
+  // Legacy saves used the midpoint even when the portraits had separated.
+  const offset = config.attackPower === undefined ? 0 : danmakuTwinOffset(next, config);
   for (const shot of next.shots) {
     shot.y += shot.vy;
     if (shot.y < -20) continue;
-    if (Math.hypot(shot.x - next.bossX, shot.y - next.bossY) <= 36) {
-      if (config.mode === "duel" && next.bossInvulnerableFrames === 0) next.bossHp = Math.max(0, next.bossHp - shot.damage);
+    if (Math.hypot(Math.abs(shot.x - next.bossX) - offset, shot.y - next.bossY) <= 36) {
+      if ((config.mode === "duel" || config.attackPower !== undefined) && next.bossInvulnerableFrames === 0) {
+        next.bossHp = Math.max(0, next.bossHp - shot.damage);
+      }
       continue;
     }
     keptShots.push(shot);
   }
   next.shots = keptShots;
+
+  // Shots are resolved first. A cleared card cannot also kill the player or
+  // emit a second end event from a projectile on the same frame.
+  if (next.bossHp <= 0) {
+    next.status = config.mode === "duel" ? "victory" : "complete";
+    return { state: next, events: [{ kind: "end" }] };
+  }
 
   if (config.mode === "duel") {
     const phase = desiredPhase(next, config);
@@ -490,6 +551,14 @@ export function stepDanmakuBattle(
   // laser points every frame. The twin Aunn pattern now uses only dodgeable
   // entity bullets, so the expensive dividing beams are intentionally gone.
   next.lasers = [];
+  if (input.burst && next.spirit >= 100) {
+    next.bullets = [];
+    next.spirit = 0;
+    next.bursts++;
+    next.lastBurstFrame = next.frame;
+    next.invulnerableFrames = Math.max(config.bombBoost ? 99 : 90, next.invulnerableFrames);
+    events.push({ kind: "burst" });
+  }
   let hit = false;
   const keptBullets: DanmakuBullet[] = [];
   for (const bullet of next.bullets) {
@@ -501,6 +570,7 @@ export function stepDanmakuBattle(
     else if (!bullet.grazed && distance <= bullet.radius + GRAZE_RADIUS) {
       bullet.grazed = true;
       next.grazes += 1;
+      next.spirit = Math.min(100, next.spirit + 4);
       events.push({ kind: "graze" });
     }
     keptBullets.push(bullet);
@@ -517,7 +587,29 @@ export function stepDanmakuBattle(
 
   if (hit) {
     next.hits += 1;
-    next.playerHp = Math.max(0, next.playerHp - (config.mode === "training" ? 25 : 40));
+    const baseDamage = config.mode === "training" ? 25 : config.attackPower === undefined ? 40 : 50;
+    const item = config.loadout?.assistItem;
+    let hitDamage = item === 855 ? Math.trunc(baseDamage * 0.8) : baseDamage;
+    if (isDanmakuTimeAssist(item) && (config.assistTsp ?? 0) - next.tspSpent >= DANMAKU_EVASION_TSP) {
+      next.tspSpent += DANMAKU_EVASION_TSP;
+      if (item === 871 && (config.assistTsp ?? 0) - next.tspSpent >= DANMAKU_COUNTER_TSP) {
+        next.tspSpent += DANMAKU_COUNTER_TSP;
+        // Preserve DANMAKU's opponent-strength counter condition on fixed-step replay.
+        const roll = Math.abs(Math.trunc(config.seed + next.frame)) % 3;
+        if (roll + 4 >= (config.assistOpponentAbility ?? 0)) {
+          next.bossHp = Math.max(0, next.bossHp - next.bossMaxHp / danmakuPhaseCount(config));
+          if (next.bossHp === 0) {
+            next.status = "victory";
+            events.push({ kind: "end" });
+            return { state: next, events };
+          }
+        }
+        hitDamage = 0;
+      } else {
+        hitDamage = Math.trunc(baseDamage / 2);
+      }
+    }
+    next.playerHp = Math.max(0, next.playerHp - hitDamage);
     next.invulnerableFrames = 45;
     events.push({ kind: "hit" });
     if (next.playerHp <= 0) {
@@ -530,7 +622,7 @@ export function stepDanmakuBattle(
         next.bombs -= 1;
         next.autoBombs += 1;
         next.playerHp = next.playerMaxHp;
-        next.invulnerableFrames = 150;
+        next.invulnerableFrames = config.bombBoost ? 165 : 150;
         next.bullets = [];
         next.lasers = [];
         events.push({ kind: "auto-bomb" });
@@ -546,11 +638,8 @@ export function stepDanmakuBattle(
     }
   }
 
-  if (config.mode === "training" && next.frame >= 60 * 10) {
+  if (config.mode === "training" && next.frame >= danmakuTrainingFrames(config)) {
     next.status = "complete";
-    events.push({ kind: "end" });
-  } else if (config.mode === "duel" && next.bossHp <= 0) {
-    next.status = "victory";
     events.push({ kind: "end" });
   }
 

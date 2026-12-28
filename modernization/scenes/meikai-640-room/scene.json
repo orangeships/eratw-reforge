@@ -1,0 +1,18 @@
+{
+  "id": "meikai-640-room",
+  "location": "畜生界:異界の関所",
+  "displayName": "畜生界 異界の関所",
+  "intro": "畜生界:異界の関所。",
+  "exits": [
+    {
+      "commandNo": 60106,
+      "toLocation": "畜生界:畜生界大都市",
+      "label": "前往 畜生界大都市"
+    },
+    {
+      "commandNo": 60107,
+      "toLocation": "彼岸:彼岸",
+      "label": "前往 彼岸"
+    }
+  ]
+}

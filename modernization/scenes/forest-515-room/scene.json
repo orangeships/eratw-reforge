@@ -1,0 +1,18 @@
+{
+  "id": "forest-515-room",
+  "location": "魔理沙宅:魔理沙宅・倉庫",
+  "displayName": "魔理沙宅 魔理沙宅・倉庫",
+  "intro": "魔理沙宅:魔理沙宅・倉庫。",
+  "exits": [
+    {
+      "commandNo": 50035,
+      "toLocation": "魔法之森:岔道",
+      "label": "前往 岔道"
+    },
+    {
+      "commandNo": 50036,
+      "toLocation": "魔理沙宅:魔理沙宅・居間",
+      "label": "前往 魔理沙宅・居間"
+    }
+  ]
+}

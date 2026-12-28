@@ -1,0 +1,18 @@
+{
+  "id": "sanchou-831-room",
+  "location": "比那名居邸:比那名居邸前",
+  "displayName": "比那名居邸 比那名居邸前",
+  "intro": "比那名居邸:比那名居邸前。",
+  "exits": [
+    {
+      "commandNo": 80089,
+      "toLocation": "天界:有頂天街",
+      "label": "前往 有頂天街"
+    },
+    {
+      "commandNo": 80090,
+      "toLocation": "比那名居邸:比那名居邸土間",
+      "label": "前往 比那名居邸土間"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "reiten-mikono",
+  "location": "霊廟:神子私室",
+  "displayName": "霊廟 神子私室",
+  "intro": "神子的私室，巫女服裝掛在衣櫃裡。",
+  "exits": [
+    {
+      "commandNo": 11089,
+      "toLocation": "霊廟:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

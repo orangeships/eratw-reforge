@@ -1,4 +1,5 @@
-import type { KojoNode } from "./types.js";
+import { collectKojoBundleRoots, type KojoBundleLike, type KojoCoverageScope } from "./coverage-roots.js";
+import type { KojoEffect, KojoNode } from "./types.js";
 
 export type KojoEffectUnsupportedReason =
   | "unsupported-assignment"
@@ -38,68 +39,12 @@ export interface KojoEffectCoverage {
   supportedEffects: number;
   unsupportedEffects: number;
   coverageRatio: number;
-  byOperation: Record<
-    | "set"
-    | "add"
-    | "or"
-    | "and"
-    | "multiply"
-    | "divide"
-    | "mod"
-    | "set-bit"
-    | "clear-bit"
-    | "display-name"
-    | "fish-ledger"
-    | "string-set",
-    number
-  >;
+  byOperation: Record<KojoEffect["kind"], number>;
   unsupportedByReason: Record<KojoEffectUnsupportedReason, number>;
   unsupportedByCategory: KojoEffectUnsupportedCategoryEntry[];
   nonDirectEffectCount: number;
   deferredCallCount: number;
   topUnsupported: { raw: string; reason: string; count: number }[];
-}
-
-interface BundleVariant {
-  byCommand?: Record<string, KojoNode>;
-  byEventArm?: Record<string, KojoNode>;
-  bySpEvent?: Record<string, KojoNode>;
-  byEncounter?: KojoNode;
-  byDiaryExist?: KojoNode;
-  byDiaryText?: Record<string, KojoNode>;
-  byDiaryBeforeCheck?: KojoNode;
-  byDiaryAfterCheck?: KojoNode;
-  byDiaryHappens?: Record<string, KojoNode>;
-}
-
-interface BundleLike {
-  byChara?: Record<string, { variants?: Record<string, BundleVariant> }>;
-}
-
-function roots(bundle: BundleLike): KojoNode[] {
-  const out: KojoNode[] = [];
-  for (const chara of Object.values(bundle.byChara ?? {})) {
-    for (const variant of Object.values(chara.variants ?? {})) {
-      for (const group of [
-        variant.byCommand,
-        variant.byEventArm,
-        variant.bySpEvent,
-        variant.byDiaryText,
-        variant.byDiaryHappens,
-      ]) {
-        if (group) out.push(...Object.values(group));
-      }
-      for (const node of [
-        variant.byEncounter,
-        variant.byDiaryExist,
-        variant.byDiaryBeforeCheck,
-        variant.byDiaryAfterCheck,
-      ]) {
-        if (node) out.push(node);
-      }
-    }
-  }
-  return out;
 }
 
 const CATEGORY_META: Readonly<Record<KojoEffectUnsupportedCategory, Omit<KojoEffectUnsupportedCategoryEntry, "category" | "count" | "samples">>> = {
@@ -145,7 +90,7 @@ const CATEGORY_META: Readonly<Record<KojoEffectUnsupportedCategory, Omit<KojoEff
   },
   "string-state": {
     scope: "direct-effect-gap",
-    description: "String state such as CSTR, MASTERNAME, CALLNAME, or resource-name buffers is not modeled.",
+    description: "Unresolved subjects, inputs or expressions on string writes remain unsupported.",
     nextStep: "Add an explicit string-state owner and transactional write contract.",
   },
   "result-state": {
@@ -239,7 +184,7 @@ export function classifyUnsupportedEffect(raw: string, reason: string): KojoEffe
   return "other";
 }
 
-export function analyzeKojoEffectCoverage(bundle: BundleLike): KojoEffectCoverage {
+export function analyzeKojoEffectCoverage(bundle: KojoBundleLike, scope: KojoCoverageScope = "historical"): KojoEffectCoverage {
   const supported: KojoEffectCoverage["byOperation"] = {
     set: 0,
     add: 0,
@@ -251,6 +196,16 @@ export function analyzeKojoEffectCoverage(bundle: BundleLike): KojoEffectCoverag
     "set-bit": 0,
     "clear-bit": 0,
     "display-name": 0,
+    "eiki-collection": 0,
+    "orin-collection": 0,
+    "kagerou-visit": 0,
+    "kagerou-retrieve": 0,
+    "personal-success": 0,
+    "alice-read-reset": 0,
+    "suika-setting": 0,
+    "npc-affinity": 0,
+    "alice-voice": 0,
+    "eiki-diary": 0,
     "fish-ledger": 0,
     "string-set": 0,
   };
@@ -267,7 +222,10 @@ export function analyzeKojoEffectCoverage(bundle: BundleLike): KojoEffectCoverag
       case "result-set":
       case "return":
       case "effect":
-        if (node.type === "effect") supported[node.effect.kind]++;
+        if (node.type === "effect") {
+          if (!Object.hasOwn(supported, node.effect.kind)) throw new Error("Unknown Kojo effect kind: " + node.effect.kind);
+          supported[node.effect.kind]++;
+        }
         return;
       case "unsupported-effect": {
         const reason: KojoEffectUnsupportedReason =
@@ -293,6 +251,7 @@ export function analyzeKojoEffectCoverage(bundle: BundleLike): KojoEffectCoverag
       case "rand":
         node.cases.forEach(visit);
         return;
+      case "call":
       case "for":
         visit(node.body);
         return;
@@ -303,6 +262,7 @@ export function analyzeKojoEffectCoverage(bundle: BundleLike): KojoEffectCoverag
         visit(node.body);
         return;
       case "break":
+      case "goto":
       case "continue":
         return;
       case "select":
@@ -318,7 +278,7 @@ export function analyzeKojoEffectCoverage(bundle: BundleLike): KojoEffectCoverag
     }
   };
 
-  const allRoots = roots(bundle);
+  const allRoots = collectKojoBundleRoots(bundle, scope);
   allRoots.forEach(visit);
   const supportedCount = Object.values(supported).reduce((sum, value) => sum + value, 0);
   const unsupportedCount = Object.values(unsupported).reduce((sum, value) => sum + value, 0);

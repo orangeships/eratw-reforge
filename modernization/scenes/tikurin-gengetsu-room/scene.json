@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-gengetsu-room",
+  "location": "夢幻館:幻月私室",
+  "displayName": "夢幻館 幻月私室",
+  "intro": "幻月的私人房间，充满了梦幻般的暖意。",
+  "exits": [
+    {
+      "commandNo": 14146,
+      "toLocation": "夢幻館:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

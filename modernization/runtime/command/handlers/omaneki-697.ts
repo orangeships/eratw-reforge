@@ -52,6 +52,7 @@ import {
   OMANEKI_PLACE,
 } from "../../world/omaneki.js";
 import { onabare, type OnabareChoice } from "../../world/onabare.js";
+import { activePrivateOccupation, interruptPrivateOccupation } from "../../world/private-occupation.js";
 import { applySourceCheck } from "../source-check.js";
 import { pickOne, askYn } from "../prompt.js";
 import { addItem } from "../../state/items.js";
@@ -163,7 +164,7 @@ function check697Eligible(
 type Omaneki697Plan =
   | { kind: "blocked"; message: string }
   | { kind: "setsubun"; giveSnack: boolean }
-  | { kind: "onabare" }
+  | { kind: "onabare"; occupationId?: string }
   | { kind: "tier1"; sameRoom: boolean }
   | { kind: "tier2" }
   | { kind: "tier3" }
@@ -199,6 +200,10 @@ function planOmaneki697(
   if ((t.state.TCVAR[TCVAR_ID.お宅訪問] ?? 0) !== 0) {
     return { kind: "blocked", message: "今天还是算了吧。" };
   }
+  const occupation = activePrivateOccupation(state, target);
+  if (occupation && state.master.location === occupation.location) {
+    return { kind: "onabare", occupationId: occupation.id };
+  }
   // RAND:10 tier (ERB 110-122) — roll 1.
   const roll = rng.int(10);
   let tier: number;
@@ -222,7 +227,10 @@ function planOmaneki697(
   }
   // ONABARE trigger (ERB 174-177) — rolls 2,3.
   const frustration = t.state.CFLAG[CFLAG_ID.溜まってる度] ?? 0;
-  if (tier > 1 && frustration > 300) {
+  const previous = state.privateAccess?.occupations?.byActor[target];
+  const alreadyInterrupted = previous?.status === "interrupted" && Math.floor(previous.startsAt / 1440) === state.time.dayIndex;
+  const actualVisit = !state.privateAccess?.enabled || (t.location === state.master.location && !alreadyInterrupted && !t.state.CFLAG[CFLAG_ID.オナバレ]);
+  if (tier > 1 && frustration > 300 && actualVisit) {
     const luck = getTflag(state as GameState, TFLAG_ID.幸運補正);
     const r1 = rng.int(frustration + luck * 50);
     const r2 = rng.int(700);
@@ -268,6 +276,7 @@ export function omaneki697Prompt(ctx: CommandContext): PromptSpec | null {
   if (plan.kind === "blocked") return null; // the handler blocks below.
   if (sel.length === 1) {
     if (plan.kind === "onabare") {
+      if (plan.occupationId) return pickOne("来得似乎不是时候。", [{ id: "away" as const, label: "失礼了，先退出去" }]);
       return pickOne("听到了苦闷的声音…… 怎么办？", [
         { id: "away" as const, label: "失礼了" },
         { id: "watch" as const, label: "继续看" },
@@ -381,6 +390,15 @@ export const omaneki697HandlerEntry: HandlerEntry = {
     if (plan.kind === "blocked") {
       return { state: next, events: [narration(next, plan.message)], outcome: "blocked" as const, failReason: { kind: "precondition" as const, message: plan.message } };
     }
+    if (plan.kind === "onabare") {
+      const choice = sel[1];
+      if (!["away", "watch", "join"].includes(String(choice)) || (plan.occupationId && choice !== "away")) {
+        return { state: next, events: [narration(next, "需要选择如何应对。")], outcome: "blocked" as const };
+      }
+      if (plan.occupationId && !interruptPrivateOccupation(next, picked, "encounter")) {
+        return { state: next, events: [], outcome: "blocked" as const, failReason: { kind: "precondition" as const, message: "访问时机已经变了。" } };
+      }
+    }
     // お宅訪問 1/day latch (ERB 130) — stamped before the branch, so even a
     // no-response visit consumes today's visit.
     tSlot.state.TCVAR[TCVAR_ID.お宅訪問] = 1;
@@ -401,10 +419,7 @@ export const omaneki697HandlerEntry: HandlerEntry = {
     }
 
     if (plan.kind === "onabare") {
-      const choice = sel[1] as OnabareChoice | undefined;
-      if (!choice) {
-        return { state: next, events: [narration(next, "需要选择如何应对。")], outcome: "blocked" as const };
-      }
+      const choice = sel[1] as OnabareChoice;
       events.push(...onabare(next, picked, choice, { rng: ctx.rng, dialogueRouter: ctx.dialogueRouter }));
       events.push(...advanceTimeTicks(next, 3)); // $OWARI TIME += 3.
       return { state: next, events, outcome: "ok" as const };

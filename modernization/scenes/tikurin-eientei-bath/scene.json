@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-eientei-bath",
+  "location": "永遠亭:風呂",
+  "displayName": "永遠亭 風呂",
+  "intro": "永远亭的浴室，热气氤氲，可透过窗看见月色。",
+  "exits": [
+    {
+      "commandNo": 14066,
+      "toLocation": "永遠亭:脱衣所",
+      "label": "前往 脱衣所"
+    }
+  ]
+}

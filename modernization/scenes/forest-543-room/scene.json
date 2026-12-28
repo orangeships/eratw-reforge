@@ -1,0 +1,13 @@
+{
+  "id": "forest-543-room",
+  "location": "魔法之森:露米娅的棲息処",
+  "displayName": "魔法之森 露米娅的棲息処",
+  "intro": "魔法之森:露米娅的棲息処。",
+  "exits": [
+    {
+      "commandNo": 50077,
+      "toLocation": "魔法之森:古木的大樹",
+      "label": "前往 古木的大樹"
+    }
+  ]
+}

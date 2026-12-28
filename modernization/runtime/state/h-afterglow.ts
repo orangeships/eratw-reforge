@@ -1,7 +1,7 @@
 /** Shared H afterglow rules used by settlement, world time, and status UI. */
 
 import type { CharaSlot, GameState } from "./game-state.js";
-import { BASE_ID, CFLAG_ID, TCVAR_ID } from "./settlement.js";
+import { BASE_ID, CFLAG_ID, TCVAR_ID } from "./settlement-ids.js";
 
 const AFTERGLOW_BUFFER_MINUTES = 10;
 const AFTERGLOW_REMAINDER_BASE = 12;

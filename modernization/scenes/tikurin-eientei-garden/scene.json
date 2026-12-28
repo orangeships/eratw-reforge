@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-eientei-garden",
+  "location": "永遠亭:庭",
+  "displayName": "永遠亭 庭",
+  "intro": "永远亭的内院，栽种着药草的菜园。",
+  "exits": [
+    {
+      "commandNo": 14067,
+      "toLocation": "永遠亭:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 14068,
+      "toLocation": "永遠亭:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

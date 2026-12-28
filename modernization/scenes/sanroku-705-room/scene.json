@@ -1,0 +1,23 @@
+{
+  "id": "sanroku-705-room",
+  "location": "妖怪之山・山麓:山道・中腹",
+  "displayName": "妖怪之山・山麓 山道・中腹",
+  "intro": "妖怪之山・山麓:山道・中腹。",
+  "exits": [
+    {
+      "commandNo": 70016,
+      "toLocation": "妖怪之山・山麓:玄武之澤",
+      "label": "前往 玄武之澤"
+    },
+    {
+      "commandNo": 70017,
+      "toLocation": "妖怪之山・山麓:山道・分岐点",
+      "label": "前往 山道・分岐点"
+    },
+    {
+      "commandNo": 70018,
+      "toLocation": "妖怪之山・山麓:正邪的隠匿処",
+      "label": "前往 正邪的隠匿処"
+    }
+  ]
+}

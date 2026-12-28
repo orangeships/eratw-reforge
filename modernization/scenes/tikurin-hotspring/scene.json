@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-hotspring",
+  "location": "迷途竹林:温泉",
+  "displayName": "迷途竹林 温泉",
+  "intro": "竹林深处涌出的天然温泉，热气升腾。",
+  "exits": [
+    {
+      "commandNo": 14109,
+      "toLocation": "迷途竹林:迷失的小道",
+      "label": "前往 迷失的小道"
+    }
+  ]
+}

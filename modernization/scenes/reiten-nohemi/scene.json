@@ -1,0 +1,28 @@
+{
+  "id": "reiten-nohemi",
+  "location": "命蓮寺:鵺私室",
+  "displayName": "命蓮寺 鵺私室",
+  "intro": "鵺的私室，有些異樣的气息，籠中鳥鳴不絕。",
+  "exits": [
+    {
+      "commandNo": 11054,
+      "toLocation": "命蓮寺:村紗私室",
+      "label": "前往 村紗私室"
+    },
+    {
+      "commandNo": 11063,
+      "toLocation": "命蓮寺:村紗私室",
+      "label": "前往 村紗私室"
+    },
+    {
+      "commandNo": 11065,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    },
+    {
+      "commandNo": 11102,
+      "toLocation": "命蓮寺:響子私室",
+      "label": "前往 響子私室"
+    }
+  ]
+}

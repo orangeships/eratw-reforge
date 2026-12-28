@@ -26,11 +26,14 @@ import {
   type Outcome,
   type FailReason,
 } from "../command/index.js";
+import { withActivityTarget } from "../command/activity-target.js";
 import { registerDailyHandlers } from "../command/handlers/index.js";
 import type { DialogueRouter } from "../kojo/types.js";
 import { substituteKojoCallNames } from "../kojo/text-renderer.js";
 import { clearTurnContext } from "../state/tflag.js";
 import { recordCommandSignal, recordDialogueSignal } from "../agent/recorder.js";
+import { recordPublicActionResult } from "../agent/social-knowledge.js";
+import { recordLivePlayCommand } from "../play/live-command.js";
 import {
   detectDomainTransitions,
   hasCommandCompletedTransition,
@@ -171,6 +174,13 @@ export function liveAvailableCommands(
 
 /** Result of an applyIntent call. Mirrors the eventLog delta for callers. */
 export interface ApplyIntentResult {
+  /** Positions and event range before the scheduler took over from a local interaction. */
+  schedulePresentation?: {
+    location: string;
+    positions: Record<number, string>;
+    start: number;
+    count: number;
+  };
   state: GameState;
   /** Events appended to `state.eventLog` by this call. */
   appended: ReadonlyArray<ObservationEvent>;
@@ -271,6 +281,7 @@ export function applyIntent(
   now: Now = defaultNow,
   presentation?: { narrativeHookGeneration?: boolean },
 ): ApplyIntentResult {
+  if (intent.kind === "ISSUE_COMMAND") intent = withActivityTarget(intent);
   const raw = applyIntentCore(state, intent, now, presentation);
   const transitions = mergeDomainTransitions(
     raw.transitions,
@@ -297,6 +308,13 @@ function applyIntentCore(
 ): ApplyIntentResult {
   const validation = validateIntent(intent);
   const ts = now();
+
+  if (state.dateSession?.confession &&
+      (intent.kind !== "ISSUE_COMMAND" || intent.commandNo !== 19998 || intent.actor !== 0 ||
+       intent.target !== state.dateSession.partner)) {
+    return { state, appended: [], transitions: [],
+      validation: { ok: false, reason: "请先回答告白或取消本次回家。" } };
+  }
 
   if (!validation.ok) {
     const msg: StatusMessage = {
@@ -385,6 +403,24 @@ function applyIntentCore(
         };
         const oldTick = state.time.tickValue;
         const result = resolveCommand(intent, state, resolverDeps);
+        const confession = result.state.dateSession?.confession;
+        if (confession && state.dateSession && intent.commandNo === 19998) {
+          // No COMMAND_ISSUED, elapsed actions, relationship evidence or
+          // temporary turn frame until the complete choice has been replayed.
+          return { state: { ...state, dateSession: { ...state.dateSession, confession } },
+            appended: [], transitions: [], validation, commandOutcome: "noop",
+            commandFailReason: result.failReason };
+        }
+        if (intent.actor === 0) {
+          recordLivePlayCommand(state, result.state, intent.commandNo, intent.target ?? 0, result.events, result.outcome);
+        }
+        const room = result.state.master.location;
+        const speaking = result.outcome === "ok" && result.state.time.tickValue > oldTick &&
+          room === state.master.location && intent.target && result.state.charas[intent.target]?.location === room;
+        const positions = new Map<number, string>();
+        if (speaking) {
+          for (const slot of Object.values(result.state.charas)) positions.set(slot.charaNum, slot.location);
+        }
         // Parity QA P-9 — turn-based schedule projection. A command that
         // advanced the in-game clock (TIME += N) applies each NPC's imported
         // CSV boundaries whose original branch is implemented, and emits the
@@ -399,8 +435,13 @@ function applyIntentCore(
           dialogueRouter: liveRouter,
         });
         const postState = post.state;
+        for (const [id, from] of positions) {
+          const to = postState.charas[id]?.location;
+          if (to === from || (from !== room && to !== room)) positions.delete(id);
+        }
         // A1 — record agent interaction signal for successful commands.
         if (result.outcome === "ok") {
+          recordPublicActionResult(state, postState, intent.commandNo, result.events);
           const targetNum = intent.target ?? intent.actor;
           if (targetNum > 0) {
             const label = `COM#${intent.commandNo}`;
@@ -430,6 +471,12 @@ function applyIntentCore(
           appended,
           validation,
           pendingKojoChoice: result.pendingKojoChoice,
+          ...(speaking && (positions.size || post.scheduleCount) ? {
+            schedulePresentation: {
+              location: room, positions: Object.fromEntries(positions),
+              start: 1 + result.events.length + post.scheduleStart, count: post.scheduleCount,
+            },
+          } : {}),
           transitions,
           commandOutcome: result.outcome,
           commandFailReason: result.failReason,

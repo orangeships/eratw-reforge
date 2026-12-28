@@ -41,7 +41,10 @@ import type { GameState, CharaSlotState, CharaSlot } from "../state/game-state.j
 import type { ObservationEvent } from "../../schemas/types.js";
 import type { DialogueRouter } from "../kojo/types.js";
 import type { Rng } from "../command/rng.js";
+import { collectRelationshipScore, musicScoreMessage } from "../state/music-scores.js";
 import { resolveEventKojoAndApply } from "../kojo/effects.js";
+import { FALL_THRESHOLDS } from "../state/fall-constants.js";
+import { Qol_Dates, recordPersonalHistory } from "../state/personal-history-record.js";
 import {
   ABL_ID,
   CFLAG_ID,
@@ -175,11 +178,14 @@ export function fuckbuddyCondition(st: CharaSlotState): boolean {
  *  gate for 恋慕 → 愛恋. */
 export function deepLoveCondition(st: CharaSlotState): boolean {
   if (talent(st, TALENT_ID.恋慕) !== 1) return false; // only the Lv1 flavor upgrades
-  if (cflag(st, CFLAG_ID.好感度) < REQUIRED_FAVOR_TRUE_LOVE) return false;
-  if (cflag(st, CFLAG_ID.信頼度) < REQUIRED_TRUST_TRUE_LOVE) return false;
-  if (abl(st, ABL_ID.親密) < REQUIRED_AFFECTION_TRUE_LOVE) return false;
-  // デート / 愛情 経験 are not yet loaded in the modern runtime.
-  return false;
+  const thresholds = FALL_THRESHOLDS.deepLove;
+  if (cflag(st, CFLAG_ID.好感度) < thresholds.favor) return false;
+  if (cflag(st, CFLAG_ID.信頼度) < thresholds.trust) return false;
+  if (abl(st, ABL_ID.親密) < thresholds.affection) return false;
+  const dateXp = exp(st, EXP_ID.デート経験);
+  const loveXp = exp(st, EXP_ID.愛情経験);
+  return dateXp >= thresholds.dateXp && loveXp >= thresholds.loveXp &&
+    dateXp + loveXp >= thresholds.dateAndLoveXp && mark(st, MARK_ID.反発刻印) === 0;
 }
 
 // ─── constants (DIM.ERH:10-24 + DIM_als.ERH:2-4 + Add_Marriage.ERH:69-75) ─
@@ -196,9 +202,6 @@ const REQUIRED_FAVOR_炮友 = 1500;
 const REQUIRED_FAVOR_セフレ = 1500;
 const REQUIRED_DESIRE_炮友 = 5;
 const REQUIRED_ECSTACY_炮友 = 100;
-const REQUIRED_FAVOR_TRUE_LOVE = 40000;
-const REQUIRED_TRUST_TRUE_LOVE = 5000;
-const REQUIRED_AFFECTION_TRUE_LOVE = 20;
 
 /** `ADD_CHECK_FALL_STATES(CHARA)` (ADD_CUSTOM_FALL_CONDITION.ERB:33-48).
  *  Returns the bitmask; gaps respect the upstream `SIF !(...)` invariants
@@ -362,6 +365,9 @@ function applyFallState(
     st.TALENT[TALENT_ID.思慕] = 0;
     st.TALENT[TALENT_ID.愛欲] = 0;
     st.TALENT[TALENT_ID.炮友] = 0;
+    for (const score of collectRelationshipScore(deps.state, slot.charaNum, deps.rng)) {
+      events.push({ kind: "NARRATION", timestamp: deps.now(), text: musicScoreMessage(score) });
+    }
     return;
   }
   if ((bits & FALL_STATE_YEARNING) !== 0) {
@@ -411,6 +417,9 @@ function applyFallState(
     });
     st.TALENT[TALENT_ID.愛欲] = 1;
     st.TALENT[TALENT_ID.思慕] = 0;
+    for (const score of collectRelationshipScore(deps.state, slot.charaNum, deps.rng)) {
+      events.push({ kind: "NARRATION", timestamp: deps.now(), text: musicScoreMessage(score) });
+    }
     return;
   }
   if ((bits & FALL_STATE_SEX_FRIEND) !== 0) {
@@ -473,6 +482,7 @@ function applyFallState(
       text: `${name}的[恋慕]变成了[爱恋]！`,
     });
     st.TALENT[TALENT_ID.恋慕] = 2;
+    recordPersonalHistory(deps.state, slot.charaNum, Qol_Dates.DeepLove, deps.state.time.dayIndex);
     return;
   }
 }

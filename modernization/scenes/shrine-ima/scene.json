@@ -1,0 +1,40 @@
+﻿{
+  "id": "shrine-ima",
+  "location": "神社:居間",
+  "displayName": "博麗神社 居間",
+  "intro": "温暖的被炉摆在房间中央。",
+  "exits": [
+    {
+      "commandNo": 10726,
+      "toLocation": "神社:土間",
+      "label": "前往 土間"
+    },
+    {
+      "commandNo": 10727,
+      "toLocation": "神社:厨房",
+      "label": "前往 厨房"
+    },
+    {
+      "commandNo": 10728,
+      "toLocation": "神社:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 10743,
+      "toLocation": "神社:霊夢私室",
+      "label": "前往 霊夢私室"
+    },
+    {
+      "commandNo": 10750,
+      "toLocation": "神社:自室",
+      "label": "回到 自室"
+    },
+    {
+      "commandNo": 10754,
+      "toLocation": "神社:小人的虫籠",
+      "label": "前往 小人的虫籠"
+    },
+    { "commandNo": 10766, "toLocation": "神社:和室", "label": "前往 和室" }
+  ],
+  "backgroundImage": "scenes/shrine-ima.webp"
+}

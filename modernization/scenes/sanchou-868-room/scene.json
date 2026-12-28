@@ -1,0 +1,38 @@
+{
+  "id": "sanchou-868-room",
+  "location": "饭纲丸邸:龙宅二楼走廊",
+  "displayName": "饭纲丸邸 龙宅二楼走廊",
+  "intro": "饭纲丸邸:龙宅二楼走廊。",
+  "exits": [
+    {
+      "commandNo": 80142,
+      "toLocation": "饭纲丸邸:龙宅一楼走廊",
+      "label": "前往 龙宅一楼走廊"
+    },
+    {
+      "commandNo": 80143,
+      "toLocation": "饭纲丸邸:龙宅客卧(P869)",
+      "label": "前往 龙宅客卧"
+    },
+    {
+      "commandNo": 80144,
+      "toLocation": "饭纲丸邸:龙宅二楼卫浴",
+      "label": "前往 龙宅二楼卫浴"
+    },
+    {
+      "commandNo": 80145,
+      "toLocation": "饭纲丸邸:工作间",
+      "label": "前往 工作间"
+    },
+    {
+      "commandNo": 80146,
+      "toLocation": "饭纲丸邸:典的卧室",
+      "label": "前往 典的卧室"
+    },
+    {
+      "commandNo": 80147,
+      "toLocation": "饭纲丸邸:龙的卧室",
+      "label": "前往 龙的卧室"
+    }
+  ]
+}

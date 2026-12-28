@@ -18,7 +18,7 @@
  * **COMF610 ported faithfully (`@COM610`, ERB 2-137):**
  *   - success tier: `RAND:100` vs `LOCAL:2=9` (大成功) / `LOCAL:1=90+SR/5`
  *     cap 99 (失敗); `SR = GET_SUCCESS_RATE(target)` (non-DLC branch —
- *     親密/恭順/心情; the TALENT subtractions defer, clean chara → 0).
+ *     full non-DLC rate offline, prior three-factor thresholds with AI).
  *   - 大成功 → `EXP:MASTER:会話経験++ 約會経験++`, `EXP:TARGET:約會経験++`.
  *   - `DOWNBASE:気力 += 10` — bare = TARGET (char-completion ON), so the
  *     **target** loses 気力 (not the master). See bareCharDrain note.
@@ -46,23 +46,18 @@
  *   - `TIME += 60`; master/target 約會経験++; `満腹度上昇` 主食 (both);
  *     `SETBIT TFLAG:一日一回,1`; `TFLAG:授乳コマンド = 1`.
  *
- * **DEFERRED:**
- *   - `GET_SUCCESS_RATE` TALENT subtractions (態度/胆量/自尊心/目立ちたがり/
- *     自己愛/抵抗/容易高潮/OTOKOGIRAI/魅惑/RELATION) — ids not all imported;
- *     clean chara → 0, matches. `MAGIC_DLC_大成功相关` branch defer.
- *   - `TFLAG:信頼度管理` writes — no consumer (Phase 8 trust); skipped.
- *   - `addDateActionsDone` / `MOREDATE` group-date custom code — defer.
- *   - `MAGIC_DLC_大成功相关` (M_TFLAG:成功, LOCAL:2 boost) — defer.
- *   - `CFLAG:行動 == 5` (610) gate — modeled (working target blocked).
- *   - 大胃王 ×1.5 / ×0.7 — TALENT not imported → no-op for clean chara
- *     (structural hook left).
+ * The active date has one partner. MOREDATE and MAGIC_DLC success boosts
+ * are separate forks. TFLAG:193 always carries the actual rolled result.
  */
 
 import type { GameState } from "../../state/game-state.js";
 import type { CharaSlot } from "../../state/game-state.js";
 import type { HandlerEntry } from "../types.js";
 import { cloneGameState } from "../../state/game-state.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { getSuccessRate } from "../../state/sekuhara.js";
 import { applySourceCheck } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import { riseFullness } from "../../state/dish.js";
 import { canAfford, pay } from "../../state/money.js";
 import {
@@ -80,11 +75,13 @@ import {
   recoverPermil,
   times,
 } from "../../state/settlement.js";
+import { datePartyAt } from "../../world/date-party.js";
 import { chkDateNow } from "../../world/location-predicates.js";
-import { activeDatePartner, syncDateMirrors } from "../../world/date-session.js";import { locationToRoomId } from "../../world/room-id-location.js";
+import { activeDatePartner, syncDateMirrors } from "../../world/date-session.js";
+import { locationToRoomId } from "../../world/room-id-location.js";
 import { shrineZoneOf } from "../../world/odekake-shrine.js";
 import { myourenZoneOf } from "../../world/odekake-myouren.js";
-import { villageZoneOf } from "../../world/odekake-village.js";
+export { datePartyAt } from "../../world/date-party.js";
 import { koumakanZoneOf } from "../../world/odekake-koumakan.js";
 import { tikurinZoneOf } from "../../world/odekake-tikurin.js";
 import {
@@ -113,22 +110,17 @@ function recoverPermilBoth(
   if (charaNum !== 0) recoverPermil(state.master, statId, permille);
 }
 
-/**
- * `GET_SUCCESS_RATE(chara)` non-DLC branch (COMMON_J.ERB). Faithful for the
- * enums we have (親密, 恭順 PALAM, 心情); the TALENT subtractions and PLAYER
- * 魅惑/RELATION arms defer (clean chara → 0). Used by 610's 失敗 threshold.
- */
-function getSuccessRate(slot: CharaSlot): number {
+/** Keep the existing AI-session thresholds, use COMMON_J offline. */
+export function dateSuccessRate(state: GameState, slot: CharaSlot): number {
+  if (allowOriginalEffects(state)) return getSuccessRate(slot, state.master, state);
   let r = 0;
   r += Math.min(slot.state.ABL[ABL_ID.親密] ?? 0, 10) * 5;
   r += palamLevel(slot.state.PALAM[PALAM_ID.恭順] ?? 0, 5) * 3;
-  // TALENT 態度/胆量/自尊心/目立ちたがり/自己愛/抵抗/容易高潮/OTOKOGIRAI defer.
   r += (slot.state.TALENT[TALENT_ID.心情] ?? 0) * 15;
-  // PLAYER 魅惑/謎之魅力/魅力 + RELATION defer.
   return r;
 }
 
-/** `@満腹度上昇(chara, "主食")` — 主食 manpuku 360 (大胃王 ×0.7 defer). */
+/** `@満腹度上昇(chara, "主食")` — 主食 manpuku 360, with the shared fullness modifier. */
 function riseMainMeal(state: GameState, charaNum: number): void {
   riseFullness(state, charaNum, "主食", 360);
 }
@@ -156,25 +148,6 @@ function isHungry(state: GameState, charaNum: number): boolean {
   const slot = charaNum === 0 ? state.master : state.charas[charaNum];
   if (!slot) return false;
   return state.time.tickValue >= (slot.state.TCVAR[TCVAR_ID.空腹時刻] ?? 0);
-}
-
-/**
- * `DATE_PARTY(location)` from COMF610. The upstream predicate evaluates the
- * ODEKAKE zone id, not merely the map id. Modern play keeps detailed room
- * strings, so built maps are folded back into the same four eligible zones.
- */
-export function datePartyAt(location: string): boolean {
-  if (villageZoneOf(location) === "商家町") return true;
-
-  // P218 小料理屋 and P933 酒場 are upstream's two otherwise-dead IN_HOME arms.
-  if (location === "人間之里:小料理屋" || location === "人間の里:小料理屋") return true;
-
-  // MAP_SEARCH_REPLACEMENT_4 CASEELSE → 竹林入口 (built live rooms).
-  if (["迷途竹林", "迷途竹林:夜雀的小攤", "迷途竹林:祠"].includes(location)) return true;
-
-  const roomId = locationToRoomId(location);
-  // P601 中有之道; P931..P939 → 旧地獄街道.
-  return roomId === 601 || (roomId !== null && roomId >= 931 && roomId <= 939);
 }
 
 /**
@@ -267,7 +240,7 @@ export function compute610Sources(slot: CharaSlot): Record<number, number> {
 }
 
 /** Apply the tier `TIMES` multipliers (+ 大胃王) to 610's sources. Mutates. */
-function apply610Tier(sources: Record<number, number>, tier: number): void {
+function apply610Tier(sources: Record<number, number>, tier: number, bigEater: boolean): void {
   const k = (id: number, f: number) => {
     sources[id] = times(sources[id] ?? 0, f);
   };
@@ -287,8 +260,7 @@ function apply610Tier(sources: Record<number, number>, tier: number): void {
     k(SOURCE_ID.征服, 2.0);
     k(SOURCE_ID.受動, 2.0);
   }
-  // SIF TALENT:大胃王 → 歓楽 ×1.5 (TALENT not imported → no-op for clean chara).
-  // (When wired: if (talent(slot, 大胃王)) k(SOURCE_ID.歓楽, 1.5);)
+  if (bigEater) k(SOURCE_ID.歓楽, 1.5);
 }
 
 function check610Eligible(
@@ -308,7 +280,7 @@ function check610Eligible(
   if (!isOnDate(state, target)) {
     return { ok: false, reason: { kind: "precondition", message: "不在约会中。" } };
   }
-  if (!datePartyAt(state.master.location)) {
+  if (!datePartyAt(state.master.location, allowOriginalEffects(state) ? state : undefined)) {
     return { ok: false, reason: { kind: "precondition", message: "这里没有适合约会用餐的店。" } };
   }
   if ((tSlot.state.CFLAG[CFLAG_ID.行动] ?? 0) === 5) {
@@ -344,8 +316,9 @@ export const dateMeal610HandlerEntry: HandlerEntry = {
       };
     }
 
-    const sr = getSuccessRate(tSlot);
+    const sr = dateSuccessRate(next, tSlot);
     const tier = compute610Tier(ctx.rng, sr);
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, tier);
 
     // 大成功 EXP (ERB 29-31): master 会話+1, master 約會+1, target 約會+1.
     if (tier === 1) {
@@ -355,11 +328,11 @@ export const dateMeal610HandlerEntry: HandlerEntry = {
     }
 
     // DOWNBASE:気力 += 10 (ERB 46) — bare = TARGET (char-completion ON).
-    tSlot.state.BASE[BASE_ID.気力] = (tSlot.state.BASE[BASE_ID.気力] ?? 0) - 10;
+    const targetCosts = payBaseCosts(tSlot, { [BASE_ID.気力]: 10 });
 
     // SOURCE + tier TIMES + 大胃王 (ERB 48-114).
     const sources = compute610Sources(tSlot);
-    apply610Tier(sources, tier);
+    apply610Tier(sources, tier, allowOriginalEffects(next) && !!tSlot.state.TALENT[TALENT_ID.大胃王]);
 
     // RECOVER_PERMIL_BOTH (ERB 117-119).
     recoverPermilBoth(next, target, BASE_ID.体力, 150);
@@ -381,8 +354,9 @@ export const dateMeal610HandlerEntry: HandlerEntry = {
     // TFLAG:授乳コマンド = 1 (ERB 136).
     setTflag(next, TFLAG_ID.授乳コマンド, 1);
 
+    if (allowOriginalEffects(next)) setTflag(next, TFLAG_ID.信頼度管理, getTflag(next, TFLAG_ID.信頼度管理) + 2);
     // Settle SOURCE → PALAM → 好感度 (no favorBias — 610 has no TFLAG:97).
-    const settled = applySourceCheck(next, target, sources, 0);
+    const settled = applySourceCheck(next, target, sources, 0, 0, { target: targetCosts });
 
     const tierWord = tier === 1 ? "非常满足的一餐。" : tier === -1 ? "不太成功的一餐。" : "";
     const text = `和对方一起吃了饭。${tierWord}好感度 ${settled.favorDelta >= 0 ? "+" : ""}${settled.favorDelta}。`;
@@ -519,6 +493,7 @@ export const bento615HandlerEntry: HandlerEntry = {
 
     const cookingSkill = tSlot.state.ABL[ABL_ID.料理技能] ?? 0;
     const tier = compute615Tier(ctx.rng, cookingSkill);
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, tier);
     const ladder = compute615Ladder(
       tSlot.state.ABL[ABL_ID.親密] ?? 0,
       tSlot.state.ABL[ABL_ID.奉仕精神] ?? 0,
@@ -532,7 +507,7 @@ export const bento615HandlerEntry: HandlerEntry = {
     }
 
     // DOWNBASE:気力 += 50 (ERB 38) — bare = TARGET (char-completion ON).
-    tSlot.state.BASE[BASE_ID.気力] = (tSlot.state.BASE[BASE_ID.気力] ?? 0) - 50;
+    const targetCosts = payBaseCosts(tSlot, { [BASE_ID.気力]: 50 });
 
     // SOURCE (ERB 40-67) + tier TIMES (ERB 86-98).
     const sources = compute615Sources(tSlot, ladder);
@@ -571,8 +546,8 @@ export const bento615HandlerEntry: HandlerEntry = {
     // TFLAG:授乳コマンド = 1 (ERB 115).
     setTflag(next, TFLAG_ID.授乳コマンド, 1);
 
-    // Settle SOURCE → PALAM → 好感度 (no favorBias).
-    const settled = applySourceCheck(next, target, sources, 0);
+    if (allowOriginalEffects(next)) setTflag(next, TFLAG_ID.信頼度管理, tier === 1 ? 5 : tier === 0 ? 3 : -1);
+    const settled = applySourceCheck(next, target, sources, 0, 0, { target: targetCosts });
 
     const tierWord = tier === 1 ? "手艺大受好评！" : tier === -1 ? "手艺失败了……" : "";
     const text = `和对方一起吃了便当。${tierWord}好感度 ${settled.favorDelta >= 0 ? "+" : ""}${settled.favorDelta}。`;
@@ -592,8 +567,8 @@ export const bento615HandlerEntry: HandlerEntry = {
 // `COMF603 手を繋ぐ.ERB`. Gated on `TFLAG:约会道中` (mid-date stroll). Unlike
 // 605/610, 603 rolls `RAND:110` (fail threshold +20 headroom) and assembles
 // 歓楽/情愛/恭順/反感/受動/欲情/屈従 with a 親密/従順/好感 ladder + a
-// `TFLAG:97` (favorBias) penalty for low 親密/従順/好感. 情緒BONUS set but
-// unconsumed (情緒 BASE block deferred). bare DOWNBASE 気力 = TARGET.
+// `TFLAG:97` (favorBias) penalty for low 親密/従順/好感. The offline SOURCE pass
+// reads 情緒BONUS. Bare DOWNBASE 気力 = TARGET.
 
 /** 603 success tier (-1/0/1). RAND:110, fail @ min(90+SR/5,109), great @9. */
 export function compute603Tier(rng: { int(max: number): number }, sr: number): number {
@@ -757,8 +732,9 @@ export const holdHands603HandlerEntry: HandlerEntry = {
       };
     }
 
-    const sr = getSuccessRate(tSlot);
+    const sr = dateSuccessRate(next, tSlot);
     const tier = compute603Tier(ctx.rng, sr);
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, tier);
 
     // 大成功 → master/target 約會経験++ (ERB 18-20).
     if (tier === 1) {
@@ -767,15 +743,17 @@ export const holdHands603HandlerEntry: HandlerEntry = {
     }
 
     // DOWNBASE:気力 += 50 (TARGET, bare) + DOWNBASE:MASTER:気力 += 50 (ERB 32-33).
-    tSlot.state.BASE[BASE_ID.気力] = (tSlot.state.BASE[BASE_ID.気力] ?? 0) - 50;
-    next.master.state.BASE[BASE_ID.気力] = (next.master.state.BASE[BASE_ID.気力] ?? 0) - 50;
+    const prepaid = {
+      target: payBaseCosts(tSlot, { [BASE_ID.気力]: 50 }),
+      master: payBaseCosts(next.master, { [BASE_ID.気力]: 50 }),
+    };
 
     // SOURCE + tier TIMES (ERB 35-152).
     const sources = compute603Sources(tSlot);
     apply603Tier(sources, tier);
     const favorBias = compute603FavorBias(tSlot);
 
-    // 情緒BONUS (ERB tier arms; write-only, consumer deferred).
+    // The SOURCE pass uses the tier bonus without rewriting this flag.
     setTflag(next, TFLAG_ID.情緒BONUS, tier === 1 ? 100 : tier === 0 ? 50 : 0);
 
     // TIME += 10 + 約會経験++ (ERB 154-156).
@@ -783,7 +761,7 @@ export const holdHands603HandlerEntry: HandlerEntry = {
     bumpDateExp(next.master);
     bumpDateExp(tSlot);
 
-    const settled = applySourceCheck(next, target, sources, favorBias);
+    const settled = applySourceCheck(next, target, sources, favorBias, 0, prepaid);
     const tierWord = tier === 1 ? "十指相扣，很幸福。" : tier === -1 ? "被甩开了手。" : "";
     const text = `牵起了对方的手。${tierWord}好感度 ${settled.favorDelta >= 0 ? "+" : ""}${settled.favorDelta}。`;
     return {
@@ -928,8 +906,10 @@ export const detour605HandlerEntry: HandlerEntry = {
       };
     }
 
-    const sr = getSuccessRate(tSlot);
-    const tier = compute605Tier(ctx.rng, sr);
+    const sr = dateSuccessRate(next, tSlot);
+    const roll = compute605Tier(ctx.rng, sr);
+    const tier = allowOriginalEffects(next) && tSlot.state.TCVAR[TCVAR_ID.Counter行動] ? Math.max(roll, 0) : roll;
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, tier);
 
     // 大成功 → master 会話経験++ + master/target 約會経験++ (ERB 11-13).
     if (tier === 1) {
@@ -939,10 +919,8 @@ export const detour605HandlerEntry: HandlerEntry = {
     }
 
     // DOWNBASE: MASTER 気力 -50/体力 -30; TARGET (bare) 気力 -30/体力 -20.
-    next.master.state.BASE[BASE_ID.気力] = (next.master.state.BASE[BASE_ID.気力] ?? 0) - 50;
-    next.master.state.BASE[BASE_ID.体力] = (next.master.state.BASE[BASE_ID.体力] ?? 0) - 30;
-    tSlot.state.BASE[BASE_ID.気力] = (tSlot.state.BASE[BASE_ID.気力] ?? 0) - 30;
-    tSlot.state.BASE[BASE_ID.体力] = (tSlot.state.BASE[BASE_ID.体力] ?? 0) - 20;
+    const targetCosts = payBaseCosts(tSlot, { [BASE_ID.気力]: 30, [BASE_ID.体力]: 20 });
+    const masterCosts = payBaseCosts(next.master, { [BASE_ID.気力]: 50, [BASE_ID.体力]: 30 });
 
     // SOURCE + tier TIMES (ERB 30-100).
     const sources = compute605Sources(tSlot);
@@ -958,7 +936,7 @@ export const detour605HandlerEntry: HandlerEntry = {
     bumpDateExp(next.master);
     bumpDateExp(tSlot);
 
-    const settled = applySourceCheck(next, target, sources, 0);
+    const settled = applySourceCheck(next, target, sources, 0, 0, { target: targetCosts, master: masterCosts });
     const tierWord = tier === 1 ? "绕了段开心的路。" : tier === -1 ? "绕路没什么意思。" : "";
     const text = `和对方绕了段路。${tierWord}好感度 ${settled.favorDelta >= 0 ? "+" : ""}${settled.favorDelta}。`;
     return {

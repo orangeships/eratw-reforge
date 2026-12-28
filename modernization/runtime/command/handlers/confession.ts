@@ -36,16 +36,23 @@
 import type { CommandContext, HandlerEntry } from "../types.js";
 import { cloneGameState } from "../../state/game-state.js";
 import {
+  ABL_ID,
   BASE_ID,
   CFLAG_ID,
+  SOURCE_ID,
+  advanceTimeTicks,
   FLAG_ID,
   TALENT_ID,
 } from "../../state/settlement.js";
-import { getTflag, TFLAG_ID } from "../../state/tflag.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { applySourceCheck } from "../source-check.js";
+import { resolvePersonalDecision, declineDecision } from "../personal-success.js";
+import { getTflag, setTflag, TFLAG_ID } from "../../state/tflag.js";
 import { presentNpcs } from "../../scene/presence.js";
 import { computeConsentJudgement, computeShinchitsu } from "../../state/attitude.js";
 import { canMakeLover } from "../../state/lover.js";
 import { askYn, requireYesNo } from "../prompt.js";
+import { canFormalizeMarriage, engagedWith, formalizeMarriage } from "../../state/engagement.js";
 
 /** CAN_MAKE_恋人 (DATE_CMN.ERB:294-302): 恋人 slot limit vs current count.
  *  Lives in `state/lover.ts` so the date settlement can share it; re-exported
@@ -110,14 +117,22 @@ function check352(
 
 export const confession352HandlerEntry: HandlerEntry = {
   commandNo: 352,
-  execCheck: (ctx) => check352(ctx.state, ctx.target),
+  execCheck: (ctx) => engagedWith(ctx.state, ctx.target)
+    ? canFormalizeMarriage(ctx.state, ctx.target) ? { ok: true } : { ok: false, reason: { kind: "precondition", message: "双方还不具备成婚条件。" } }
+    : check352(ctx.state, ctx.target),
+  displayCheck: ctx => ({ shown: true, ...(engagedWith(ctx.state, ctx.target) ? { labelOverride: "确认成婚" } : {}) }),
   prompt: (ctx) => {
     const name = ctx.state.charas[ctx.target]?.callName ?? "对方";
+    if (engagedWith(ctx.state, ctx.target)) return askYn(`确认与${name}正式成婚吗？`, "确认成婚", "稍后再说");
     return askYn(`要向${name}告白吗？`, "告白", "放弃");
   },
   handler: (ctx) => {
     const next = cloneGameState(ctx.state);
     const target = next.charas[ctx.target];
+    if (engagedWith(next, ctx.target)) {
+      if (requireYesNo(ctx.promptAnswer) !== true || !formalizeMarriage(next, ctx.target)) return { state: next, events: [], outcome: "noop" };
+      return { state: next, events: [{ kind: "NARRATION", timestamp: ctx.now(), text: `与${target?.callName ?? "对方"}正式成婚。` }], outcome: "ok", kojoHandled: true };
+    }
     if (!target) {
       return {
         state: next,
@@ -143,11 +158,19 @@ export const confession352HandlerEntry: HandlerEntry = {
       };
     }
 
-    // Success gate: 合意判定 > 350 + 一線越えない * 100.
+    // Original refusals take precedence. A script may not skip eligibility,
+    // relationship capacity, the player's answer, or the consent judgement.
+    const decision = resolvePersonalDecision(ctx, ctx.target, next);
+    if (decision?.code === -2) return declineDecision(ctx, decision);
+    const prelude = decision?.events ?? [];
+    const original = allowOriginalEffects(next);
+    if (original) prelude.push(...(advanceTimeTicks(next, 1) ?? []));
     const judgement = computeConsentJudgement(target, next.master);
     const line = 350 + (target.state.TALENT[TALENT_ID.一線越えない] ?? 0) * 100;
 
-    if (judgement > line) {
+    const accepted = decision?.code !== -1 && judgement > line;
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, accepted ? 1 : 0);
+    if (accepted) {
       // Success — lover established.
       const targetNum = ctx.target;
       // CFLAG:既成事實 |= bit2 (both).
@@ -161,9 +184,17 @@ export const confession352HandlerEntry: HandlerEntry = {
       // Clear 炮友 on both.
       next.master.state.TALENT[TALENT_ID.炮友] = 0;
       target.state.TALENT[TALENT_ID.炮友] = 0;
+      if (original) {
+        const source = applySourceCheck(next, targetNum, {
+          [SOURCE_ID.歓楽]: 1000,
+          [SOURCE_ID.受動]: 500 + 100 * (target.state.ABL[ABL_ID.従順] ?? 0),
+          [SOURCE_ID.征服]: 500 + 100 * (target.state.ABL[ABL_ID.施虐属性] ?? 0),
+        });
+        prelude.push(...source.events.map(e => ({ ...e, timestamp: ctx.now() })));
+      }
       return {
         state: next,
-        events: [{ kind: "NARRATION" as const, timestamp: ctx.now(), text: `告白成功！%CALLNAME:TARGET% 成为了你的恋人。` }],
+        events: [...prelude, { kind: "NARRATION" as const, timestamp: ctx.now(), text: `告白成功！%CALLNAME:TARGET% 成为了你的恋人。` }],
         outcome: "ok" as const,
       };
     }
@@ -173,7 +204,7 @@ export const confession352HandlerEntry: HandlerEntry = {
       Math.max(0, (target.state.CFLAG[CFLAG_ID.好感度] ?? 0) - 50);
     return {
       state: next,
-      events: [{ kind: "NARRATION" as const, timestamp: ctx.now(), text: `告白被拒绝了…… %CALLNAME:TARGET% 的好感度略有下降。` }],
+      events: [...prelude, { kind: "NARRATION" as const, timestamp: ctx.now(), text: `告白被拒绝了…… %CALLNAME:TARGET% 的好感度略有下降。` }],
       outcome: "ok" as const,
     };
   },

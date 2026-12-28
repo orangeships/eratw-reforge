@@ -11,10 +11,9 @@
  *   - the BEFORETRAIN block → `CALL DAYEVENT_MAIN("day")` (morning wake,
  *     before greeting).
  *
- * **Current scope** — all 13 scenario IDs have deterministic selection and a
- * mainline execution path. The remaining differences are deliberately local:
- * authored `DAYEVENT_COND` hooks, interactive ASK_YN continuation branches,
- * QOL_STAYOVER state, and several H-only namespaces such as STAIN/semen.
+ * All 13 scenarios have deterministic selection and a mainline execution
+ * path. DAYEVENT_COND and interactive kojo follow the router. The morning
+ * pipeline offers a separate response after wake-up, pranks or scenario 3.
  *
  * The pipeline:
  *   `finishPlayerSleep` (or its successor, `runNightSettlement`) calls
@@ -22,9 +21,8 @@
  *   call `executeDayEvent(state, target, scenario, rng, router, now)` →
  *   the returned `ObservationEvent[]` is appended to the event log.
  *
- * `EventPrompt` events for ASK_YN branches are not produced by the automatic
- * night/morning settlement yet; the deterministic default branch is used and
- * the prompt schema remains available for a later interactive continuation.
+ * The original scenario 3 escalation is not started automatically.
+ * The morning reply lets the player get up or spend time together over tea.
  */
 
 import type {
@@ -48,6 +46,7 @@ import {
   TALENT_ID,
   recoverBase,
 } from "../state/settlement.js";
+import { createTurnContext } from "../state/tflag.js";
 import { getUwakiHistory } from "../state/uwaki.js";
 import { relationOf } from "./relation.js";
 import { atPlayerBase, mapIdOfLocation, placeFlagsOf } from "./location-predicates.js";
@@ -328,7 +327,7 @@ function dayEventAllowedInRoom(
     if (lewd && getUwakiHistory(state, roommate.charaNum, target.charaNum) < 2) {
       return false;
     }
-    const compatibility = relationOf(roommate.charaNum, target.charaNum);
+    const compatibility = relationOf(roommate.charaNum, target.charaNum, state);
     const affinity = compatibility === 0 ? 100 : compatibility;
     if (affinity < affinityReq) return false;
   }
@@ -1030,7 +1029,7 @@ function executePaizuri(state: GameState, t: CharaSlot, router: DialogueRouter |
   return scenarioEvents(state, t, DAYEVENT_PAIZURI, router, rng, now, `【昼事件】${角色名(t)} 用胸部为 ${master名(state)} 服侍。`);
 }
 
-/** DAYEVENT_COWGIRL (ERB 371-432). ASK_YN 407 → default (整理衣服起身);
+/** DAYEVENT_COWGIRL (ERB 371-432). ASK_YN 407 → follow-up in morning-reply;
  *  nSexCount from the SP_EVENT RESULT deferred → base once (0 extra). */
 function executeCowgirl(state: GameState, t: CharaSlot, router: DialogueRouter | undefined, rng: Rng, now: () => number): ObservationEvent[] {
   addPalam(t.state, PALAM_潤滑, 2300);
@@ -1203,6 +1202,7 @@ export function executeDayEvent(
 ): ObservationEvent[] {
   const t = state.charas[selection.target];
   if (!t) return [];
+  (state.turnContext ??= createTurnContext()).dayEvent = { ...selection };
   // ERB 318-319: swap TARGET = DAYEVENT_TARGET (the executor runs as
   // TARGET=dayevent-target so PALAM/BASE writes target the right slot).
   // The modern runtime uses `t = state.charas[target]` directly; no

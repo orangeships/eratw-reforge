@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-fairymaid",
+  "location": "紅魔館:妖精女僕的值班室",
+  "displayName": "紅魔館 妖精女僕的值班室",
+  "intro": "妖精女仆的值班室，到处散落着妖精的翅膀碎片。",
+  "exits": [
+    {
+      "commandNo": 13057,
+      "toLocation": "紅魔館:二階廊下",
+      "label": "前往 二階廊下"
+    }
+  ]
+}

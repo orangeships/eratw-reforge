@@ -1,0 +1,18 @@
+{
+  "id": "chitei-901-room",
+  "location": "旧都:地霊殿前",
+  "displayName": "旧都 地霊殿前",
+  "intro": "旧都:地霊殿前。",
+  "exits": [
+    {
+      "commandNo": 90001,
+      "toLocation": "地灵殿:一階廊下",
+      "label": "前往 一階廊下"
+    },
+    {
+      "commandNo": 90002,
+      "toLocation": "旧都:大街",
+      "label": "前往 大街"
+    }
+  ]
+}

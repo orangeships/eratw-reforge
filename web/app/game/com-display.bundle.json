@@ -1,0 +1,973 @@
+{
+  "15": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF15 クリ愛撫.ERB",
+    "sources": [
+      "COM15_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "秘所愛撫",
+        "cn": "私处爱抚"
+      },
+      {
+        "jp": "クリ愛撫",
+        "cn": "阴蒂爱抚"
+      }
+    ],
+    "dynamic": []
+  },
+  "19": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF19 キス（継続）.ERB",
+    "sources": [
+      "COM19_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "キス終了",
+        "cn": "结束接吻"
+      }
+    ],
+    "dynamic": []
+  },
+  "26": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF26 抜く.ERB",
+    "sources": [
+      "COM26_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "外出し（ゴム）",
+        "cn": "体外射精（套内）"
+      },
+      {
+        "jp": "外出し",
+        "cn": "体外射精"
+      },
+      {
+        "jp": "抜く（Ｖ）",
+        "cn": "拔出"
+      },
+      {
+        "jp": "抜く（Ａ）",
+        "cn": "拔出Ａ"
+      },
+      {
+        "jp": "抜く",
+        "cn": "拔出"
+      }
+    ],
+    "dynamic": []
+  },
+  "42": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF42 クリキャップ.ERB",
+    "sources": [
+      "COM42_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "陰蒂夾解除",
+        "cn": "解除阴蒂夹"
+      }
+    ],
+    "dynamic": [
+      "TRAINNAME:42=陰蒂夾"
+    ]
+  },
+  "43": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF43 オナホール.ERB",
+    "sources": [
+      "COM43_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "解除",
+        "cn": "解除"
+      }
+    ],
+    "dynamic": []
+  },
+  "44": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF44 バイブ.ERB",
+    "sources": [
+      "COM44_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "振動棒解除",
+        "cn": "解除振动棒"
+      }
+    ],
+    "dynamic": [
+      "TRAINNAME:44=振動棒"
+    ]
+  },
+  "45": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF45 アナルバイブ.ERB",
+    "sources": [
+      "COM45_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "肛用振動棒解除",
+        "cn": "解除肛用振动棒"
+      }
+    ],
+    "dynamic": [
+      "TRAINNAME:45=肛用振動棒"
+    ]
+  },
+  "46": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF46 アナルビーズ.ERB",
+    "sources": [
+      "COM46_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "解除",
+        "cn": "解除"
+      }
+    ],
+    "dynamic": []
+  },
+  "47": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF47 ニプルキャップ.ERB",
+    "sources": [
+      "COM47_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "乳頭夾解除",
+        "cn": "解除乳头夹"
+      }
+    ],
+    "dynamic": [
+      "TRAINNAME:47=乳頭夾"
+    ]
+  },
+  "48": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF48 搾乳器.ERB",
+    "sources": [
+      "COM48_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "搾乳機解除",
+        "cn": "解除榨乳机"
+      }
+    ],
+    "dynamic": [
+      "TRAINNAME:48=搾乳機"
+    ]
+  },
+  "50": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF50 ゴム装着.ERB",
+    "sources": [
+      "COM50_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "コンドームを外す",
+        "cn": "摘掉避孕套"
+      }
+    ],
+    "dynamic": []
+  },
+  "60": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF60 正常位.ERB",
+    "sources": [
+      "COM60_DEFINITION"
+    ],
+    "returns": [
+      {
+        "jp": "正常位",
+        "cn": "正常位"
+      },
+      {
+        "jp": "対面立位",
+        "cn": "对面立位"
+      }
+    ],
+    "dynamic": [
+      "TRAINNAME:60=正常位"
+    ]
+  },
+  "61": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF61 後背位.ERB",
+    "sources": [
+      "COM61_DEFINITION"
+    ],
+    "returns": [
+      {
+        "jp": "後背位",
+        "cn": "后背位"
+      },
+      {
+        "jp": "背面立位",
+        "cn": "背面立位"
+      }
+    ],
+    "dynamic": [
+      "TRAINNAME:61=後背位"
+    ]
+  },
+  "62": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF62 正常位アナル.ERB",
+    "sources": [
+      "COM62_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "対面立位アナル",
+        "cn": "对面立位肛交"
+      }
+    ],
+    "dynamic": []
+  },
+  "63": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF63 後背位アナル.ERB",
+    "sources": [
+      "COM63_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "背面立位アナル",
+        "cn": "背面立位肛交"
+      }
+    ],
+    "dynamic": []
+  },
+  "67": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF67 対面座位.ERB",
+    "sources": [
+      "COM67_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "火车便当式",
+        "cn": "火车便当式"
+      }
+    ],
+    "dynamic": []
+  },
+  "68": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF68 背面座位.ERB",
+    "sources": [
+      "COM68_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "抱起后入",
+        "cn": "抱起后入"
+      }
+    ],
+    "dynamic": []
+  },
+  "69": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF69 対面座位アナル.ERB",
+    "sources": [
+      "COM69_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "火车便当肛交",
+        "cn": "火车便当肛交"
+      }
+    ],
+    "dynamic": []
+  },
+  "70": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF70 背面座位アナル.ERB",
+    "sources": [
+      "COM70_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "抱起后入肛交",
+        "cn": "抱起后入肛交"
+      }
+    ],
+    "dynamic": []
+  },
+  "73": {
+    "file": "ERB\\コマンド関連\\SCOMF\\SCOMF7 挿入子宮口責め.ERB",
+    "sources": [
+      "COM73_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "種付けプレス",
+        "cn": "打桩式播种"
+      },
+      {
+        "jp": "孕ませ交尾",
+        "cn": "受孕交尾"
+      },
+      {
+        "jp": "種付け交尾",
+        "cn": "交配式播种"
+      }
+    ],
+    "dynamic": []
+  },
+  "81": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF81 フェラチオ.ERB",
+    "sources": [
+      "COM81_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "お掃除フェラ",
+        "cn": "清理口交"
+      }
+    ],
+    "dynamic": []
+  },
+  "82": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF82 パイズリ.ERB",
+    "sources": [
+      "COM82_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "ナイズリ",
+        "cn": "贫乳侍奉"
+      }
+    ],
+    "dynamic": []
+  },
+  "92": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF92 Ａ正常位される.ERB",
+    "sources": [
+      "COM92_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "Ａ対面立位される",
+        "cn": "被Ａ对面立位"
+      }
+    ],
+    "dynamic": []
+  },
+  "93": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF93 Ａ後背位される.ERB",
+    "sources": [
+      "COM93_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "Ａ背面立位される",
+        "cn": "被Ａ背面立位"
+      }
+    ],
+    "dynamic": []
+  },
+  "100": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF100 スパンキング.ERB",
+    "sources": [
+      "COM100_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "お尻ぺんぺん",
+        "cn": "打屁屁"
+      }
+    ],
+    "dynamic": []
+  },
+  "130": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF130 正常位される.ERB",
+    "sources": [
+      "COM130_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "対面立位される",
+        "cn": "被对面立位"
+      }
+    ],
+    "dynamic": []
+  },
+  "131": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF131 後背位される.ERB",
+    "sources": [
+      "COM131_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "背面立位される",
+        "cn": "被背面立位"
+      }
+    ],
+    "dynamic": []
+  },
+  "186": {
+    "file": "ERB\\コマンド関連\\COMF\\COMF186 羞恥プレイ.ERB",
+    "sources": [
+      "COM186_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "结束羞耻PLAY",
+        "cn": "结束羞耻PLAY"
+      }
+    ],
+    "dynamic": []
+  },
+  "301": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF301 お茶を淹れる.ERB",
+    "sources": [
+      "COM301_DISPLAY",
+      "COM_NAME301"
+    ],
+    "returns": [
+      {
+        "jp": "お茶を差し入れ",
+        "cn": "敬茶"
+      },
+      {
+        "jp": "紅茶を淹れる",
+        "cn": "泡红茶"
+      },
+      {
+        "jp": "泡茶",
+        "cn": "泡茶"
+      },
+      {
+        "jp": "泡红茶",
+        "cn": "泡红茶"
+      }
+    ],
+    "dynamic": []
+  },
+  "302": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF302 スキンシップ.ERB",
+    "sources": [
+      "COM302_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "耳かき",
+        "cn": "掏耳朵"
+      }
+    ],
+    "dynamic": []
+  },
+  "304": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF304 仕事を手伝う.ERB",
+    "sources": [
+      "COM304_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "遊びに参加する",
+        "cn": "参加游戏"
+      }
+    ],
+    "dynamic": []
+  },
+  "311": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF311 抱き付く.ERB",
+    "sources": [
+      "COM311_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "抱きまくら",
+        "cn": "考拉抱"
+      }
+    ],
+    "dynamic": []
+  },
+  "315": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF315 クリ愛撫.ERB",
+    "sources": [
+      "COM315_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "竿愛撫",
+        "cn": "肉棒爱抚"
+      },
+      {
+        "jp": "秘所愛撫",
+        "cn": "私处爱抚"
+      },
+      {
+        "jp": "クリ愛撫",
+        "cn": "阴蒂爱抚"
+      }
+    ],
+    "dynamic": []
+  },
+  "317": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF317 腰を動かす.ERB",
+    "sources": [
+      "COM_NAME317"
+    ],
+    "returns": [
+      {
+        "jp": "摆腰（子选单）",
+        "cn": "摆腰（子选单）"
+      },
+      {
+        "jp": "激烈打夯",
+        "cn": "激烈打夯"
+      },
+      {
+        "jp": "紧贴顶弄",
+        "cn": "紧贴顶弄"
+      },
+      {
+        "jp": "扭腰碾弄",
+        "cn": "扭腰碾弄"
+      },
+      {
+        "jp": "随性摆腰",
+        "cn": "随性摆腰"
+      }
+    ],
+    "dynamic": []
+  },
+  "318": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF318 腰を動かす（Ａ）.ERB",
+    "sources": [
+      "COM_NAME318"
+    ],
+    "returns": [
+      {
+        "jp": "摆腰A（子选单）",
+        "cn": "摆腰A（子选单）"
+      },
+      {
+        "jp": "激烈打夯A",
+        "cn": "激烈打夯A"
+      },
+      {
+        "jp": "紧贴顶弄A",
+        "cn": "紧贴顶弄A"
+      },
+      {
+        "jp": "扭腰碾弄A",
+        "cn": "扭腰碾弄A"
+      },
+      {
+        "jp": "随性摆腰A",
+        "cn": "随性摆腰A"
+      }
+    ],
+    "dynamic": []
+  },
+  "334": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF334 杯を交わす.ERB",
+    "sources": [
+      "COM334_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "料理を勧める",
+        "cn": "劝菜"
+      }
+    ],
+    "dynamic": []
+  },
+  "337": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF337 子供とふれあう.ERB",
+    "sources": [
+      "COM337_DISPLAY"
+    ],
+    "returns": [],
+    "dynamic": [
+      "兒童ふれあい名称("
+    ]
+  },
+  "350": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF350 押し倒す.ERB",
+    "sources": [
+      "COM350_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "猥亵",
+        "cn": "猥亵"
+      },
+      {
+        "jp": "时停爱爱",
+        "cn": "时停爱爱"
+      },
+      {
+        "jp": "抱到身边",
+        "cn": "抱到身边"
+      },
+      {
+        "jp": "大人的保健体育",
+        "cn": "大人的保健体育"
+      },
+      {
+        "jp": "★辅导",
+        "cn": "★辅导"
+      },
+      {
+        "jp": "房中术的修行",
+        "cn": "房中术的修行"
+      },
+      {
+        "jp": "信仰❤注入",
+        "cn": "信仰❤注入"
+      },
+      {
+        "jp": "巫女的子宝奉仕",
+        "cn": "巫女的子宝奉仕"
+      },
+      {
+        "jp": "祓魔仪式",
+        "cn": "祓魔仪式"
+      },
+      {
+        "jp": "推倒",
+        "cn": "推倒"
+      },
+      {
+        "jp": "人前时停爱爱",
+        "cn": "人前时停爱爱"
+      },
+      {
+        "jp": "夺回主动",
+        "cn": "夺回主动"
+      },
+      {
+        "jp": "多学科★辅导",
+        "cn": "多学科★辅导"
+      },
+      {
+        "jp": "祓魔例大祭",
+        "cn": "祓魔例大祭"
+      },
+      {
+        "jp": "秋姊妹信仰❤注入",
+        "cn": "秋姊妹信仰❤注入"
+      }
+    ],
+    "dynamic": [
+      "%LOCALS%"
+    ]
+  },
+  "360": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF360 身を任せる.ERB",
+    "sources": [
+      "COM360_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "なすがまま",
+        "cn": "任凭摆布"
+      }
+    ],
+    "dynamic": []
+  },
+  "366": {
+    "file": "ERB\\コマンド関連\\COMF\\依頼\\COMF366 依頼を聞く.ERB",
+    "sources": [
+      "COM366_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "依頼の報告",
+        "cn": "报告委托"
+      },
+      {
+        "jp": "依頼を聞く",
+        "cn": "听取委托"
+      }
+    ],
+    "dynamic": []
+  },
+  "367": {
+    "file": "ERB\\コマンド関連\\COMF\\依頼\\COMF367 依頼実行.ERB",
+    "sources": [
+      "COM367_DISPLAY"
+    ],
+    "returns": [],
+    "dynamic": [
+      "NAME_IRAI_ACT("
+    ]
+  },
+  "368": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF368 自由行動に付き合う.ERB",
+    "sources": [
+      "COM368_DISPLAY"
+    ],
+    "returns": [],
+    "dynamic": [
+      "FreeAct_Name("
+    ]
+  },
+  "402": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF402 就寝.ERB",
+    "sources": [
+      "COM402_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "即时重载",
+        "cn": "即时重载"
+      },
+      {
+        "jp": "就寝",
+        "cn": "就寝"
+      }
+    ],
+    "dynamic": []
+  },
+  "410": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF410 掃除.ERB",
+    "sources": [
+      "COM410_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "雪かき",
+        "cn": "铲雪"
+      }
+    ],
+    "dynamic": []
+  },
+  "414": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF414 食事を取る.ERB",
+    "sources": [
+      "COM414_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "食事休憩",
+        "cn": "用餐休息"
+      },
+      {
+        "jp": "朝食にする",
+        "cn": "吃早餐"
+      },
+      {
+        "jp": "昼食にする",
+        "cn": "吃午饭"
+      },
+      {
+        "jp": "夕食にする",
+        "cn": "吃晚饭"
+      },
+      {
+        "jp": "晩食にする",
+        "cn": "吃晚饭"
+      },
+      {
+        "jp": "夜食にする",
+        "cn": "吃宵夜"
+      }
+    ],
+    "dynamic": []
+  },
+  "416": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF416 演奏する.ERB",
+    "sources": [
+      "COM_NAME416"
+    ],
+    "returns": [
+      {
+        "jp": "演奏（子选单）",
+        "cn": "演奏（子选单）"
+      },
+      {
+        "jp": "随心演奏",
+        "cn": "随心演奏"
+      }
+    ],
+    "dynamic": [
+      "ITEMNAME_TR("
+    ]
+  },
+  "417": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF417 昼寝する.ERB",
+    "sources": [
+      "COM417_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "昼寝する",
+        "cn": "午睡"
+      },
+      {
+        "jp": "仮眠する",
+        "cn": "假寐"
+      }
+    ],
+    "dynamic": []
+  },
+  "420": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF420 る～ことと話す.ERB",
+    "sources": [
+      "COM420_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "る～こと",
+        "cn": "る～こと"
+      },
+      {
+        "jp": "メイド妖精",
+        "cn": "メイド妖精"
+      },
+      {
+        "jp": "ゾンビフェアリー",
+        "cn": "ゾンビフェアリー"
+      }
+    ],
+    "dynamic": []
+  },
+  "422": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF422 天の声を聞く.ERB",
+    "sources": [
+      "COM422_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "御仏の声を聴く",
+        "cn": "聆听佛声"
+      }
+    ],
+    "dynamic": []
+  },
+  "431": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF431 お風呂でくつろぐ.ERB",
+    "sources": [
+      "COM431_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "温泉でくつろぐ",
+        "cn": "在温泉放松"
+      },
+      {
+        "jp": "入浴する",
+        "cn": "入浴"
+      },
+      {
+        "jp": "プールでくつろぐ",
+        "cn": "在泳池放松"
+      }
+    ],
+    "dynamic": []
+  },
+  "436": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF436 読書.ERB",
+    "sources": [
+      "COM_NAME436"
+    ],
+    "returns": [
+      {
+        "jp": "读书（子选单）",
+        "cn": "读书（子选单）"
+      },
+      {
+        "jp": "读文学书",
+        "cn": "读文学书"
+      },
+      {
+        "jp": "读实用书",
+        "cn": "读实用书"
+      },
+      {
+        "jp": "读小黄书",
+        "cn": "读小黄书"
+      },
+      {
+        "jp": "读魔导书",
+        "cn": "读魔导书"
+      }
+    ],
+    "dynamic": []
+  },
+  "443": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF443 固有コマンド.ERB",
+    "sources": [
+      "COM443_DISPLAY"
+    ],
+    "returns": [],
+    "dynamic": [
+      "NAME_UNIQUE_COM("
+    ]
+  },
+  "448": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF448 罠を仕掛ける.ERB",
+    "sources": [
+      "COM448_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "罠の様子を見る",
+        "cn": "查看陷阱状况"
+      },
+      {
+        "jp": "虫トラップの確認",
+        "cn": "检查捕虫陷阱"
+      },
+      {
+        "jp": "虫トラップ",
+        "cn": "捕虫陷阱"
+      }
+    ],
+    "dynamic": []
+  },
+  "464": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF464 特殊地域間移動.ERB",
+    "sources": [
+      "COM464_DISPLAY"
+    ],
+    "returns": [],
+    "dynamic": [
+      "%LOCALS%",
+      "GET_PLACENAME(",
+      "SPECIAL_AREAMOVE("
+    ]
+  },
+  "482": {
+    "file": "ERB\\コマンド関連\\COMF\\日常系\\COMF482 追う.ERB",
+    "sources": [
+      "COM482_DISPLAY"
+    ],
+    "returns": [],
+    "dynamic": [
+      "CALLNAME:STALKED"
+    ]
+  },
+  "603": {
+    "file": "ERB\\コマンド関連\\COMF\\外出系\\COMF603 手を繋ぐ.ERB",
+    "sources": [
+      "COM603_DISPLAY"
+    ],
+    "returns": [
+      {
+        "jp": "手を引く",
+        "cn": "牵住手"
+      }
+    ],
+    "dynamic": []
+  },
+  "626": {
+    "file": "ERB\\コマンド関連\\COMF\\外出系\\COMF626 土産屋.ERB",
+    "sources": [
+      "COM626_DISPLAY"
+    ],
+    "returns": [],
+    "dynamic": [
+      "GIFTSHOP_NAME("
+    ]
+  },
+  "698": {
+    "file": "ERB\\コマンド関連\\COMF\\外出系\\COMF698部屋に入る.ERB",
+    "sources": [
+      "COM698_DISPLAY"
+    ],
+    "returns": [],
+    "dynamic": [
+      "OMANEKI_PLACE("
+    ]
+  }
+}

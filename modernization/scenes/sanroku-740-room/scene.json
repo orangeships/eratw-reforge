@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-740-room",
+  "location": "妖怪之山・山麓:山童の宣傳站",
+  "displayName": "妖怪之山・山麓 山童の宣傳站",
+  "intro": "妖怪之山・山麓:山童の宣傳站。",
+  "exits": [
+    {
+      "commandNo": 70085,
+      "toLocation": "妖怪之山・山麓:森の深奥",
+      "label": "前往 森の深奥"
+    }
+  ]
+}

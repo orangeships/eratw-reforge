@@ -1,0 +1,23 @@
+{
+  "id": "reiten-ichirin",
+  "location": "命蓮寺:一輪私室",
+  "displayName": "命蓮寺 一輪私室",
+  "intro": "一輪的私室，武道裝備整齊排列。",
+  "exits": [
+    {
+      "commandNo": 11048,
+      "toLocation": "命蓮寺:納茲琳私室",
+      "label": "前往 納茲琳私室"
+    },
+    {
+      "commandNo": 11052,
+      "toLocation": "命蓮寺:村紗私室",
+      "label": "前往 村紗私室"
+    },
+    {
+      "commandNo": 11061,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "meikai-602-room",
+  "location": "彼岸:賽の河原",
+  "displayName": "彼岸 賽の河原",
+  "intro": "彼岸:賽の河原。",
+  "exits": [
+    {
+      "commandNo": 60003,
+      "toLocation": "彼岸:積石塚",
+      "label": "前往 積石塚"
+    },
+    {
+      "commandNo": 60004,
+      "toLocation": "彼岸",
+      "label": "前往 中有之道"
+    },
+    {
+      "commandNo": 60005,
+      "toLocation": "彼岸:積石塚",
+      "label": "前往 積石塚"
+    },
+    {
+      "commandNo": 60006,
+      "toLocation": "彼岸:彼岸",
+      "label": "前往 彼岸"
+    },
+    {
+      "commandNo": 60007,
+      "toLocation": "彼岸:潤美的家",
+      "label": "前往 潤美的家"
+    },
+    {
+      "commandNo": 60008,
+      "toLocation": "八云邸:八雲邸玄関",
+      "label": "前往 八雲邸玄関"
+    }
+  ]
+}

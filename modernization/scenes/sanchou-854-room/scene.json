@@ -1,0 +1,23 @@
+{
+  "id": "sanchou-854-room",
+  "location": "饭纲丸邸:龙宅前院",
+  "displayName": "饭纲丸邸 龙宅前院",
+  "intro": "饭纲丸邸:龙宅前院。",
+  "exits": [
+    {
+      "commandNo": 80119,
+      "toLocation": "妖怪之山・山顶:頂上",
+      "label": "前往 頂上"
+    },
+    {
+      "commandNo": 80120,
+      "toLocation": "饭纲丸邸:后院",
+      "label": "前往 后院"
+    },
+    {
+      "commandNo": 80121,
+      "toLocation": "饭纲丸邸:龙宅一楼走廊",
+      "label": "前往 龙宅一楼走廊"
+    }
+  ]
+}

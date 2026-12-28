@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-retibing",
+  "location": "霧之湖:蕾蒂的冰屋",
+  "displayName": "霧之湖 蕾蒂的冰屋",
+  "intro": "蕾蒂打造的冰雪小屋，四周都是冰柱。",
+  "exits": [
+    {
+      "commandNo": 13091,
+      "toLocation": "霧之湖:湖畔",
+      "label": "前往 湖畔"
+    }
+  ]
+}

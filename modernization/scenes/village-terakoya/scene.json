@@ -1,0 +1,23 @@
+{
+  "id": "village-terakoya",
+  "location": "人間之里:寺子屋",
+  "displayName": "人間之里 寺子屋",
+  "intro": "寺子屋里传来朗朗读书声，慧音先生正在授课。",
+  "exits": [
+    {
+      "commandNo": 12044,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    },
+    {
+      "commandNo": 12060,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    },
+    {
+      "commandNo": 12119,
+      "toLocation": "人間之里:慧音宅",
+      "label": "前往 慧音宅"
+    }
+  ]
+}

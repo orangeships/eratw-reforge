@@ -1,0 +1,23 @@
+{
+  "id": "village-hieda",
+  "location": "人間之里:稗田邸",
+  "displayName": "人間之里 稗田邸",
+  "intro": "稗田家的宅邸，庭院修整得一丝不苟。",
+  "exits": [
+    {
+      "commandNo": 12058,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    },
+    {
+      "commandNo": 12074,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    },
+    {
+      "commandNo": 12117,
+      "toLocation": "人間之里:阿求私室",
+      "label": "前往 阿求私室"
+    }
+  ]
+}

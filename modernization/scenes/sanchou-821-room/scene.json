@@ -1,0 +1,58 @@
+{
+  "id": "sanchou-821-room",
+  "location": "守矢神社:土間",
+  "displayName": "守矢神社 土間",
+  "intro": "守矢神社:土間。",
+  "exits": [
+    {
+      "commandNo": 80068,
+      "toLocation": "守矢神社:境内",
+      "label": "前往 境内"
+    },
+    {
+      "commandNo": 80069,
+      "toLocation": "守矢神社:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 80070,
+      "toLocation": "守矢神社:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 80071,
+      "toLocation": "守矢神社:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 80072,
+      "toLocation": "守矢神社:諏訪子私室",
+      "label": "前往 諏訪子私室"
+    },
+    {
+      "commandNo": 80073,
+      "toLocation": "守矢神社:早苗私室",
+      "label": "前往 早苗私室"
+    },
+    {
+      "commandNo": 80074,
+      "toLocation": "守矢神社:空室",
+      "label": "前往 空室"
+    },
+    {
+      "commandNo": 80075,
+      "toLocation": "守矢神社:廁所",
+      "label": "前往 廁所"
+    },
+    {
+      "commandNo": 80076,
+      "toLocation": "守矢神社:風呂",
+      "label": "前往 風呂"
+    },
+    {
+      "commandNo": 80077,
+      "toLocation": "守矢神社:廚房",
+      "label": "前往 廚房"
+    }
+  ]
+}

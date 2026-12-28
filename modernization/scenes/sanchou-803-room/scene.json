@@ -1,0 +1,33 @@
+{
+  "id": "sanchou-803-room",
+  "location": "妖怪之山・山顶:索道站",
+  "displayName": "妖怪之山・山顶 索道站",
+  "intro": "妖怪之山・山顶:索道站。",
+  "exits": [
+    {
+      "commandNo": 80009,
+      "toLocation": "妖怪之山・山顶:橋",
+      "label": "前往 橋"
+    },
+    {
+      "commandNo": 80010,
+      "toLocation": "妖怪之山・山顶:守矢神社鳥居",
+      "label": "前往 守矢神社鳥居"
+    },
+    {
+      "commandNo": 80011,
+      "toLocation": "妖怪之山・山顶:文宅",
+      "label": "前往 文宅"
+    },
+    {
+      "commandNo": 80012,
+      "toLocation": "妖怪之山・山顶:果宅",
+      "label": "前往 果宅"
+    },
+    {
+      "commandNo": 80013,
+      "toLocation": "妖怪之山・山顶:山小屋",
+      "label": "前往 山小屋"
+    }
+  ]
+}

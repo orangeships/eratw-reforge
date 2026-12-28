@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-servant",
+  "location": "紅魔館:使用人部屋",
+  "displayName": "紅魔館 使用人部屋",
+  "intro": "女仆们的休息室，摆着茶点和麻将桌。",
+  "exits": [
+    {
+      "commandNo": 13067,
+      "toLocation": "紅魔館:地下走廊",
+      "label": "前往 地下走廊"
+    }
+  ]
+}

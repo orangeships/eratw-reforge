@@ -1,0 +1,81 @@
+{
+  "_comment": "Reference shape only — generatedAt / projectRoot / commandDir are stamped at runtime. Tests inline-assert against this structure.",
+  "commandCount": 8,
+  "helperCount": 8,
+  "commands": [
+    {
+      "commandNo": 1,
+      "kind": "SCOMF",
+      "displayName": "シックスナイン",
+      "fileName": "SCOMF1 シックスナイン.ERB",
+      "relPath": "SCOMF/SCOMF1 シックスナイン.ERB",
+      "category": ""
+    },
+    {
+      "commandNo": 3,
+      "kind": "IRAI_IPPAN",
+      "displayName": "いっしょにあそぼ",
+      "fileName": "一般依頼03_いっしょにあそぼ.ERB",
+      "relPath": "COMF/依頼/一般依頼03_いっしょにあそぼ.ERB",
+      "category": "依頼"
+    },
+    {
+      "commandNo": 5,
+      "kind": "IRAI",
+      "displayName": "宴会用の酒",
+      "fileName": "IRAI_5 宴会用の酒.ERB",
+      "relPath": "COMF/依頼/IRAI_5 宴会用の酒.ERB",
+      "category": "依頼"
+    },
+    {
+      "commandNo": 23,
+      "kind": "IRAI_KOYU",
+      "displayName": "妖夢",
+      "fileName": "固有依頼023_妖夢.ERB",
+      "relPath": "COMF/依頼/固有依頼023_妖夢.ERB",
+      "category": "依頼"
+    },
+    {
+      "commandNo": 60,
+      "kind": "SCOMF",
+      "displayName": "耳かき",
+      "fileName": "SCOMF60 耳かき.ERB",
+      "relPath": "SCOMF/SCOMF60 耳かき.ERB",
+      "category": ""
+    },
+    {
+      "commandNo": 300,
+      "kind": "COMF",
+      "displayName": "会話",
+      "fileName": "COMF300 会話.ERB",
+      "relPath": "COMF/COMF300 会話.ERB",
+      "category": ""
+    },
+    {
+      "commandNo": 301,
+      "kind": "COMF",
+      "displayName": "お茶を淹れる",
+      "fileName": "COMF301 お茶を淹れる.ERB",
+      "relPath": "COMF/COMF301 お茶を淹れる.ERB",
+      "category": ""
+    },
+    {
+      "commandNo": 400,
+      "kind": "COMF",
+      "displayName": "食事",
+      "fileName": "COMF400 食事.ERB",
+      "relPath": "COMF/日常系/COMF400 食事.ERB",
+      "category": "日常系"
+    }
+  ],
+  "helpers": [
+    { "relPath": "COMABLE/COMABLE.ERB", "kind": "COMABLE" },
+    { "relPath": "COMABLE/COMABLE2.ERB", "kind": "COMABLE" },
+    { "relPath": "COMABLE/COMABLE_300.ERB", "kind": "COMABLE" },
+    { "relPath": "COMF/依頼/CTRL_IRAI.ERB", "kind": "OTHER" },
+    { "relPath": "COMORDER.ERB", "kind": "COMORDER" },
+    { "relPath": "USERCOM.ERB", "kind": "USERCOM" },
+    { "relPath": "USERCOM_テスト.ERB", "kind": "USERCOM" },
+    { "relPath": "願掛けパッチ.ERB", "kind": "OTHER" }
+  ]
+}

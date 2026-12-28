@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ObservationEvent } from "../../../modernization/schemas/types.js";
 
 type DiaryNarration = Extract<ObservationEvent, { kind: "NARRATION" }> & {
@@ -8,6 +8,7 @@ type DiaryNarration = Extract<ObservationEvent, { kind: "NARRATION" }> & {
 export interface DiaryBookProps {
   events: ReadonlyArray<ObservationEvent>;
   onClose: () => void;
+  onTurnPage?: (slot: number) => void;
 }
 
 const SEASON_NAMES = ["春之月", "夏之月", "秋之月", "冬之月"] as const;
@@ -40,7 +41,7 @@ export function formatDiaryCalendarDate(dayIndex: number): {
   return { era, day, full: `${era} · ${day}` };
 }
 
-function pageLabels(page: DiaryNarration["diary"]): { primary: string; secondary: string } {
+function pageLabels(page: Pick<DiaryNarration["diary"], "dayIndex" | "kind" | "authoredSlot" | "sequence">): { primary: string; secondary: string } {
   if (page.dayIndex !== undefined) {
     const date = formatDiaryCalendarDate(page.dayIndex);
     return { primary: date.era, secondary: date.day };
@@ -57,16 +58,69 @@ export function diaryPages(events: ReadonlyArray<ObservationEvent>): DiaryNarrat
   );
 }
 
-export default function DiaryBook({ events, onClose }: DiaryBookProps) {
-  const pages = useMemo(() => diaryPages(events), [events]);
-  const [selected, setSelected] = useState(0);
+export default function DiaryBook({ events, onClose, onTurnPage }: DiaryBookProps) {
+  const opened = useMemo(() => diaryPages(events), [events]);
+  const latest = opened.at(-1);
+  const contents = onTurnPage && latest?.diary.kind === "authored" ? latest.diary.contents : undefined;
+  const pages = contents?.length
+    ? contents.map(entry => ({ diary: {
+        kind: "authored" as const, pageId: `authored:${entry.slot}`, authoredSlot: entry.slot, unread: entry.unread,
+      } }))
+    : opened;
+  const [localIndex, setSelected] = useState(0);
+  const pageRef = useRef<HTMLElement>(null);
+  const activeEntry = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const shutButton = useRef<HTMLButtonElement>(null);
+  const selected = contents?.length
+    ? Math.max(0, contents.findIndex(ref => ref.slot === latest?.diary.authoredSlot))
+    : Math.min(localIndex, Math.max(0, pages.length - 1));
+  const current = contents?.length ? latest : opened[selected];
+  function turn(index: number) {
+    if (index === selected || index < 0 || index >= pages.length) return;
+    const chapter = contents?.[index];
+    if (chapter) onTurnPage?.(chapter.slot);
+    else setSelected(index);
+  }
+
+  function handleKey(event: KeyboardEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Tab") {
+      const boundary = event.shiftKey ? closeButton.current : shutButton.current;
+      if (event.target === boundary) {
+        event.preventDefault();
+        (event.shiftKey ? shutButton.current : closeButton.current)?.focus();
+      }
+      return;
+    }
+    if (event.shiftKey || !["Escape", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    if (event.key === "Escape") onClose();
+    else turn(selected + (event.key === "ArrowLeft" ? -1 : 1));
+  }
 
   useEffect(() => {
     setSelected((index) => Math.min(index, Math.max(0, pages.length - 1)));
   }, [pages.length]);
 
-  if (pages.length === 0) return null;
-  const current = pages[selected] ?? pages[0]!;
+  const hasPage = !!current;
+  useLayoutEffect(() => {
+    if (!hasPage) return;
+    const previous = document.activeElement;
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [hasPage]);
+
+  useLayoutEffect(() => {
+    // Only a received page moves the reader. An author choice can suspend the book.
+    pageRef.current?.focus({ preventScroll: true });
+    activeEntry.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [current?.diary.pageId, selected]);
+
+  if (!current) return null;
   const labels = pageLabels(current.diary);
   const extras = events.filter((event) =>
     event.kind === "NARRATION" && !(event.surface === "diary" && event.diary),
@@ -79,6 +133,7 @@ export default function DiaryBook({ events, onClose }: DiaryBookProps) {
         role="dialog"
         aria-modal="true"
         aria-label={current.diary.bookTitle}
+        onKeyDown={handleKey}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="diary-book__header">
@@ -86,8 +141,8 @@ export default function DiaryBook({ events, onClose }: DiaryBookProps) {
             <span className="diary-book__eyebrow">日记记录</span>
             <h2>{current.diary.bookTitle}</h2>
           </div>
-          <span className="diary-book__counter">{selected + 1} / {pages.length}</span>
-          <button type="button" className="diary-book__close" aria-label="关闭日记本" onClick={onClose}>×</button>
+          <span className="diary-book__counter" aria-live="polite" aria-atomic="true">{selected + 1} / {pages.length}</span>
+          <button ref={closeButton} type="button" className="diary-book__close" aria-label="关闭日记本" aria-keyshortcuts="Escape" title="关闭日记本 (Esc)" onClick={onClose}>[关闭]</button>
         </header>
 
         <div className="diary-book__spread">
@@ -100,10 +155,11 @@ export default function DiaryBook({ events, onClose }: DiaryBookProps) {
                   <button
                     type="button"
                     key={page.diary.pageId}
+                    ref={selected === index ? activeEntry : undefined}
                     className={`diary-book__index-entry${selected === index ? " is-active" : ""}`}
                     aria-current={selected === index ? "page" : undefined}
                     data-testid={`diary-book-index-${index}`}
-                    onClick={() => setSelected(index)}
+                    onClick={() => turn(index)}
                   >
                     <span>{item.primary}</span>
                     <small>{item.secondary}</small>
@@ -114,12 +170,13 @@ export default function DiaryBook({ events, onClose }: DiaryBookProps) {
             </div>
           </nav>
 
-          <article className="diary-book__page" data-testid="diary-book-page">
+          <article key={current.diary.pageId} ref={pageRef} tabIndex={0}
+            aria-label={`${labels.primary} · ${labels.secondary}`} className="diary-book__page" data-testid="diary-book-page">
             <div className="diary-book__date">
               <span>{labels.primary}</span>
               <strong>{labels.secondary}</strong>
+              {current.diary.unread && <span className="diary-book__stamp">未读</span>}
             </div>
-            {current.diary.unread && <span className="diary-book__stamp">初读</span>}
             <div className="diary-book__rule" />
             <div className="diary-book__prose">
               {current.diary.body.split("\n").map((line, index) => <p key={index}>{line || "\u00a0"}</p>)}
@@ -134,9 +191,9 @@ export default function DiaryBook({ events, onClose }: DiaryBookProps) {
           <div className="diary-book__aside-note">
             {extras.map((event, index) => <span key={index}>{event.kind === "NARRATION" ? event.text : ""}</span>)}
           </div>
-          <button type="button" disabled={selected === 0} onClick={() => setSelected((value) => value - 1)}>← 上一篇</button>
-          <button type="button" disabled={selected === pages.length - 1} onClick={() => setSelected((value) => value + 1)}>下一篇 →</button>
-          <button type="button" className="diary-book__shut" onClick={onClose}>合上日记</button>
+          <button type="button" aria-keyshortcuts="ArrowLeft" disabled={selected === 0} onClick={() => turn(selected - 1)}>← 上一篇</button>
+          <button type="button" aria-keyshortcuts="ArrowRight" disabled={selected === pages.length - 1} onClick={() => turn(selected + 1)}>下一篇 →</button>
+          <button ref={shutButton} type="button" className="diary-book__shut" onClick={onClose}>合上日记</button>
         </footer>
       </section>
     </div>

@@ -1,0 +1,9 @@
+{
+  "id": "shrine-kaiko-hut",
+  "location": "神社:贝子的暂居处",
+  "displayName": "博麗神社 贝子的暂居处",
+  "intro": "贝子暂时栖身的小屋，有床铺、厨房与餐桌。",
+  "exits": [
+    { "commandNo": 10838, "toLocation": "神社:走廊", "label": "返回 走廊" }
+  ]
+}

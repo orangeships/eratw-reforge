@@ -1,12 +1,26 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import path from "node:path";
+import { existsSync } from "node:fs";
 
 // https://vite.dev/config/
 // Tauri expects a fixed port and warns if it's not used.
 const host = process.env.TAURI_DEV_HOST;
 
-export default defineConfig(({ mode }) => ({
+const projectRoot = path.resolve(__dirname, "../eratw-sub-modding-main");
+
+export default defineConfig(({ mode, command }) => ({
+  define: {
+    "import.meta.env.VITE_DEV_PROJECT_ROOT": JSON.stringify(
+      command === "serve" && mode !== "player" && existsSync(path.join(projectRoot, "ERB"))
+        ? projectRoot.split(path.sep).join("/")
+        : null,
+    ),
+  },
   plugins: [react()],
+  resolve: {
+    alias: { "#kojo-source": path.resolve(__dirname, "../modernization/importer/kojo-source/index.ts") },
+  },
   base: mode === "player" ? "./" : "/",
   clearScreen: false,
   server: {
@@ -20,9 +34,8 @@ export default defineConfig(({ mode }) => ({
     },
   },
   preview: {
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     port: 4173,
-    allowedHosts: true,
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {

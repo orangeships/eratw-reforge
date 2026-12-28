@@ -1,6 +1,7 @@
-import { RAW_BUG_BAITS, RAW_BUG_CATALOG } from "./bug-catalog.generated.js";
+import { RAW_BATTLE_ONLY_BUGS, RAW_BUG_BAITS, RAW_BUG_CATALOG, type RawBugDefinition } from "./bug-catalog.generated.js";
 import { mapIdOfLocation } from "../world/location-predicates.js";
 import type { GameState } from "./game-state.js";
+import { addItem, itemCount } from "./items.js";
 
 /**
  * 449 虫捕り — bug catching state & data (V1).
@@ -120,7 +121,7 @@ const LEGACY_BUG_CATALOG: ReadonlyArray<Pick<BugDef, "num" | "name" | "rarity" |
 void LEGACY_BUG_CATALOG;
 
 /** Convert the complete upstream table into browser-safe runtime data. */
-export const BUG_CATALOG: readonly BugDef[] = RAW_BUG_CATALOG.map((bug) => ({
+const runtimeBug = (bug: RawBugDefinition): BugDef => ({
   num: bug.num,
   name: bug.name,
   rarity: bug.rarity,
@@ -137,9 +138,11 @@ export const BUG_CATALOG: readonly BugDef[] = RAW_BUG_CATALOG.map((bug) => ({
   size: bug.size,
   skl: bug.skl,
   itemId: bug.rarity > 5 ? 710 : 709,
-}));
+});
 
-const BUG_BY_NUM = new Map(BUG_CATALOG.map((bug) => [bug.num, bug]));
+export const BUG_CATALOG: readonly BugDef[] = RAW_BUG_CATALOG.map(runtimeBug);
+const CATCHABLE_NUMBERS = new Set(BUG_CATALOG.map(bug => bug.num));
+const BUG_BY_NUM = new Map([...BUG_CATALOG, ...RAW_BATTLE_ONLY_BUGS.map(runtimeBug)].map((bug) => [bug.num, bug]));
 
 /** Species lookup by upstream `MUSHI_NUM`. */
 export function bugDefFor(num: number): BugDef | undefined {
@@ -353,11 +356,26 @@ export function storeCaughtBug(
   luck: number,
   rng: () => number = () => 0.5,
 ): CaughtBug | null {
+  // A lookup may resolve a battle-only signature insect. Such records
+  // must not create player stock, collection progress or a capture count.
+  if (!CATCHABLE_NUMBERS.has(draw.bug.num)) return null;
   const cage = state.bugCage ?? (state.bugCage = []);
   const collection = state.bugCollection ?? (state.bugCollection = {});
   collection[draw.bug.num] = true;
   const sequence = (state.bugCaptureCount ?? 0) + 1;
   state.bugCaptureCount = sequence;
+  return insertCatch(state, cage, String(sequence), draw, power, luck, rng);
+}
+
+export function storeNpcCaughtBug(state: GameState, actor: number, draw: BugDrawResult, power: number, luck: number, rng: () => number) {
+  if (actor <= 0 || state.charas[actor]?.location !== state.master.location || !CATCHABLE_NUMBERS.has(draw.bug.num)) return null;
+  const cages = state.npcBugCages ??= {};
+  const cage = cages[actor] ??= [];
+  return insertCatch(state, cage, `npc-${actor}-${cage.length + 1}`, draw, power, luck, rng);
+}
+
+function insertCatch(state: GameState, cage: CaughtBug[], sequence: string,
+  draw: BugDrawResult, power: number, luck: number, rng: () => number): CaughtBug | null {
   if (cage.length >= MUSHI_MAX_CAGE) return null;
   const rank = Math.min(99, Math.floor(rng() * Math.max(1, Math.floor(luck / 10))));
   const gType = power > 0 && rng() * 100 < power / 2;
@@ -383,13 +401,14 @@ export function releaseCaughtBug(state: GameState, id: string): CaughtBug | unde
 
 /** Turn one selected caged insect into its faithful coarse material class. */
 export function materializeCaughtBug(state: GameState, id: string): { bug: CaughtBug; itemId: number } | undefined {
-  const bug = releaseCaughtBug(state, id);
+  const bug = state.bugCage?.find((candidate) => candidate.id === id);
   if (!bug) return undefined;
   const def = BUG_CATALOG.find((candidate) => candidate.num === bug.bugNum);
   if (!def) return undefined;
   const itemId = bugToItemId(def);
-  const items = state.items ?? (state.items = {});
-  items[itemId] = (items[itemId] ?? 0) + 1;
+  if (itemCount(state, itemId) >= 999) return undefined;
+  releaseCaughtBug(state, id);
+  addItem(state, itemId, 1);
   return { bug, itemId };
 }
 
@@ -465,6 +484,47 @@ export function discardBugTrap(state: GameState): boolean {
   return true;
 }
 
+export interface NetCast {
+  spot: 0 | 1 | 2;
+  elapsedMs: number;
+  baitItemId?: number;
+}
+
+export const NET_SPOTS = ["野花", "树梢", "落叶"] as const;
+const netFields = [FIELD.FLOWER, FIELD.TREE, FIELD.GRASS | FIELD.DIRT] as const;
+const netPeriods = [3400, 2500, 3000] as const;
+
+/** Ephemeral presentation data. Only the runtime can supply the result. */
+export interface NpcNetReplay {
+  name: string;
+  cast: NetCast;
+  catch?: { bugNum: number; kept: boolean; rank?: number };
+}
+
+/** Simulate the two player inputs on the first pass, without using bait.
+ * Higher power narrows the timing error. Only netWindow decides a hit. */
+export function planNpcNetCast(location: string, power: number, random: () => number): NetCast {
+  const fields = mushitoriSpot(location);
+  const spots = [0, 1, 2] as const;
+  const preferred = spots.filter(i => netFields[i] & fields);
+  const candidates = preferred.length ? preferred : spots;
+  const spot = candidates[Math.floor(random() * candidates.length)]!;
+  const { center, radius } = netWindow({ spot, elapsedMs: 0 });
+  const error = (random() * 2 - 1) * radius * (2.5 - 0.14 * power);
+  return { spot, elapsedMs: Math.round((center + error) * netPeriods[spot] / 200) };
+}
+
+// Both the animation and settlement sample this triangle wave. A cast
+// supplies timing, never a species, success flag or reward.
+export function netWindow({ spot, elapsedMs, baitItemId }: NetCast) {
+  const period = netPeriods[spot];
+  const cursor = 100 * (1 - Math.abs(2 * (elapsedMs % period) / period - 1));
+  const center = [62, 45, 72][spot]!;
+  const bait = baitItemId === undefined ? undefined : bugBaitForItem(baitItemId);
+  const radius = [14, 10, 12][spot]! + (bait ? 4 + bait.quality : 0);
+  return { cursor, center, radius, hit: Math.abs(cursor - center) <= radius };
+}
+
 /**
  * Draw a random bug at the given location with the given power.
  *
@@ -481,6 +541,7 @@ export function drawBug(
   hourOfDay: number,
   rng: () => number,
   date = 1,
+  spot?: NetCast["spot"],
 ): BugDrawResult | null {
   const spotBits = mushitoriSpot(location);
   if (!spotBits) return null;
@@ -496,7 +557,9 @@ export function drawBug(
   // @MUSHITORI first requests RAND:power rarity, then retries one tier lower
   // until @DRAW_MUSHI finds a matching candidate.
   for (let rarity = Math.min(9, Math.floor(rng() * Math.max(1, power))); rarity >= 0; rarity--) {
-    const tier = eligible.filter((bug) => bug.rarity === rarity);
+    const all = eligible.filter((bug) => bug.rarity === rarity);
+    const preferred = spot === undefined ? [] : all.filter(bug => (bug.field & netFields[spot] & spotBits) !== 0);
+    const tier = preferred.length ? preferred : all;
     if (tier.length === 0) continue;
     const bug = tier[Math.min(tier.length - 1, Math.max(0, Math.floor(rng() * tier.length)))]!;
     const rank = Math.min(99, Math.max(0, Math.floor(rng() * 100)));

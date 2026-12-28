@@ -1,0 +1,12 @@
+{
+  "id": "shrine-ruins-washroom",
+  "location": "神社:夢幻遺跡・洗面所",
+  "displayName": "夢幻遺跡 洗面所",
+  "intro": "遗迹一角的洗面所，连接浴室与厕所。",
+  "exits": [
+    { "commandNo": 10812, "toLocation": "神社:夢幻遺跡・一階通路", "label": "返回 一階通路" },
+    { "commandNo": 10814, "toLocation": "神社:夢幻遺跡・浴室", "label": "前往 浴室" },
+    { "commandNo": 10816, "toLocation": "神社:夢幻遺跡・廁所", "label": "前往 廁所" }
+  ],
+  "backgroundImage": "scenes/shrine-ruins-washroom.webp"
+}

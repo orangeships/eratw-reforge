@@ -1,0 +1,13 @@
+{
+  "id": "reiten-shuurou",
+  "location": "霊廟:鐘楼",
+  "displayName": "霊廟 鐘楼",
+  "intro": "神霊廟的鐘樓，鐘聲悠揚。",
+  "exits": [
+    {
+      "commandNo": 11080,
+      "toLocation": "霊廟:霊廟広場",
+      "label": "前往 霊廟広場"
+    }
+  ]
+}

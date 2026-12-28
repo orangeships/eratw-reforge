@@ -1,43 +1,7 @@
 /**
- * Phase 7 — `COMF303 謝る` (apologize), the first mood/anger C-tier command.
- *
- * Faithful core ported (`ERB/コマンド関連/COMF/日常系/COMF303 謝る.ERB`,
- * the normal-branch path: TFLAG:192 == 0 / CASE 0, no DLC, no item arm):
- *
- *   1. `@COM_ABLE303` core (ERB 135-156), simplified to what we model:
- *        - target present (resolver contract; `ctx.target > 0`)
- *        - target is angry — `CFLAG:勃然大怒 != 0` (ERB 145, via `isAngry`)
- *        - target not sleeping (`CFLAG:313`, ERB 148)
- *        - master 気力 > 0 (ERB 151)
- *        - not time-stopped (`FLAG:70`, ERB 154 — we read the modeled flag)
- *
- *   2. Outcome roll (ERB CASE 0, lines 12-28):
- *        `roll = RAND:100`; `L1 = ABL:MASTER:話術技能*2 + ABL:TARGET:親密`.
- *        roll < L1        → 大成功 (great)
- *        roll < L1 + 30   → 成功   (success)
- *        else             → 失敗   (fail)
- *
- *   3. Settlement (ERB 56-130):
- *        - DOWNBASE master 体力 50 / 気力 200 (ERB 56-57, always)
- *        - if target angry (always true past execCheck) & not sleeping:
- *          `SOURCE:征服` bracket (ERB 60-93 → `apologySubjugation`)
- *        - success  (great=false) → `clearAnger(target, false)` (憤怒 /= 2)
- *        - 大成功 (great=true)     → `clearAnger(target, true)`  (憤怒 = 0)
- *        - fail                    → no anger change
- *        - TIME += 90 / 60 / 45 by ABL:TARGET:従順 (ERB 119-128)
- *        - `applySourceCheck` settles 征服 → PALAM → 好感度.
- *
- * **DEFERRED (documented — same posture as oshitaoshi.ts):**
- *   - **败犬 + 反発刻印 irredeemable arm** (ERB 6-9) — `CFLAG:败犬` not in
- *     any .als; `MARK:反発刻印` MARK namespace not modeled. Never fires.
- *   - **點心盒 / 反発刻印 item-reconcile arm** (ERB 109-117) — ITEM + MARK
- *     namespaces not modeled. Deferred.
- *   - **TFLAG:192 force-success/fail/terminate arms** (CASE 1/-1/-2) — the
- *     resolver does not pass TFLAG:192, so we always take CASE 0.
- *   - **MAGIC_DLC_大成功相关 / M_TFLAG:成功 / APLOGIZEDLC** — DLC, deferred.
- *   - **TFLAG:信頼度管理** (ERB 21/38) — TRUST_CALC trust subsystem deferred
- *     (same as every prior port).
- *   - **CFLAG:心情不快 cleared on success** — handled inside `clearAnger`.
+ * COM303 — apology outcome, anger and rebellion-mark reconciliation.
+ * The ordinary and 点心盒 branches share the same roll, costs and Kojo
+ * settlement. A successful gift branch consumes exactly one box.
  */
 
 import type { CommandContext, HandlerEntry } from "../types.js";
@@ -47,6 +11,7 @@ import {
   BASE_ID,
   CFLAG_ID,
   FLAG_ID,
+  MARK_ID,
   SOURCE_ID,
   advanceTimeTicks,
   getMasterBase,
@@ -54,9 +19,12 @@ import {
 } from "../../state/settlement.js";
 import { apologySubjugation, clearAnger, isAngry } from "../../state/mood.js";
 import { applySourceCheck } from "../source-check.js";
+import { personalDecision } from "../personal-success.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
 import { TFLAG_ID, setTflag } from "../../state/tflag.js";
 import { collectCommandKojo } from "../command-kojo.js";
 import { applyKojoEffects } from "../../kojo/effects.js";
+import { hasItem, ITEM_ID, removeItem } from "../../state/items.js";
 
 // ---------------------------------------------------------------------------
 // execCheck — `@COM_ABLE303` core
@@ -72,9 +40,11 @@ function checkApologizeEligible(
   if (!target) {
     return { ok: false, reason: { kind: "precondition", message: "目标角色不存在。" } };
   }
-  // ERB 145: only apologize to an angry target. (The OR'd 點心盒/反発刻印
-  // item arm is deferred — MARK/ITEM not modeled.)
-  if (!isAngry(target)) {
+  const rebellion = target.state.MARK[MARK_ID.反発刻印] ?? 0;
+  if ((target.state.CFLAG[CFLAG_ID.败犬] ?? 0) > 0 && rebellion >= 3) {
+    return { ok: false, reason: { kind: "precondition", message: "对方已无法仅凭道歉原谅你。" } };
+  }
+  if (!isAngry(target) && !(rebellion === 1 && hasItem(ctx.state, ITEM_ID.點心盒))) {
     return { ok: false, reason: { kind: "precondition", message: "对方并没有在生气。" } };
   }
   // ERB 148: target must not be sleeping.
@@ -112,20 +82,17 @@ export const apologizeHandlerEntry: HandlerEntry = {
     const shinmitsu = target.state.ABL[ABL_ID.親密] ?? 0;
     const juujun = target.state.ABL[ABL_ID.従順] ?? 0;
     const l1 = wajutsu * 2 + shinmitsu;
-    const roll = ctx.rng.int(100); // RAND:100 → [0, 100)
+    const forced = personalDecision(next);
+    const roll = forced < 0 ? Infinity : ctx.rng.int(100);
 
     let great = false;
     let success = false;
     if (roll < l1) {
       great = true;
       success = true;
-    } else if (roll < l1 + 30) {
+    } else if (forced === 1 || roll < l1 + 30) {
       success = true;
     }
-    // Every authored COM303 route branches on TFLAG:193.  Write it before
-    // collecting dialogue so a failed apology cannot say that it was accepted.
-    setTflag(next, TFLAG_ID.SELECTCOM的分岐, great ? 1 : success ? 0 : -1);
-
     // ----- DOWNBASE master 体力 50 / 気力 200 (ERB 56-57, always) -----
     setMasterBase(next, BASE_ID.体力, (getMasterBase(next, BASE_ID.体力) ?? 0) - 50);
     setMasterBase(next, BASE_ID.気力, (getMasterBase(next, BASE_ID.気力) ?? 0) - 200);
@@ -133,9 +100,9 @@ export const apologizeHandlerEntry: HandlerEntry = {
     // ----- SOURCE:征服 bracket (ERB 60-93) -----
     // execCheck guarantees the target is angry (CFLAG:勃然大怒) and not
     // sleeping, so the ERB's `IF TARGET>0 && ブチギレ && !睡眠` block fires.
-    const sources: Record<number, number> = {
-      [SOURCE_ID.征服]: apologySubjugation(juujun, shinmitsu),
-    };
+    const sources: Record<number, number> = isAngry(target)
+      ? { [SOURCE_ID.征服]: apologySubjugation(juujun, shinmitsu) }
+      : {};
 
     // ----- Anger resolution (ERB 96-106) -----
     if (great) {
@@ -144,6 +111,20 @@ export const apologizeHandlerEntry: HandlerEntry = {
       clearAnger(target, false); // 憤怒 /= 2
     }
     // fail → no change.
+    let branch = great ? 1 : success ? 0 : -1;
+    let usedGift = false;
+    if (hasItem(next, ITEM_ID.點心盒) && (target.state.MARK[MARK_ID.反発刻印] ?? 0) === 1) {
+      if (success) {
+        target.state.MARK[MARK_ID.反発刻印] = 0;
+        removeItem(next, ITEM_ID.點心盒, 1);
+        usedGift = true;
+        branch = 2;
+      } else {
+        branch = -2;
+      }
+    }
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, branch);
+    if (great && allowOriginalEffects(next)) setTflag(next, TFLAG_ID.信頼度管理, 1);
 
     // ----- TIME by 従順 (ERB 119-128) -----
     let timeCost: number;
@@ -170,6 +151,7 @@ export const apologizeHandlerEntry: HandlerEntry = {
             settled.favorDelta >= 0 ? "+" : ""
           }${settled.favorDelta}。`,
         },
+        ...(usedGift ? [{ kind: "NARRATION" as const, timestamp: ctx.now(), text: "送出了点心盒，对方放下了反感刻印。" }] : []),
         ...settled.events,
         ...kojo.events,
       ],

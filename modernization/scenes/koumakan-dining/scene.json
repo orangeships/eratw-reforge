@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-dining",
+  "location": "紅魔館:食堂",
+  "displayName": "紅魔館 食堂",
+  "intro": "大厅旁的食堂，飘散着红茶和点心的香气。",
+  "exits": [
+    {
+      "commandNo": 13033,
+      "toLocation": "紅魔館:大廳",
+      "label": "前往 大廳"
+    },
+    {
+      "commandNo": 13047,
+      "toLocation": "紅魔館:厨房",
+      "label": "前往 厨房"
+    }
+  ]
+}

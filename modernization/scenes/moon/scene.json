@@ -1,0 +1,33 @@
+{
+  "id": "moon",
+  "location": "月之世界",
+  "displayName": "槐安通路",
+  "intro": "月之世界。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 100001,
+      "toLocation": "月之世界:月之都",
+      "label": "前往 月之都"
+    },
+    {
+      "commandNo": 100002,
+      "toLocation": "哆来咪宅:哆来咪宅・居間",
+      "label": "前往 哆来咪宅・居間"
+    }
+  ]
+}

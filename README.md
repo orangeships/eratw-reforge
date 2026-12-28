@@ -1,76 +1,45 @@
-# GensoEra — eraTW Reforge
+# GensoEra · eraTW Reforge
 
-![Version](https://img.shields.io/badge/version-0.3.0--dev-blue)
-![Status](https://img.shields.io/badge/status-development-orange)
-![Platform](https://img.shields.io/badge/platform-Windows-0078D4)
-[![License](https://img.shields.io/badge/code%20license-MIT-green)](LICENSE)
+这里是以 eraTW 4.980 为行为基线的 Web / Tauri 协作开发版。`dev` 维护程序、创作工具、数据生成器和回归测试。`main` 保持精简玩家版的发布方式。两个分支的构建输入和分发范围不同，发布前单独核对文件清单。
 
-GensoEra 是 eraTW 的现代化 Web/Tauri 重制项目。它保留以文字、指令和角色互动为中心的体验，并以现代桌面界面重新实现地图移动、角色状态、确定性结算、时间推进、事件、存档和口上显示。
+## 第一次参与开发
 
-当前 `main` 提供 `0.3.0-dev` 可玩开发预览。存档格式、交互流程和实验性 AI 功能仍可能调整，不应视为稳定发行版。
-
-## 分支说明
-
-- `main`：当前公开玩家版源码，采用精简发布结构，口上由玩家在本机另行提供。
-
-公开分支只保留运行和构建玩家版所需的源码、生成清单与资源。内部规划、代理记忆、审计记录、测试夹具、生成器和本地任务不属于公开发布内容。
-
-## 0.3.0-dev 内容
-
-- 沉浸式与极简两种玩家界面
-- 扩展的地图、场景背景、角色立绘与房间表现
-- 更完整的指令、宴会、用餐、夜间结算和世界调度流程
-- 角色信息、日记、委托、采集、农园、钓鱼和积石等玩家界面
-- 弹幕与钓鱼采用黑色命令行风格，保留像素演出
-- L1 在适合的剧情节点提供有文笔的行动选项，并向 L3 记录玩家实际选择
-- 本地读取玩家自己的 eraTW 口上目录
-- 需要自行配置对话模型密钥的可选 AI 文字功能
-
-部分事件、地图细节、结算规则和口上分支仍在迁移中，因此当前版本还不能完整替代原版。
-
-## AI 内容说明
-
-游戏规则与状态结算始终由确定性 runtime 负责。对话模型需配置玩家自己的密钥；角色反应、剧情等扩展功能分别在设置中启用。配置兼容服务后，AI 可用于：
-
-- 补充短场景对话和少量未作者化的日常台词
-- 润色不改变事实的环境或广播文字
-- 生成受校验、可拒绝的角色日间反应与夜间建议
-- 在玩家主动启用时辅助推进受约束的叙事场景与多条剧情弧
-- 在设置界面查看或调整玩家侧提示词
-
-AI 不会直接修改角色属性、关系、物品、时间、任务奖励或存档。请求失败、功能关闭或输出未通过校验时，游戏继续使用确定性内容。
-
-对话模型 API Key 由玩家在应用设置中自行填写；公开源码不包含该密钥。Jev 辅助判定服务仍可在设置中配置，已有本机设置继续保留。
-
-## 开始游戏前
-
-桌面版首次启动或原口上目录不可用时，会要求选择口上来源。可以选择：
-
-- 原版 eraTW 项目根目录
-- 项目中的 `ERB` 目录
-- `ERB/口上・メッセージ関連` 目录
-
-程序只在本机读取所需文件，不会改写原版目录。纯浏览器页面无法读取本机口上，因此完整体验请使用 Tauri 桌面版。
-
-## 从源码运行
-
-需要 Node.js 20.19 或更高版本、pnpm，以及 Tauri 2 所需的 Rust 和系统依赖。
+推荐 Windows、Node.js 22、pnpm 9.12.3。仓库的包管理入口在 `web/`。以下命令适用于 PowerShell。
 
 ```powershell
 Set-Location web
 pnpm.cmd install --frozen-lockfile
-pnpm.cmd run tauri dev
+pnpm.cmd run check:ci
 ```
 
-构建玩家版：
+这组检查适用于没有原版目录、模型密钥或个人存档的环境。它包含仓库文件检查、TypeScript、UI 目录、初始化脚本、核心冒烟测试和离线回归。日常只改一处时可用 `pnpm.cmd run test:focused -- app/game/player-static-kojo-wiring.test.ts`。
+
+## 加载 4.980 并试玩
+
+自备完整的 4.980 游戏目录。把示例路径换成本机目录，仍在 `web/` 运行。
 
 ```powershell
-Set-Location web
-pnpm.cmd run tauri build
+pnpm.cmd run setup:dev -- "D:\Games\eraTW 4.980"
+pnpm.cmd run build:player
+pnpm.cmd run preview
 ```
 
-## 来源与许可
+按终端显示的地址访问预览。`setup:dev` 首次会在仓库根目录建立一个 Git 忽略的目录链接，目标为你提供的原版。已有 `eratw-sub-modding-main` 目录时直接运行 `pnpm.cmd run setup:dev`。生成器只读取原版。完整口上、旧解释器测试数据、生成报告和 `web/dist/` 留在本机。
 
-- 规则与兼容性参考来源于 [eraTW 画蛇又添足](https://gitgud.io/era-games-zh/touhou/eratw-sub-modding)；原版及各贡献者的文本、数据和资源仍归各自权利人所有。
-- 本项目是非官方东方 Project 二次创作，使用和再分发时请遵守[东方 Project 二次创作指南](https://touhou-project.news/guideline/)。
-- 图片、字体、派生文本及其他第三方内容不因代码采用 MIT 而被重新许可，详见 [NOTICE.md](NOTICE.md)。
+已配好 Tauri 2、Rust 和 Windows 编译环境时，可用 `pnpm.cmd run tauri dev` 调试桌面端。口上工作台的开发命令为 `pnpm.cmd run dev:kojo-studio`。完整步骤和常见错误见[环境搭建](docs/GETTING-STARTED.md)。
+
+## 去哪里改
+
+| 工作 | 代码入口 | 说明 |
+| --- | --- | --- |
+| 规则、结算、时间与移动 | [Runtime](modernization/runtime/) | [架构与调用关系](docs/ARCHITECTURE.md) |
+| 数据导入、口上、4.980 对照 | [Importer](modernization/importer/) · [Oracle](modernization/oracle/) | [口上与扩展](docs/KOJO.md) |
+| 游戏界面与反馈 | [GameClient](web/app/game/GameClient.tsx) | [设计规范](modernization/docs/UI-DESIGN-SYSTEM.md) · [组件索引](modernization/docs/UI-COMPONENT-CATALOG.json) |
+| AI、对话与存档 | [AI](web/app/ai/) · [状态适配](web/app/state/) | [AI 与存档边界](docs/AI-AND-SAVES.md) |
+| 选任务、提改动、跑测试 | [贡献指南](CONTRIBUTING.md) | [当前工作与验收范围](modernization/docs/DEBUG-BOARD.md) |
+
+## 内容与分发
+
+项目为非官方东方 Project 二次创作，含成人向游戏内容。原版参考来源为 [eraTW 画蛇又添足](https://gitgud.io/era-games-zh/touhou/eratw-sub-modding)。原创程序代码的许可见 [LICENSE](LICENSE)，原作、图片、字体、台词、样本和派生数据的来源说明见 [NOTICE.md](NOTICE.md)。
+
+开发树保留可运行的素材、部分编译结果和测试样本。玩家构建还会生成完整口上分片。公开分享源码或构建产物前请核对素材和文本的分发范围。

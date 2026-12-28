@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-cellar-bed",
+  "location": "紅魔館:地下室",
+  "displayName": "紅魔館 地下室",
+  "intro": "地下室的卧铺，偶尔有客人留宿。",
+  "exits": [
+    {
+      "commandNo": 13069,
+      "toLocation": "紅魔館:地下走廊",
+      "label": "前往 地下走廊"
+    }
+  ]
+}

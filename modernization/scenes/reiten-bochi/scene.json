@@ -1,0 +1,18 @@
+{
+  "id": "reiten-bochi",
+  "location": "命蓮寺:墓地",
+  "displayName": "命蓮寺 墓地",
+  "intro": "寂靜的墓地，石碑林立，偶有山風吹過。",
+  "exits": [
+    {
+      "commandNo": 11014,
+      "toLocation": "命蓮寺:境内",
+      "label": "前往 境内"
+    },
+    {
+      "commandNo": 11026,
+      "toLocation": "命蓮寺:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

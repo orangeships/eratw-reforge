@@ -4,7 +4,7 @@
 
 import type { GameState } from "../state/game-state.js";
 import { ensureWeatherState } from "../state/weather-state.js";
-import { FLAG_ID } from "../state/settlement.js";
+import { FLAG_ID } from "../state/settlement-ids.js";
 import { COMMON_REGION, WEATHER_ID } from "./constants.js";
 import {
   getLocationCumulus,

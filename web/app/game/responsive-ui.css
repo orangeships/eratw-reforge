@@ -1,5 +1,6 @@
 /* Responsive presentation shared by the game shell and its body portals. */
 html :is(.ascii-ui, body:has(.ascii-ui)) {
+  --era-ui: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
   --era-fs: calc(clamp(13px, min(1.1111vw, 1.78dvh), 40px) * var(--ui-font-scale, 1));
   font-size: var(--era-fs);
 }
@@ -7,7 +8,7 @@ body:has(.ascii-ui) *, body:has(.ascii-ui) *::before, body:has(.ascii-ui) *::aft
 @media (min-width: 901px) {
   .ascii-ui .game-client.game-client--immersive .game-client__middle {
     display: grid;
-    grid-template-columns: minmax(0, 26fr) minmax(0, 44fr) minmax(0, 30fr);
+    grid-template-columns: minmax(0, 23fr) minmax(0, 54fr) minmax(0, 23fr);
     grid-template-rows: minmax(0, 1fr);
     gap: 1.2em;
     overflow: hidden;
@@ -15,31 +16,26 @@ body:has(.ascii-ui) *, body:has(.ascii-ui) *::before, body:has(.ascii-ui) *::aft
   .ascii-ui .game-client.game-client--immersive .game-client__scene-slot { min-height: 0; }
   .ascii-ui .game-client.game-client--immersive .text-game-right { max-height: none; grid-column: auto; }
 }
-.ascii-ui .game-client__scene-slot--dialogue > .scene-dialogue {
-  top: 15%;
-  bottom: calc(var(--scene-dialogue-portrait-height) - min(8dvh, 64px) + 1.5em);
+/* Keep the fixed-cell face for drawings, maps and gauges only. */
+.ascii-ui .game-client :is(.game-client__top, .text-game-info, .text-game-right, .game-controls, .scene-dialogue, .scene-view__portrait-name),
+.ascii-ui .game-client :is(.game-client__top, .text-game-info, .text-game-right, .game-controls, .scene-view) :is(h2, button, select, input, textarea),
+html body:has(.ascii-ui) .interaction-box,
+html body:has(.ascii-ui) .interaction-box :is(.interaction-box__body, .interaction-box__line, .interaction-box__stream, button, input, textarea, .scene-dialogue__name) {
+  font-family: var(--era-ui);
+  font-variant-numeric: tabular-nums;
 }
-.scene-dialogue .scene-dialogue__transcript { flex: 1; min-height: 0; }
-.scene-dialogue .scene-dialogue__content { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
-.scene-dialogue .scene-dialogue__content > * { flex: 0 0 auto; }
+.ascii-ui .game-client .ascii-bar { font-family: var(--era-mono); }
+.ascii-ui .game-client .ascii-number { font-family: Consolas, var(--era-ui); }
 .game-client.game-client--scene-dialogue .scene-dialogue :is(.interaction-box__line, .scene-dialogue__line) {
   line-height: var(--ui-line-height, 1.5);
   letter-spacing: 0;
-  transition: none;
+  transition: opacity .26s ease-out;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 8px #000;
 }
 html[data-dialogue-fade="off"] .scene-dialogue [data-scene-dialogue-line] { opacity: 1 !important; }
 
-/* Real panel surfaces replace stepped ASCII window reveals. This higher
-   specificity also covers dialogs portalled outside the app container. */
+/* Portal geometry only. Window type, ornaments and color live in ascii-ui.css. */
 html body:has(.ascii-ui) :is(.interaction-box, .prompt-menu, .ci-panel, .commission-popup, .ai-settings, .excom-panel, .diary-book, .walk-encounter, .kojo-debug, .outing-event-frame__panel, .outing-event-dialog, .date-invitation-card, .tackle-shop, .morning-menu__modal, .cooking-workbench) {
-  --panel-accent: #8fbaa9;
-  color: #d9ded8;
-  background: linear-gradient(135deg, #121b1b, #0a0f12 65%);
-  border: 1px solid #50625b;
-  border-top: 2px solid #b3a574;
-  border-radius: 6px;
-  box-shadow: 0 20px 64px #0009, inset 0 0 0 3px #ffffff03;
-  font: var(--era-fs)/1.5 var(--era-mono);
   max-width: calc(100dvw - 2em);
   max-height: calc(100dvh - 2em - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   min-width: 0;
@@ -47,70 +43,123 @@ html body:has(.ascii-ui) :is(.interaction-box, .prompt-menu, .ci-panel, .commiss
   overflow: auto;
   overflow-wrap: anywhere;
   scrollbar-gutter: stable;
-  animation: era-dialog-enter 120ms ease-out both;
 }
 html body:has(.ascii-ui) :is(.interaction-box__scrim, .ci-panel__scrim, .commission-popup-scrim, .ai-settings__scrim, .excom-panel__scrim, .diary-book__scrim, .tackle-shop__scrim, .kojo-debug__backdrop, .morning-menu__modal-scrim) {
   position: fixed;
   inset: 0;
   padding: max(1em, env(safe-area-inset-top, 0px)) max(1em, env(safe-area-inset-right, 0px)) max(1em, env(safe-area-inset-bottom, 0px)) max(1em, env(safe-area-inset-left, 0px));
-  background: #0009;
-  backdrop-filter: none;
 }
 html body:has(.ascii-ui) :is(.ai-settings, .morning-menu__modal, .excom-panel) { width: min(48em, calc(100dvw - 2em)); }
+html body:has(.ascii-ui) .excom-panel--whereabouts { width: min(74em, calc(100dvw - 2em)); }
 html body:has(.ascii-ui) :is(.ci-panel, .diary-book) { width: min(60em, calc(100dvw - 2em)); height: min(48em, calc(100dvh - 2em)); }
 html body:has(.ascii-ui) :is(.interaction-box, .commission-popup, .tackle-shop, .kojo-debug) { width: min(48em, calc(100dvw - 2em)); }
 html body:has(.ascii-ui) .prompt-menu { width: min(48em, calc(100dvw - 2em)); }
+/* Keep the active question and exits in reach while the names or spoken
+   directions scroll. The surrounding dialog remains scrollable for large text. */
+.ascii-ui .prompt-menu[data-picker] > .cooking-workbench__main {
+  min-height: 0;
+  padding: .3em;
+}
+.ascii-ui .prompt-menu[data-picker] .prompt-menu__question { align-items: baseline; }
+.ascii-ui .prompt-menu__search {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  flex-wrap: wrap;
+  padding-bottom: .5em;
+  color: var(--era-muted);
+}
+.ascii-ui .prompt-menu__search input[type="search"] {
+  flex: 1 0 9em;
+  margin: 0;
+  min-width: 0;
+  padding: .5em;
+  border: 1px solid var(--era-line);
+  font: inherit;
+  color: var(--era-text);
+  background: var(--era-panel);
+}
+.ascii-ui .prompt-menu__search button { color: var(--era-cyan); padding: .5em; }
+.ascii-ui .prompt-menu__actions {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--era-line-soft);
+}
+.ascii-ui .prompt-menu__actions .prompt-menu__btn { width: auto; flex: 1 0 auto; max-width: 100%; }
+.ascii-ui .prompt-menu[data-picker="roster"] .prompt-menu__options {
+  flex: 0 1 auto;
+  min-height: min(6em, 20dvh);
+  overscroll-behavior: contain;
+}
+.ascii-ui .prompt-menu[data-picker="roster"] .prompt-menu__btn[aria-pressed="true"] .prompt-menu__label { color: var(--era-green); }
+.ascii-ui .prompt-menu[data-picker="guidance"] .prompt-menu__intro {
+  min-height: min(5em, 22dvh);
+  white-space: pre-line;
+}
+.ascii-ui .prompt-menu[data-picker="guidance"] .prompt-menu__intro-line { color: var(--era-text); }
+.ascii-ui .prompt-menu[data-picker="guidance"] .prompt-menu__intro-speaker {
+  color: var(--era-cyan);
+  margin-right: 1em;
+}
+.ascii-ui .prompt-menu[data-picker="guidance"] .prompt-menu__options {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ascii-ui .prompt-menu[data-picker="guidance"] .prompt-menu__btn:last-child { grid-column: 1 / -1; }
+
+html body:has(.ascii-ui) .interaction-box__scrim > .prompt-menu:not([class*="prompt-menu--"]):not(:has(.prompt-menu__detail, .prompt-menu__intro)) {
+  width: min(30em, calc(100dvw - 2em));
+}
 html body:has(.ascii-ui) :is(.prompt-menu--cooking, .prompt-menu--shop-grid) { width: min(64em, calc(100dvw - 2em)); }
-html body:has(.ascii-ui) :is(.interaction-box, .prompt-menu, .ci-panel, .commission-popup, .ai-settings, .excom-panel, .diary-book, .walk-encounter, .kojo-debug, .outing-event-frame__panel, .outing-event-dialog, .date-invitation-card, .tackle-shop, .morning-menu__modal, .cooking-workbench) :where(*) { font-size: inherit; }
+html body:has(.ascii-ui) :is(.interaction-box, .prompt-menu, .ci-panel, .commission-popup, .ai-settings, .excom-panel, .diary-book, .walk-encounter, .kojo-debug, .outing-event-frame__panel, .outing-event-dialog, .date-invitation-card, .tackle-shop, .morning-menu__modal, .cooking-workbench) :where(:not(.kojo-text > *)) { font-size: inherit; }
 html body:has(.ascii-ui) :is(.morning-menu__modal, .ai-settings, .excom-panel, .commission-popup, .kojo-debug) { display: flex; flex-direction: column; overflow: hidden; }
-html body:has(.ascii-ui) :is(.morning-menu__modal-body, .ai-settings__body, .excom-panel__body, .commission-popup__body) { padding: 1em; }
+html body:has(.ascii-ui) :is(.morning-menu__modal-body, .ai-settings__body, .excom-panel__bodywrap, .commission-popup__body) { padding: 1em; }
+html body:has(.ascii-ui) .interaction-box__scrim .interaction-box--kojo {
+  min-height: min(14em, 80dvh);
+}
+html body:has(.ascii-ui) .commission-popup__body {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18em), 1fr)); gap: 1em;
+}
+html body:has(.ascii-ui) .commission-popup__body > section { overflow: visible; padding: 0; }
 html body:has(.ascii-ui) .ai-settings__tabs { position: static; flex-shrink: 0; }
-html body:has(.ascii-ui) :is(.ai-settings__tabs button, .ci-panel__tab) { padding: .55em .7em; min-height: 2.5em; }
-html body:has(.ascii-ui) :is(.ai-settings__tabs .is-active, .ci-panel__tab--active) { border-bottom: 2px solid #b3a574; background: #8fbaa912; }
-html body:has(.ascii-ui) :is(.ai-settings__tabs .is-active, .ci-panel__tab, .diary-book__index-entry.is-active)::before { content: none; }
-html body:has(.ascii-ui) .ai-settings__section { padding: .8em; gap: .65em; border: 1px solid #34483e; }
-html body:has(.ascii-ui) :is(.ai-settings__section h3, .ai-settings__master-row strong) { color: #d5c496; }
+html body:has(.ascii-ui) .ai-settings__section { padding: .4em 0; gap: .65em; }
 html body:has(.ascii-ui) .ai-settings__compact-field { grid-template-columns: minmax(0, 1fr) 6em; }
 html body:has(.ascii-ui) :is(.ai-settings, .game-options) input[type="checkbox"] { width: 1.1em; height: 1.1em; padding: 0; accent-color: #8fbaa9; }
-html body:has(.ascii-ui) .ai-settings__enable { border-style: solid !important; }
-html body:has(.ascii-ui) :is(.ai-settings__pane, .ai-settings__section, .ci-panel__pagebody, .excom-panel__body, .commission-popup__body, .morning-menu__modal-body) { font-size: 1em; }
+html body:has(.ascii-ui) :is(.ai-settings__pane, .ai-settings__section, .ci-panel__pagebody, .excom-panel__bodywrap, .commission-popup__body, .morning-menu__modal-body) { font-size: 1em; }
 html body:has(.ascii-ui) :is(.ai-settings__note, .ai-settings__details summary, .ai-settings__toggle, .ai-settings__roster, .morning-menu__note) { font-size: .85em; }
-html body:has(.ascii-ui) :is(.ci-panel__head, .ai-settings__head, .excom-panel__head, .morning-menu__modal-head) { background: #111c1b; }
 html body:has(.ascii-ui) :is(.ci-panel, .diary-book, .ai-settings, .excom-panel, .commission-popup, .kojo-debug) :is(table, .ci-panel__ability-grid) { max-width: 100%; }
 html body:has(.ascii-ui) :is(.ci-panel__head, .ai-settings__head, .excom-panel__head, .commission-popup__header, .diary-book__header, .kojo-debug__head, .morning-menu__modal-head, .tackle-shop > header, .interaction-box__speaker) {
   gap: .8em;
-  color: #d5c496;
-  padding: .65em .9em;
-  border-bottom: 1px solid #526357;
+  padding: .55em 1em;
+  border: 0;
   flex-shrink: 0;
 }
-html body:has(.ascii-ui) :is(.ci-panel__title, .excom-panel__title, .commission-popup__title, .ai-settings__head > span:first-child, .morning-menu__modal-head > span:first-child, .interaction-box__speaker)::before,
-html body:has(.ascii-ui) :is(.ci-panel__title, .excom-panel__title, .commission-popup__title, .ai-settings__head > span:first-child, .morning-menu__modal-head > span:first-child, .interaction-box__speaker)::after { content: none; }
-html body:has(.ascii-ui) :is(.ci-panel__pagebody, .ai-settings__body, .excom-panel__body, .morning-menu__modal-body, .commission-popup__body, .interaction-box__body, .diary-book__body) {
+html body:has(.ascii-ui) :is(.ci-panel__pagebody, .ai-settings__body, .excom-panel__bodywrap, .morning-menu__modal-body, .commission-popup__body, .interaction-box__body, .diary-book__body) {
   min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain;
 }
 html body:has(.ascii-ui) :is(.ai-settings, .morning-menu__modal, .excom-panel, .ci-panel, .commission-popup, .kojo-debug) :is(input, select, textarea) {
-  max-width: 100%; min-width: 0; font: inherit; border: 1px solid #526357; border-radius: 3px; background: #060d10; padding: .4em .55em;
+  max-width: 100%; min-width: 0; font: inherit; border: 0; border-bottom: 1px solid #526357; border-radius: 0; background: #000; padding: .4em .55em;
 }
 html body:has(.ascii-ui) :is(.ai-settings, .morning-menu__modal, .excom-panel, .ci-panel, .commission-popup, .kojo-debug) :is(button, [role="button"]) {
-  white-space: normal; overflow-wrap: anywhere; border-radius: 3px; transition: background-color 90ms ease;
+  overflow-wrap: anywhere; border-radius: 0;
 }
-html body:has(.ascii-ui) :is(.ai-settings, .morning-menu__modal, .excom-panel, .ci-panel, .commission-popup, .kojo-debug) button:not(:disabled):hover { background: #8fbaa91a; color: #f0e4c6; }
+html body:has(.ascii-ui) :is(.ai-settings, .morning-menu__modal, .excom-panel, .ci-panel, .commission-popup, .kojo-debug) button:not(:disabled):hover { background: transparent; color: var(--era-cyan); }
 body:has(.ascii-ui) :is(button, input, select, textarea):focus-visible { outline: 2px solid #8fbaa9; outline-offset: 2px; }
 body:has(.ascii-ui):has([role="dialog"]) .kojo-debug__launch { visibility: hidden; }
 html body:has(.ascii-ui) :is(.ai-settings, .excom-panel, .ci-panel, .kojo-debug) pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Scene narration is an overlay, not a framed modal. */
 html body:has(.ascii-ui) .game-client .scene-dialogue .interaction-box--scene {
+  font-size: inherit;
   border: 0; border-radius: 0; background: transparent; box-shadow: none;
   max-width: none; max-height: none; overflow: visible; animation: none; scrollbar-gutter: auto;
 }
-@keyframes era-dialog-enter { from { opacity: .4; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
 .game-options { width: min(40em, 100%); margin: auto; }
 .game-options__intro { color: #a7b4ad; margin: 0 0 1em; }
-html body:has(.ascii-ui) .game-options__section { padding: .9em 1em; margin: .7em 0; border: 1px solid #34483e; border-radius: 4px; background: #8fbaa905; }
-.game-options h3 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 .8em; color: #d5c496; font-size: 1em; }
-.game-options h3 small { font-size: .7em; letter-spacing: .15em; color: #8fbaa9; }
+html body:has(.ascii-ui) .game-options__section { padding: .75em 0; margin: .45em 0; border: 0; }
+.game-options h3 { display: flex; align-items: center; margin: 0 0 .7em; font-size: 1em; }
+.game-options h3 small { margin-left: auto; font-size: .8em; letter-spacing: .15em; color: #8fbaa9; }
 .game-options__row { display: grid; grid-template-columns: 1fr auto; gap: .5em; align-items: center; }
 .game-options__row input { grid-column: 1 / -1; width: 100%; accent-color: #8fbaa9; }
 .game-options__hint { font-size: .85em; color: #9baaa3; line-height: 1.6; }
@@ -118,15 +167,320 @@ html body:has(.ascii-ui) .game-options__section { padding: .9em 1em; margin: .7e
 .game-options__toggle small { display: block; color: #9baaa3; font-size: .8em; margin-top: .3em; }
 .game-options__toggle input { flex: 0 0 auto; width: 1.2em; height: 1.2em; accent-color: #8fbaa9; }
 .game-options__select { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .7em; padding: .9em 0; }
-html body:has(.ascii-ui) .game-options button { border: 1px solid #526357; padding: .5em .9em; font: inherit; }
+html body:has(.ascii-ui) .game-options button { border: 0; padding: .5em 0; font: inherit; color: var(--era-cyan); }
 .game-options__footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .7em; padding-top: .8em; }
 @media (max-width: 600px) {
+  html body:has(.ascii-ui) :is(.ci-panel__head, .morning-menu__modal-head, .commission-popup__header, .ai-settings__head, .excom-panel__head) {
+    gap: .35em; padding-inline: .8em;
+  }
+  html body:has(.ascii-ui) :is(.morning-menu__modal-head, .commission-popup__header, .ci-panel__head) > :first-child {
+    font-size: 1.04em; letter-spacing: 0;
+  }
+  html body:has(.ascii-ui) .excom-panel__calendar-table { min-width: 0; }
+  html body:has(.ascii-ui) .excom-panel__calendar-table tr > th:first-child { width: 3.7em; }
+  html body:has(.ascii-ui) .excom-panel__calendar-item { display: flex; flex-wrap: wrap; }
+  html body:has(.ascii-ui) .excom-panel__calendar-person { white-space: normal; }
   html body:has(.ascii-ui) :is(.ai-settings__row, .ai-settings__compact-field) { grid-template-columns: minmax(0, 1fr); }
   html body:has(.ascii-ui) :is(.ci-panel__tabs, .ai-settings__tabs, .excom-panel__tabs) { flex-wrap: wrap; overflow: auto; }
-  .game-options__section { padding: .65em; }
-}
-@media (min-width: 901px) {
-  .ascii-ui .game-client__scene-slot--dialogue { --scene-dialogue-portrait-height: min(32dvh, 18em); }
 }
 html[data-ui-motion="reduced"] body:has(.ascii-ui) *, html[data-ui-motion="reduced"] body:has(.ascii-ui) *::before, html[data-ui-motion="reduced"] body:has(.ascii-ui) *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: reduce) { body:has(.ascii-ui) *, body:has(.ascii-ui) *::before, body:has(.ascii-ui) *::after { animation: none !important; transition: none !important; } }
+
+/* The upper strip and scene share the black field. A full roster is already
+   available beside the stage. Keep the compact names on map-only screens. */
+.ascii-ui .game-client:has(.scene-roster) .status-bar__present { display: none; }
+.ascii-ui .game-client .game-client__top .status-bar {
+  display: block; padding: .38em .55em .58em; max-height: 24dvh; overflow: auto;
+}
+.status-bar__almanac {
+  display: grid; grid-template-columns: auto auto minmax(0,1fr) auto auto;
+  align-items: center; gap: .35em 2vw; line-height: 1.5; font-size: .91em;
+}
+.status-bar__almanac svg { fill: none; stroke: currentColor; stroke-width: 1.5; flex: none; }
+.status-bar__calendar, .status-bar__clock, .status-bar__money > div {
+  display: flex; gap: .65em; align-items: center; white-space: nowrap;
+}
+.status-bar__calendar { color: #a8bdc9; }
+.status-bar__crest { width: 3.35em; color: #ef7559; }
+.status-bar__sun, .status-bar__moon { width: 3em; color: var(--era-gold); }
+.status-bar__moon { color: #9ac7ec; }
+.status-bar__coin { width: 1.35em; }
+.status-bar__date { color: #fff0d4; font: 600 1.45em/1.35 KaiTi, STKaiti, SimSun, serif; letter-spacing: .06em; }
+.ascii-ui .game-client .status-bar__time { margin: 0; font: 2.1em/1 Consolas, monospace; }
+.status-bar__weather { color: var(--era-gold); }
+.ascii-ui .game-client .status-bar__line { justify-content: flex-start; gap: .1em .85em; flex-wrap: wrap; overflow: visible; }
+.ascii-ui .game-client .status-bar__weather-detail { white-space: normal; }
+.ascii-ui .game-client .status-bar__loc { color: #eed6a3; }
+.ascii-ui .game-client .status-bar__money { text-align: right; }
+.status-bar__money > span { color: #b9c6cf; font-size: .9em; }
+.status-bar__money > div { font-size: 1.3em; gap: .45em; }
+.ascii-ui .status-bar__tsp-row .bar { display: grid; grid-template-columns: auto auto; gap: .24em .5em; line-height: 1.1; }
+.ascii-ui .status-bar__tsp-row .bar__num { text-align: right; font-size: 1em; color: var(--era-cyan); min-width: 0; }
+.ascii-ui .status-bar__tsp-row .bar__track { grid-column: 1/-1; grid-row: 2; }
+.ascii-ui .status-bar__tsp-row .bar__label { min-width: 0; }
+.ascii-ui .game-client .status-bar__timestop { color: var(--era-cyan); white-space: nowrap; padding: .2em; }
+.status-bar__timestop::before { content: "[ Ⅱ "; }
+.status-bar__timestop::after { content: " ]"; }
+.ascii-ui .game-client .status-bar__timestop--active { color: var(--era-gold); }
+@media (max-width: 1100px) {
+  .status-bar__almanac { grid-template-columns: auto 1fr auto auto; }
+  .status-bar__conditions { grid-column: 1/-1; grid-row: 2; display: flex; gap: .1em 1em; flex-wrap: wrap; }
+}
+@media (max-width: 760px) {
+  .status-bar__almanac { grid-template-columns: 1fr auto; font-size: .91em; }
+  .status-bar__conditions { grid-row: 3; }
+  .status-bar__clock { justify-self: end; }
+  .status-bar__crest { width: 2.6em; }
+  .status-bar__sun, .status-bar__moon { width: 2.2em; }
+  .ascii-ui .game-client .status-bar__time { font-size: 1.65em; }
+  .ascii-ui .game-client .status-bar__tsp-row { flex-wrap: wrap; gap: .35em; }
+  .status-bar__calendar, .status-bar__clock { gap: .35em; white-space: normal; }
+  .status-bar__calendar .status-bar__date { font-size: 1.2em; }
+}
+.text-game-info__object-heading, .text-game-info__identity { display: flex; align-items: center; gap: .65em; }
+.text-game-info__object-heading { justify-content: space-between; flex-wrap: wrap; }
+.text-game-info__identity { margin: .32em 0 .45em; }
+.text-game-info__identity > div { min-width: 0; }
+.text-game-info__face { display: grid; place-items: center; flex: none; }
+span.text-game-info__face:empty { display: none; }
+.ascii-ui .text-game-info button.text-game-info__face {
+  position: relative; width: 64px; height: 64px; padding: 0; border: 0;
+  background: #111; color: var(--era-cyan); cursor: pointer;
+}
+button.text-game-info__face:empty::before { content: "能力"; }
+button.text-game-info__face::after {
+  content: "↗"; position: absolute; right: 0; bottom: 0; padding: 0 .15em;
+  background: #000d; font: bold 13px/1.15 var(--era-ui);
+}
+button.text-game-info__face:hover { outline: 1px solid var(--era-gold); }
+.ascii-ui .status-bar__rel--favor { color: #ff91af; font-weight: 700; }
+.ascii-ui .status-bar__rel--trust { color: var(--era-cyan); font-weight: 700; }
+.ascii-ui .text-game-info .text-game-info__identity .status-bar__work-target {
+  display: block; margin-bottom: .2em; font: 600 1.4em/1.35 var(--era-ui); letter-spacing: .04em; color: #fff0d4;
+}
+.text-game-info__identity .status-bar__work-active { writing-mode: vertical-rl; margin-left: auto; letter-spacing: .15em; }
+/* Desktop keeps the player readout in view while browsing all target attributes. */
+.ascii-ui .game-client .text-game-info {
+  display: flex; flex-direction: column; min-width: 0; overflow: auto;
+  font-size: .95em; padding: 0 .55em; scrollbar-width: thin;
+}
+.ascii-ui .game-client .text-game-info__section { min-width: 0; padding-bottom: .45em; }
+@media (min-width: 901px) {
+  .text-game-info__focus { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+  .text-game-info__master { flex: none; max-height: 45%; overflow: auto; scrollbar-width: thin; }
+}
+.ascii-ui .game-client .text-game-info__master { margin-top: auto; padding-bottom: 0; }
+.ascii-ui .game-client .text-game-info__heading { white-space: normal; overflow-wrap: anywhere; }
+.text-game-info__subtitle { color: #abc2cf; font-size: .91em; overflow-wrap: anywhere; }
+.text-game-info__work, .text-game-info__day {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 0 .4em;
+  flex-wrap: wrap; color: #b9cbd7;
+}
+.text-game-info__work b, .text-game-info__work strong { font-weight: 400; color: #f3ebd7; }
+.text-game-info__work > span { overflow-wrap: anywhere; }
+.text-game-info__identity + .text-game-info__work > span:last-child { color: #f3ebd7; }
+.ascii-ui .game-client .text-game-info :is(.status-bar__workline, .status-bar__bars) { gap: .2em; }
+.ascii-ui .game-client .text-game-info__target-status { margin-top: .32em; }
+.ascii-ui .game-client .text-game-info__day .status-bar__fortune { margin-left: auto; }
+.ascii-ui .game-client .text-game-info__day .ascii-number { color: var(--era-gold); }
+.ascii-ui .game-client .text-game-info__day .status-bar__sleepiness::before { content: "☾ "; }
+.ascii-ui .game-client .text-game-info .status-bar__hbody {
+  display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: .1em .35em;
+}
+.ascii-ui .text-game-info .status-bar__hbody-line {
+  min-width: 0; font-size: .94em; white-space: normal; overflow-wrap: anywhere;
+}
+.ascii-ui .text-game-info .status-bar__hbody-line:nth-child(even) { text-align: right; }
+.ascii-ui .game-client .scene-view__header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .15em .8em;
+  background: none; max-height: 35%; overflow: auto; padding: 0 .5em .4em;
+}
+.ascii-ui .scene-view--ascii-shell .scene-view__place {
+  font: 600 1.65em/1.4 "STZhongsong", "SimSun", serif;
+  margin: 0 auto 0 0; letter-spacing: .08em; color: #ffeac1;
+}
+.ascii-ui .scene-view--ascii-shell .scene-view__place::before,
+.ascii-ui .scene-view--ascii-shell .scene-view__place::after { content: none; }
+.ascii-ui .scene-view--ascii-shell .scene-view__ascii { width: 100%; padding: 0; }
+.ascii-ui .scene-view--ascii-shell .scene-view__intro {
+  font: 1em/1.55 "SimSun", serif; color: #ddd6c7; text-shadow: 0 1px 3px #000;
+}
+.ascii-ui .game-client .scene-view__weather-preview { margin: 0; font-size: .88em; }
+/* Keep the same framing when a short reply appears or is dismissed. */
+.ascii-ui .game-client .scene-view__portraits { align-items: center; gap: 2%; padding-bottom: min(7dvh, 4.5em); }
+.ascii-ui .game-client .scene-view__portrait { gap: .12em; width: auto; height: auto; max-height: 100%; min-width: 0; }
+.ascii-ui .game-client .scene-view__portrait-img--real { flex: none; max-height: none; }
+.ascii-ui .game-client .scene-view__portrait[data-speaking=false] .scene-view__portrait-img { filter: brightness(.5) saturate(.72); }
+.ascii-ui .game-client .scene-view__portrait[data-speaking=true] .scene-view__portrait-name { color: var(--era-gold); background: #000; }
+.ascii-ui .game-client .scene-view__portrait-img { transition: filter .18s ease; }
+.ascii-ui .game-client .scene-view__portrait-name { color: var(--era-cyan); background: #000; }
+.ascii-ui .game-client .scene-view__portrait-name::before { content:"[ "; color:#999; }
+.ascii-ui .game-client .scene-view__portrait-name::after { content:" ]"; color:#999; }
+.ascii-ui .scene-dialogue :is(button, input, textarea, .interaction-box__stream, .interaction-box__body) { font-family: inherit; }
+
+/* An independent scroll area keeps history reachable with a full commission book. */
+.ascii-ui .game-client .text-game-right {
+  display: grid; grid-template-columns: minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr) auto; overflow: hidden; gap: .3em;
+}
+.ascii-ui .game-client .text-game-right[data-history-open=true] { grid-template-rows: minmax(0,1fr) minmax(0,1.25fr); }
+.scene-notes { min-width: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.ascii-ui .scene-notes > section { margin: 0 0 .9em; padding: 0; }
+.ascii-ui .scene-notes .text-game-ambient { display: block; overflow: visible; }
+.ascii-ui .scene-notes :is(.text-game-ambient__lines, .text-game-ambient__scene-events) { max-height: none; overflow: visible; }
+.ascii-ui .game-client .scene-roster .scene-view__roster {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8.5em,100%),1fr));
+  gap: .25em .55em; width: 100%; padding: 0; overflow: visible; max-height: none;
+}
+.scene-roster__entry { display: flex; align-items: center; min-width: 0; gap: .15em; }
+.ascii-ui .scene-roster__entry .portrait-badge { position: static; flex: none; width: 1.35em; height: 1.35em; font-size:.88em; }
+.ascii-ui .scene-roster__entry .scene-view__roster-name {
+  display: flex; align-items: center; gap: .35em; min-width: 0; padding: .1em 0;
+  white-space: normal; text-align: left; color: #ddd9d0; background: none;
+}
+.ascii-ui .scene-roster__entry .scene-view__roster-name::before,
+.ascii-ui .scene-roster__entry .scene-view__roster-name::after { content: none; }
+.ascii-ui .scene-roster__entry [aria-pressed=true] { color: var(--era-gold); }
+.ascii-ui .scene-roster__entry [data-speaking=true] { color: var(--era-cyan); }
+.ascii-ui .scene-roster h2 small { color: #c9c4b9; font-weight: 400; }
+.scene-memo details { margin: .4em 0; line-height: 1.6; }
+.scene-memo summary { cursor: pointer; color: #eee7d9; }
+.scene-memo summary::marker { color: var(--era-gold); }
+.scene-memo summary small { display: block; color: #bcb9b0; margin-left: 1.25em; }
+.scene-memo p { margin: .2em 0; color: #bcb9b0; }
+.ascii-ui .scene-memo button, .ascii-ui .scene-history-toggle { font: inherit; border: 0; padding: .25em 0; text-align: left; color: var(--era-cyan); }
+.ascii-ui .scene-memo__story span { color: var(--era-gold); }
+.ascii-ui .text-game-history-panel #scene-history-body { min-height: 0; flex: 1; }
+.ascii-ui .text-game-history-panel .text-game-history { height: 100%; overflow: auto; }
+
+/* Command families can wrap independently; extra commands and tools stay reachable. */
+.game-controls { display: grid; grid-template-columns: minmax(0,1fr) minmax(20em, 24%); gap: 1em; min-width: 0; }
+.ascii-ui .game-client .game-controls :is(.game-client__bottom,.excom-row) {
+  min-width: 0; max-height: 26dvh; overflow: auto; border: 0; padding: .25em .1em;
+}
+.ascii-ui .game-controls .action-heading, .ascii-ui .game-controls .command-filter-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .25em 1em; border: 0; margin: 0; padding: 0;
+}
+.ascii-ui .game-controls .command-filter-row { margin-left: auto; gap: .4em; font-size: .9em; }
+.ascii-ui .game-controls .command-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: .28em; margin: .32em 0 0; }
+.ascii-ui .game-controls .command-grid__group {
+  display: grid; position: relative; grid-template-columns: repeat(auto-fill,minmax(min(6.58em,100%),1fr));
+  align-items: start; gap: .1em .24em; padding-left: 3.65em;
+}
+.ascii-ui .game-controls .command-grid__label { position: absolute; grid-column: auto; top: .18em; left: 0; width: auto; margin: 0; color: var(--era-gold); }
+.ascii-ui .game-controls .command-grid__label::after { content: "›"; border: 0; color: #ff805c; }
+.ascii-ui .game-controls .command-grid__btn {
+  display: flex; align-items: baseline; gap: .16em; padding: .22em 0;
+  overflow-wrap: anywhere; line-height: 1.45; font-size: .98em;
+}
+.ascii-ui .game-controls .command-grid__btn--ai-chat { color: var(--era-cyan); }
+.ascii-ui .game-controls[data-continuation] fieldset:disabled button,
+.ascii-ui .game-controls[data-continuation] .command-grid__label {
+  color: #808080;
+  cursor: wait;
+}
+.ascii-ui .game-client .game-controls .excom-row { display: block; font-size: .92em; }
+.tool-head,.tool-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .05em .82em; }
+.ascii-ui .game-controls .excom-row__tools { display: block; border: 0; min-width: 0; margin: 0; padding: 0; }
+.ascii-ui .game-controls .tool-line b { font-weight: 400; color: #b9b4a9; }
+.ascii-ui .game-controls .tool-line b::after { content: " /"; color: #917459; }
+.ascii-ui .game-controls .excom-row button { width: auto; padding: .14em 0; min-height: 1.72em; line-height: 1.4; }
+.ascii-ui .game-controls .excom-row__collapse { flex: none; }
+.ascii-ui .game-controls .excom-row__collapse::after { content: none; }
+.ascii-ui .game-controls button:enabled:hover, .ascii-ui .scene-roster button:enabled:hover, .scene-memo summary:hover { color: var(--era-gold); text-decoration: underline; text-underline-offset: .23em; }
+@media (max-width: 900px) {
+  .ascii-ui .game-client.game-client--immersive:not(.game-client--h-session) .game-client__middle { display:flex; flex-direction:column; overflow-y:auto; }
+  .ascii-ui .game-client.game-client--immersive .game-client__scene-slot { order: -1; flex: 0 0 100%; min-height: 0; }
+  .ascii-ui .game-client .text-game-right { order: 1; flex: 0 0 19em; max-height: none; }
+  .ascii-ui .game-client .text-game-right[data-play-active=true] { flex-basis: min(30em, 55dvh); }
+  .ascii-ui .game-client .text-game-info { order: 2; flex: none; max-height: none; }
+  .game-controls { display: flex; flex-direction: column; gap: .2em; max-height: 34dvh; overflow: auto; }
+  .ascii-ui .game-client .game-controls :is(.game-client__bottom,.excom-row) { max-height: none; flex: none; overflow: visible; }
+  .ascii-ui .game-controls .command-grid__group { grid-template-columns: repeat(auto-fill,minmax(min(6.65em,100%),1fr)); }
+  .ascii-ui .game-controls .command-grid__btn { min-height: 2.6em; }
+  .ascii-ui .game-controls .command-filter-row { margin: 0; }
+  .ascii-ui .game-client .status-bar :is(.status-bar__weather-detail, .status-bar__hints) { display: inline-flex; flex-wrap: wrap; }
+}
+
+.ascii-ui .game-controls .inline-choice :is(.prompt-menu, .cooking-workbench__main, .prompt-menu__options) {
+  display: flex; flex-flow: row wrap; align-items: baseline; gap: .5em 1.2em;
+  background: #000; width: auto; min-width: 0; max-width: 100%; max-height: none;
+  border: none; box-shadow: none; padding: .2em; margin: 0;
+}
+.ascii-ui .game-controls .inline-choice .prompt-menu__question { color: var(--era-gold); margin: 0; }
+.ascii-ui .game-controls .inline-choice .prompt-menu__btn {
+  display: block; font: inherit; padding: .35em .3em; width: auto; border: none;
+  margin: 0; background: none; white-space: normal; overflow-wrap: anywhere;
+}
+.ascii-ui .game-client .game-controls .inline-choice .prompt-menu__btn::before {
+  content: "[ "; position: static; display: inline; color: #999; visibility: visible; transform: none;
+}
+.ascii-ui .game-controls .inline-choice .prompt-menu__btn .prompt-menu__detail { margin-left: .6em; }
+.ascii-ui .game-controls .inline-choice .prompt-menu__question { border: 0; padding: 0; }
+.ascii-ui .game-controls .inline-choice .prompt-menu__options { overflow: visible; }
+.ascii-ui .inline-choice .prompt-menu__btn::after { content: " ]"; color: #999; }
+
+.ascii-ui .scene-view__portraits { container-type: inline-size; }
+.ascii-ui .scene-view--ascii-shell .scene-view__portraits:has(.scene-view__portrait-dialogue) .scene-view__portrait {
+  padding-top: 114px;
+}
+.ascii-ui .scene-view--ascii-shell .scene-view__portrait:has(.scene-view__portrait-dialogue) {
+  animation-fill-mode: backwards;
+}
+.ascii-ui .game-client .scene-view__portrait-dialogue {
+  width: min(19em, 42cqw); max-height: 110px; background: rgb(0 0 0 / 82%); border: 0; border-radius: 0;
+  text-align: left; font: .95em/1.5 var(--era-ui);
+}
+.ascii-ui .scene-view--ascii-shell .scene-view__portrait-img--real { mask-image: linear-gradient(#000 84%,transparent); }
+.ascii-ui .game-client .scene-view__portrait-name { position: relative; }
+.ascii-ui .game-client .scene-view__intro { background: rgb(0 0 0 / 76%); width: fit-content; }
+.ascii-ui .game-client .scene-view__portrait[data-speaking=true] .scene-view__portrait-name::before { content: "◆ "; }
+.ascii-ui .game-client .scene-view__portrait[data-speaking=true] .scene-view__portrait-name::after { content: none; }
+.ascii-ui .game-client .scene-view__portrait .portrait-badge { top: .3em; right: .3em; }
+.ascii-ui .game-client .portrait-badge { border: 0; background: #000; box-shadow: none; border-radius: 0; }
+.ascii-ui .game-client .portrait-badge--green { color: var(--era-green); }
+.ascii-ui .game-client .portrait-badge--yellow { color: var(--era-gold); }
+.ascii-ui .game-client .portrait-badge--blue { color: var(--era-cyan); }
+.ascii-ui .game-client .status-bar__narrative-panel {
+  position: fixed; inset: 5em 1em auto auto; z-index: 40;
+  max-width: calc(100vw - 2em); background: #000; border-radius: 0;
+}
+.ascii-ui .scene-notes .text-game-ambient:not(:has(p, .text-game-ambient__streaming)) { display: none; }
+.ascii-ui .game-client .game-controls .tool-head { align-items: center; }
+@media (max-width: 900px) {
+  .ascii-ui .game-client .scene-memo:not(:has(.memo-play)),
+  .ascii-ui .game-client .scene-memo > :not(.memo-play) { display: none; }
+  .ascii-ui .game-client .text-game-right:not([data-play-active=true]) { flex-basis: auto; }
+  .ascii-ui .scene-view--ascii-shell .scene-view__place { font-size: 1.08em; letter-spacing: .02em; }
+  .ascii-ui .game-client .scene-view__portraits {
+    align-items: safe center; padding-block: 0;
+  }
+  .ascii-ui .game-client .scene-view__portrait { flex: 0 0 auto; margin-inline: 0; transform: none; }
+  .ascii-ui .game-client .scene-view__header { max-height: 40%; gap: .1em .55em; padding-bottom: .15em; }
+  .ascii-ui .game-client:not(.game-client--scene-dialogue) .game-controls { max-height: 32dvh; }
+  .ascii-ui .game-client.game-client--scene-dialogue .game-controls { max-height: 27dvh; }
+
+  /* The app shell clips document overflow. Give the full menu one touch scrollport. */
+  .ascii-ui .morning-menu {
+    height: 100dvh; box-sizing: border-box; align-items: flex-start; overflow-y: auto;
+    padding: .5em; touch-action: pan-y;
+  }
+  .ascii-ui .morning-menu__panel { max-height: none; overflow: visible; width: 100%; padding: .6em; }
+  .ascii-ui .morning-menu__command {
+    grid-template-columns: max-content 1.2em minmax(0, 1fr);
+    min-height: 2.65em; align-items: center;
+  }
+  .ascii-ui .morning-menu__command-code { white-space: nowrap; }
+  .interaction-box .interaction-box__portrait {
+    flex-basis: min(20dvh, 144px); max-height: min(20dvh, 144px);
+  }
+  .interaction-box .interaction-box__portrait-img { transform: none; }
+}
+@media (pointer: coarse) {
+  :is(.interaction-box, .scene-dialogue), :is(.interaction-box, .scene-dialogue) * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(.interaction-box__body, .scene-dialogue__line) {
+    -webkit-user-select: none; user-select: none;
+  }
+}

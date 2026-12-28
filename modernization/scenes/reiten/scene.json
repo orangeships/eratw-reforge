@@ -1,0 +1,33 @@
+{
+  "id": "reiten",
+  "location": "命蓮寺",
+  "displayName": "命蓮寺 山門",
+  "intro": "命蓮寺的山門，石燈籠靜靜守護著通往寺內的道路。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 11001,
+      "toLocation": "命蓮寺:境内",
+      "label": "前往 境内"
+    },
+    {
+      "commandNo": 11003,
+      "toLocation": "命蓮寺:地蔵小路",
+      "label": "前往 地蔵小路"
+    }
+  ]
+}

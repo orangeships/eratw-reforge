@@ -1,0 +1,23 @@
+{
+  "id": "sanroku-751-room",
+  "location": "浅间净秽山:浅间净秽山",
+  "displayName": "浅间净秽山 浅间净秽山",
+  "intro": "浅间净秽山:浅间净秽山。",
+  "exits": [
+    {
+      "commandNo": 70112,
+      "toLocation": "圣域:山中密道",
+      "label": "前往 山中密道"
+    },
+    {
+      "commandNo": 70113,
+      "toLocation": "圣域:驯子的小屋",
+      "label": "前往 驯子的小屋"
+    },
+    {
+      "commandNo": 70114,
+      "toLocation": "浅间净秽山:四季竖穴",
+      "label": "前往 四季竖穴"
+    }
+  ]
+}

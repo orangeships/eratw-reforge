@@ -1,0 +1,18 @@
+{
+  "id": "sanchou-807-room",
+  "location": "妖怪之山・山顶:椛宅",
+  "displayName": "妖怪之山・山顶 椛宅",
+  "intro": "妖怪之山・山顶:椛宅。",
+  "exits": [
+    {
+      "commandNo": 80026,
+      "toLocation": "妖怪之山・山顶",
+      "label": "前往 山頂入口"
+    },
+    {
+      "commandNo": 80027,
+      "toLocation": "妖怪之山・山顶:橋",
+      "label": "前往 橋"
+    }
+  ]
+}

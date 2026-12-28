@@ -1,0 +1,23 @@
+{
+  "id": "sanchou-815-room",
+  "location": "守矢神社:庭",
+  "displayName": "守矢神社 庭",
+  "intro": "守矢神社:庭。",
+  "exits": [
+    {
+      "commandNo": 80044,
+      "toLocation": "守矢神社:湖畔",
+      "label": "前往 湖畔"
+    },
+    {
+      "commandNo": 80045,
+      "toLocation": "守矢神社:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 80046,
+      "toLocation": "守矢神社:土間",
+      "label": "前往 土間"
+    }
+  ]
+}

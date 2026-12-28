@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-abandoned-entrance",
+  "location": "廃洋館:廃洋館・入口",
+  "displayName": "廃洋館 廃洋館・入口",
+  "intro": "废洋馆的入口，破败的大门在荒草中摇摇欲坠。",
+  "exits": [
+    {
+      "commandNo": 13074,
+      "toLocation": "廃洋館:廃洋館・大廳",
+      "label": "前往 廃洋館・大廳"
+    },
+    {
+      "commandNo": 13076,
+      "toLocation": "霧之湖:湖畔",
+      "label": "前往 湖畔"
+    }
+  ]
+}

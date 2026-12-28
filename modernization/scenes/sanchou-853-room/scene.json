@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-853-room",
+  "location": "妖怪之山・山顶:魅須丸の小屋",
+  "displayName": "妖怪之山・山顶 魅須丸の小屋",
+  "intro": "妖怪之山・山顶:魅須丸の小屋。",
+  "exits": [
+    {
+      "commandNo": 80118,
+      "toLocation": "妖怪之山・山顶:頂上",
+      "label": "前往 頂上"
+    }
+  ]
+}

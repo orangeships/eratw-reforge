@@ -10,7 +10,9 @@
  * 是真实场景房间，由家主 + 居住必要信赖度决定（首日免判定）。
  */
 
+import OpeningChapter from "./OpeningChapter.js";
 import { usePreGameStore } from "../../state/pre-game-store.js";
+import { RESIDENCE_OPTIONS } from "./newgame-draft.js";
 import ResidencePicker from "./ResidencePicker.js";
 
 export interface ResidenceSelectProps {
@@ -25,6 +27,7 @@ export default function ResidenceSelect(props: ResidenceSelectProps) {
 
   return (
     <section className="pre-screen pre-screen--residence" data-testid="screen-residence">
+      <OpeningChapter step="居所" />
       <p className="pre-screen__lead">「住在哪里都随你喜欢。反正，真正想去的地方，总会有办法到达的。」</p>
       <ResidencePicker
         currentLocation={draft.homeLocation}
@@ -32,13 +35,16 @@ export default function ResidenceSelect(props: ResidenceSelectProps) {
       />
 
       <div className="pre-screen__menu pre-screen__menu--nav">
+        <span className="home-chosen" aria-live="polite">
+          落脚处　{RESIDENCE_OPTIONS.find(option => option.value === draft.homeLocation)?.label ?? draft.homeLocation}
+        </span>
         <button
           type="button"
           data-testid="residence-confirm"
           className="pre-screen__primary"
           onClick={props.onConfirm}
         >
-          完成
+          确认居所 →
         </button>
         {props.onBack && (
           <button type="button" data-testid="residence-back" onClick={props.onBack}>

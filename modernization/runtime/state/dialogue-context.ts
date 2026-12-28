@@ -1,6 +1,6 @@
 import type { CharaSlot, GameState } from "./game-state.js";
 import { alcoholTaste } from "./alcohol.js";
-import { CFLAG_ID, EXP_ID, TALENT_ID } from "./settlement.js";
+import { CFLAG_ID, EXP_ID, TALENT_ID } from "./settlement-ids.js";
 import { TFLAG_ID, getTflag } from "./tflag.js";
 
 /** Named relationship stages used by authored dialogue. This is a read model:

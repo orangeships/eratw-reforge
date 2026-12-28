@@ -1,0 +1,23 @@
+{
+  "id": "village-yatsuhashi",
+  "location": "人間之里:八橋的房間",
+  "displayName": "人間之里 八橋的房間",
+  "intro": "长屋中的一间房，墙边堆着点心盒子。",
+  "exits": [
+    {
+      "commandNo": 12086,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12112,
+      "toLocation": "人間之里:雷鼓的房間",
+      "label": "前往 雷鼓的房間"
+    },
+    {
+      "commandNo": 12115,
+      "toLocation": "人間之里:弁弁的房間",
+      "label": "前往 弁弁的房間"
+    }
+  ]
+}

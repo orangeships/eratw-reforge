@@ -1,0 +1,13 @@
+{
+  "id": "village-miyo",
+  "location": "人間之里:美宵的房間",
+  "displayName": "人間之里 美宵的房間",
+  "intro": "鯢呑亭后美宵的房间，安静而温馨。",
+  "exits": [
+    {
+      "commandNo": 12128,
+      "toLocation": "人間之里:鯢呑亭",
+      "label": "前往 鯢呑亭"
+    }
+  ]
+}

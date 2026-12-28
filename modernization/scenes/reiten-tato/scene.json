@@ -1,0 +1,13 @@
+{
+  "id": "reiten-tato",
+  "location": "霊廟:屠自古私室",
+  "displayName": "霊廟 屠自古私室",
+  "intro": "屠自古的私室，充滿了山野的氣息。",
+  "exits": [
+    {
+      "commandNo": 11083,
+      "toLocation": "霊廟:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

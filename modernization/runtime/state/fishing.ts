@@ -204,7 +204,7 @@ export function resolveFishCatch(
   const fishId = fishForRank(spotId, rank, season, moonWatch);
   if (fishId) return fish(fishId, rank, rng);
   if (rank === 30 || rank === 40 || rank === 50 || rank === 95) {
-    return rank === 95 ? item(21, "跳蛋", rank) : item(706, "青蛙", rank);
+    return rank === 95 ? item(0, "跳蛋", rank) : item(706, "青蛙", rank);
   }
   return fish(fishForRank(spotId, 20, season, moonWatch) ?? 1, rank, rng);
 }

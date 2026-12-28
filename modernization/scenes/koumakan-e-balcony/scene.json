@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-e-balcony",
+  "location": "紅魔館:東陽台",
+  "displayName": "紅魔館 東陽台",
+  "intro": "红魔馆东侧的阳台，阳光充足，可以眺望远方。",
+  "exits": [
+    {
+      "commandNo": 13016,
+      "toLocation": "紅魔館:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 13027,
+      "toLocation": "紅魔館:図書館",
+      "label": "前往 図書館"
+    }
+  ]
+}

@@ -206,7 +206,7 @@ export interface WorkRuntimeEntry {
   wage: number;
   noHelp: 0 | 1 | 2;
   giftId: number;
-  status: "ready" | "active" | "completed";
+  status: "ready" | "active" | "paused" | "completed";
 }
 
 /** Serializable daily work instances. This prevents an early-completed shift
@@ -255,8 +255,8 @@ export interface EventPromptSpec {
 
 /** Persisted continuation for a gameplay-affecting DAILY_EV prompt. */
 export interface DailyEventSession {
-  kind: "ev0-fairy-punishment" | "ev20-head-visit" | "ev5-oppai" | "ev23-visit-sales" | "daily-kojo";
-  eventId: 0 | 2 | 4 | 5 | 20 | 23;
+  kind: "ev0-fairy-punishment" | "ev20-head-visit" | "ev5-oppai" | "ev23-visit-sales" | "daily-kojo" | "daily-life" | "kagerou-visit";
+  eventId: 0 | 2 | 4 | 5 | 8 | 10 | 12 | 13 | 20 | 22 | 23 | 28 | 29;
   /** Day reached by the in-progress night settlement. */
   eventDay: number;
   /** Seed of the whole sleep settlement, used to replay every RAND exactly. */
@@ -265,7 +265,14 @@ export interface DailyEventSession {
     "oppai-choice" | "oppai-futanari-choice" | "oppai-target" | "oppai-correction" |
     "sales-appearance" | "sales-listen" | "sales-offer" | "sales-bargain" |
     "sales-use" | "sales-return" | "sales-intimate" | "sales-intimate-payment" |
-    "kojo-choice";
+    "kojo-choice" | "life-choice" | "visit-dialogue";
+  /** Pin the before/after ordering for a saved sleep continuation only.
+   * Numerical changes are still checked against the current settings. */
+  originalNight?: boolean;
+  /** Seed at entry to the 40-slot shuffle, independent of prior schedule draws. */
+  dailyEventDraw?: number;
+  /** A validated event order can outlive an address change during migration. */
+  drawOrder?: number[];
   /** Primitive continuation data (upstream random rolls, bit flags, and selected ids). */
   data?: Record<string, number | string | boolean>;
   /** Snapshot of the exact prompt/opening shown at the pause boundary. Older
@@ -292,6 +299,7 @@ export interface ChildRecord {
   birthdayDay: number;
   love: number;
   independent: boolean;
+  activity?: import("./child-activity.js").ChildActivity;
 }
 
 /** Temporary upstream DAILY_EV34 mob-race modifier. */
@@ -450,19 +458,20 @@ export interface OutingChoicePromptSpec extends Omit<EventPromptSpec, "kind" | "
 
 /** Paused outing event that requires a player decision before settlement can
  *  continue. Created by `runOutingDepartureEvents` / `runOutingReturnEvents`
- *  when an interactive event (EV2 / EV3 / EV5 / EV6 / EV7) is rolled. The UI
+ *  when an interactive event (EV1 / EV2 / EV3 / EV5 / EV6 / EV7) is rolled. The UI
  *  surfaces the prompt; the choice flows back via `resolveOutingChoiceSession`
  *  which then applies the deterministic aftermath. */
 export interface OutingChoiceSession {
   kind: "outing-choice";
-  /** Upstream event id; only interactive events (2/3/5/6/7) produce sessions. */
-  eventId: 2 | 3 | 5 | 6 | 7;
+  /** Upstream event id; only interactive events (1/2/3/5/6/7) produce sessions. */
+  eventId: 1 | 2 | 3 | 5 | 6 | 7;
   channel: "outing-departure" | "outing-return";
   /** When the session was created — used for diagnostic fields and ordering. */
   startedAtTick: number;
   /** Snapshot of the prompt shown to the player (so the UI does not depend on
    *  the event registry to rebuild it). */
   prompt: OutingChoicePromptSpec;
+  duelMoves?: number[];
   /** Seed for the post-choice branch. Persisting it prevents multi-roll
    *  aftermaths from collapsing to one repeated pseudo-random value. */
   rngSeed?: number;
@@ -476,7 +485,7 @@ export interface OutingChoiceSession {
  *  `closeOutingChoiceResultAction`. */
 export interface OutingChoiceResultSession {
   kind: "outing-choice-result";
-  eventId: 2 | 3 | 5 | 6 | 7;
+  eventId: 1 | 2 | 3 | 5 | 6 | 7;
   channel: "outing-departure" | "outing-return";
   startedAtTick: number;
   prompt: OutingChoicePromptSpec;
@@ -519,6 +528,9 @@ export interface BanquetEventInstance {
   hosts: number[];
   guests: number[];
   excluded: number[];
+  /** ENKAI_1: guests whose original invitation draw was 7..11. These are
+   * not participants until the wine delivery actually raises the scale. */
+  additionalInvitees?: number[];
   workRemaining: Record<number, number>;
   cleanupRemaining: Record<number, number>;
   initialScale: number;
@@ -548,6 +560,19 @@ export interface DateItineraryStep {
   status: "pending" | "completed" | "skipped";
 }
 
+/** A return trip paused before settlement. Only the reader is saved. Neither
+ * staged effects, an AI switch nor another copy of the world belongs here. */
+export interface DateConfession {
+  step: "answer" | "refusal";
+  dayIndex: number;
+  tick: number;
+  declinedGift: boolean;
+  /** Once protected, this interaction cannot gain numeric writes on replay. */
+  allowPersonalEffects: boolean;
+  lines: { text: string; form?: string }[];
+  options: string[];
+}
+
 /** Authoritative single-partner date state. Legacy ERA flags are projections. */
 export interface DateSession {
   partner: number;
@@ -568,6 +593,7 @@ export interface DateSession {
   itinerary?: DateItineraryStep[];
   itineraryCursor?: number;
   executedActionIds?: string[];
+  confession?: DateConfession;
 }
 
 export type DatePlanPhase =
@@ -854,6 +880,8 @@ export interface WalkSession {
   encounter?: WalkEncounter;
   /** Locked-room pause at the destination (present unless mid-walk encounter). */
   lockedDoor?: LockedDoorPause;
+  /** Optional resident-owned doorway interaction; actual location remains outside. */
+  privateDoor?: import("../world/private-door-state.js").PrivateDoorVisit;
 }
 
 export type TrainingMode = "h" | "partner-led" | "time-stop";
@@ -897,7 +925,7 @@ export interface TrainingSummary {
   commandCount: number;
   mode: TrainingMode;
   lastCommandNo: number;
-  reason: "exit-command" | "target-changed" | "manual";
+  reason: "exit-command" | "target-changed" | "manual" | "exhaustion";
 }
 
 /** One per-turn physiological event captured while the command's
@@ -981,6 +1009,8 @@ export interface HSettlementReceipt {
 export interface KojoMemory {
   firstTime: Record<string, true>;
   once: Record<string, true>;
+  /** Per-variant dialogue counters and the previous authored text cue. */
+  progress?: Record<string, number | string>;
 }
 
 /**
@@ -1007,8 +1037,15 @@ export interface KojoExecutionFrame {
   commandTimeOperations?: Array<{ kind: "elapsed" | "adjustment"; minutes: number }>;
   /** Command-start BASE snapshot used to derive the current slice's fatigue. */
   baseBeforeByChara?: Record<number, { stamina: number; will: number }>;
+  /** Sparse command-entry snapshot for EXP_UP, independent of saved TCVAR. */
+  expBeforeByChara?: Record<number, Record<number, number>>;
   /** Guards ADD_TIRED so repeated SOURCE_CHECK calls do not double-count it. */
   fatigueAppliedByChara?: Record<number, true>;
+  /** Same-room social-mark source is applied at most once to each observer. */
+  markObservedByChara?: Record<number, true>;
+  /** A kojo snapshot may exist before settlement. Only the actual PALAM
+   * pass marks a slot as paid for the current command, including attendees. */
+  sourceSettledByChara?: Record<number, true>;
   sourceByChara: Record<number, Record<number, number>>;
   nowExByChara: Record<number, Record<number, number>>;
   args: Array<number | string>;
@@ -1043,6 +1080,12 @@ export interface TurnContext {
   result: number[];
   locals: number[];
   frame?: KojoExecutionFrame;
+  /** Last selection of the current morning or night, for EVENT 2 / 31. */
+  dayEvent?: import("../world/dayevent.js").DayEventSelection;
+  /** EVENT 9 receipt, consumed immediately by the command-end settlement. */
+  eikiLectureOwners?: number;
+  /** Only live while collecting a reviewed COM337 line. */
+  familyVisit?: import("./child-activity.js").ChildAction;
 }
 
 export interface GameState {
@@ -1087,6 +1130,8 @@ export interface GameState {
   money: number;
   /** `MONEY:2`, kept separate from yen and capped by the casino subsystem. */
   casinoChips?: number;
+  /** Remainders of the permanent frozen-earth fragment's TSP regeneration. */
+  permafrostRecovery?: { minutes: number; thousandths: number };
   /** Remaining values in the 300-slip 守矢神社 lottery box (COMF435). */
   moriyaOmikujiBox?: number[];
   /** `CHILD_SEX_PREG:child:slot`, a small explicit compatibility array. */
@@ -1104,10 +1149,15 @@ export interface GameState {
   /** Numeric SAVEDATA values owned by authored daily events (for example
    * EV23's selected travelling-salesperson appearance). */
   dailyEventValues?: Record<number, number>;
+  /** Last twelve resolved everyday encounters, oldest first. */
+  lifeHistory?: import("../world/life-history.js").LifeMemory[];
+  /** Unrewarded rescue on the road, collected on a later morning. */
+  animalVisit?: { species: "狐狸" | "狸猫"; day: number };
   /** Gameplay prompt that paused the whole sleep settlement before commit. */
   dailyEventSession?: DailyEventSession | null;
   /** Pending public festival choice, currently the `@NEWYEAR` resolution. */
   festivalEventSession?: FestivalEventSession | null;
+  morningReply?: import("../world/morning-reply.js").MorningReply;
   /** Pending world-level `@MAKANAI` yes/no prompt. */
   mobMealSession?: MobMealSession | null;
   /** Generated individual-character metadata, keyed by the normal CharaSlot id. */
@@ -1144,6 +1194,7 @@ export interface GameState {
   scheduledWeatherIncidents?: ScheduledWeatherIncidentV1[];
   /** Idempotency receipts for accepted L2/L1 action proposals. */
   acceptedAgentActionIds?: string[];
+  personalPlans?: import("../world/personal-plans.js").PersonalPlans;
   /** Persisted world-event instances; the instance is authoritative over mirrors. */
   worldEvents?: WorldEventInstance[];
   /** Ordinary solo outing, independent of an active date. */
@@ -1164,6 +1215,8 @@ export interface GameState {
   /** Active full-screen danmaku session. The visual frame state is rebuilt
    * from its input stream, keeping the save payload compact. */
   danmakuBattle?: DanmakuBattleSession | null;
+  /** Highest phase actually entered in a realtime duel, keyed by opponent. */
+  danmakuBestPhase?: Record<number, 1 | 2 | 3 | 4>;
   /** Persistent tackle ownership, equipped gear and catch records. */
   fishingGear?: FishingGearState;
   /** Active full-screen fishing session. Null/absent means ordinary play. */
@@ -1188,6 +1241,10 @@ export interface GameState {
    *  Present while the player chooses 无视/打招呼/停下来; cleared when the walk
    *  concludes (arrival or stop). */
   walkSession?: WalkSession | null;
+  /** Optional deterministic doorway gameplay, permissions and room-specific credentials. */
+  privateAccess?: import("../world/private-door-state.js").PrivateAccessState;
+  /** Optional bounded local play; ordinary runtime commands settle all world effects. */
+  lifePlay?: import("../play/live-types.js").LifePlayState;
   /** Active H/training command session. Optional for older saves; null = idle. */
   training?: TrainingSession | null;
   /** Last completed training session, kept for UI/debug summaries. */
@@ -1206,6 +1263,9 @@ export interface GameState {
   /** Authored display-name relations, keyed observer then subject. This is
    * distinct from immutable roster callName metadata. */
   displayNames?: Record<number, Record<number, string>>;
+  /** Directional, per-save RELATION patches from original kojo updates.
+   * Separate from both player relationships and the shared CSV defaults. */
+  kojoAffinities?: Record<number, Record<number, number>>;
   /** Explicit mutable string slots used by source-backed static kojo writes. */
   kojoStrings?: {
     cstr?: Record<number, Record<number, string>>;
@@ -1233,17 +1293,28 @@ export interface GameState {
    * `NOITEM` (debug no-item flag) is deferred.
    */
   items?: Record<number, number>;
+  /** Personal possessions, independent of the player's ITEM array and insect cages. */
+  npcItems?: Record<number, Record<number, number>>;
+  /** Game day of the last personal supply for each resident and item. */
+  npcSupplyDays?: Record<number, Record<number, number>>;
   /**
    * Captured insects (`MUSHI_CAGE`, max eight).  Kept separate from ordinary
    * material items because they are later selectable for insect battles.
    */
   bugCage?: import("./bug-catching.js").CaughtBug[];
+  /** NPC catches never consume player cage space or unlock the player's collection. */
+  npcBugCages?: Record<number, import("./bug-catching.js").CaughtBug[]>;
   /** `MUSHI_COLLECT`: species seen at least once, keyed by MUSHI_NUM. */
   bugCollection?: Record<number, true>;
   /** Monotonic capture sequence used to create deterministic, JSON-safe IDs. */
   bugCaptureCount?: number;
   /** `MUSHI_TRAP`: one baited insect trap, progressed by the game clock. */
   bugTrap?: import("./bug-catching.js").BugTrap;
+  /** Three independently placed hunting traps and the player's capture ledger. */
+  huntingTraps?: import("./hunting.js").HuntingTrap[];
+  huntingCaptures?: Record<number, number>;
+  /** COM499 captive animals, feed, manure and egg production. */
+  chickenCoop?: import("./chicken-coop.js").ChickenCoop;
   /**
    * Shop stock — `ITEMSALES:n` in ERB (a 1-D int array sized 1000,
    * `CSV/VariableSize.csv:18`, indexed by item id). Per-item values:
@@ -1354,6 +1425,8 @@ export interface GameState {
    * only the non-zero EQUIP entries (sparse). JSON-safe via structuredClone.
    */
   outfitSets?: Record<number, Record<number, Record<number, number>>>;
+  /** Original clothes preserved while wearing an inventory outfit. */
+  playerWardrobe?: import("./player-wardrobe.js").PlayerWardrobeState;
   /** Temporary EQUIP snapshots used by the 祭日イベント rabbit-day outfit. */
   festivalOutfitSnapshots?: Record<number, Record<number, number>>;
   /** NPC schedule fields saved before the upstream 大晦日 late-night override. */
@@ -1478,6 +1551,8 @@ export interface GameState {
    * `diffGameState` skips this section.
    */
   readOnlyMetadata: WorldSnapshot;
+  /** Execution-only AI mode, supplied by the host and omitted from saves. */
+  aiPresentationActive?: true;
   /**
    * Agent Runtime v2 state. Fresh saves always initialize this section with
    * masterEnabled=false. The optional marker remains only for lightweight
@@ -1492,6 +1567,8 @@ export interface GameState {
   agentRuntime?: import("../agent/types.js").AgentRuntimeState;
   /** Bounded system-accepted narrative history; never canonical gameplay state. */
   acceptedExperiences?: AcceptedExperience[];
+  /** Daytime scenery only. Consumers must project through observeSceneTrace. */
+  sceneTraces?: import("../world/scene-traces.js").SceneTraceState;
 }
 
 /** One NPC's line in the night-settlement daily report. */

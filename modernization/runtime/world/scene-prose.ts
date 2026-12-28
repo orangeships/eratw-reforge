@@ -27,6 +27,7 @@ import { skySceneTextFromStateAtLocation, weatherIndexNow } from "../state/weath
 import { COMMON_REGION, WEATHER_ID } from "../weather/constants.js";
 import { mapIdOfLocation, outRoof } from "./location-predicates.js";
 import { roomIdToLocation } from "./room-id-location.js";
+import { JOB_ID } from "./work/work-manifest.js";
 import { SHRINE_ADJACENCY } from "./work/shrine-graph.js";
 import { pitfallSceneLines, sentoSceneLines, snowSceneLines } from "./free-activity-events.js";
 
@@ -96,7 +97,12 @@ function sceneBanquet(state: Readonly<GameState>): SceneBanquet | null {
       venue: event.venue,
       scheduledStartTick: event.scheduledStartTick,
       phase: event.phase,
-      participants: event.participants,
+      participants: event.participants.filter(id => {
+        const guest = state.charas[id];
+        return guest?.location === event.venue && isWorking(guest) &&
+          guest.state.CFLAG[CFLAG_ID.职种] === JOB_ID.宴会参加 &&
+          !guest.state.CFLAG[CFLAG_ID.睡眠] && !guest.state.CFLAG[CFLAG_ID.同行];
+      }),
       initialScale: event.initialScale,
     };
   }
@@ -125,6 +131,9 @@ function banquetLines(state: Readonly<GameState>, location: string): string[] {
 
   const attendees = banquet.participants.length;
   const venue = placeLabel(banquet.venue);
+  if (banquet.phase === "cleanup" || banquet.phase === "closing") {
+    return [`${venue}的宴会已经散席，杯盘正陆续撤下。`];
+  }
   if (attendees <= 0) {
     return ["盛席华筵终散场、一枕梦黄粱", `${venue}因为宴会变得一片狼藉……`];
   }

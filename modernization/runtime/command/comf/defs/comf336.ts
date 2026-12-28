@@ -20,14 +20,10 @@
  *   - SOURCE:受動 overridden to 150 + 300*ABL:従順 (ERB 86)
  *   - Outcome scaling: 情愛 ×{1.50/0.50}, 受動 ×{2.00/0.50},
  *     露出 ×{1.80/0.40}. 反感/恭順 are NOT outcome-scaled.
- *   - **DEVIATION**: 露出 ×0.90 on 通常 cannot be expressed (factory's
- *     outcomeMul has no per-source 通常 slot). Port uses great=1.80,
- *     fail=0.40; 通常 gets ×1.00 instead of ×0.90.
+ *   - 露出 通常 ×0.90 (4.980 only).
  *
  * DOWNBASE (ERB 57-58, 101-104):
- *   - Target: 気力 += 50 (handled in body — factory only drains master)
- *   - Master: 気力 += 100 (in `downbase`)
- *   - 大成功 extra: target 体力-=150, target 気力-=300, master 気力-=50 (body)
+ *   - 大成功 reduces the cost by 150 体力 and 300 気力 on the target, 50 気力 on MASTER.
  *
  * Clock (ERB 101, 107): every outcome costs +20 minutes; 大成功 adds another
  * +20. TRACHECK_TIME applies the optional −4 before @COM336, so the modern
@@ -37,14 +33,11 @@
  * COM_ABLE336 consumer blocks repeat use for 45 minutes. Keep this in the
  * global TFLAG namespace; TCVAR 310 belongs to separate per-character routes.
  *
- * **DEFERRED (documented, off in a clean state):**
- *   - Complex RAND:LOCAL outcome roll with TALENT/BASE inputs
- *   - 露出 通常 ×0.90 (no per-source 通常 slot in outcomeMul)
- *   - TFLAG:情緒BONUS = 30/50 (used by deferred FAVOR_CALC)
- *   - SET_DERAY(6, TARGET)
- *   - CASE 1 強制成功 / CASE -1 強制失敗 / CASE -2 指令終了 arms
+ * SET_DERAY remains with the activity scheduler.
  *   - MAGIC_DLC_大成功相关 / M_TFLAG:成功
  */
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { originalDailyOutcome } from "../daily-outcome.js";
 import type { HandlerEntry } from "../../types.js";
 import { ABL_ID, BASE_ID, SOURCE_ID } from "../../../state/settlement.js";
 import { setTflag, TFLAG_ID } from "../../../state/tflag.js";
@@ -55,22 +48,20 @@ import {
   type OutcomeMul,
 } from "../comf-def.js";
 
-/** Outcome multipliers for 露出: great 1.80, fail 0.40.
- *  通常 ×0.90 (ERB line 95) cannot be modeled — see docstring. */
-const MUL_ROSHUTSU: OutcomeMul = { great: 1.80, fail: 0.40 };
+const MUL_ROSHUTSU: OutcomeMul = { great: 1.80, normal: 0.90, fail: 0.40 };
 
 export const comf336Def: ComfDef = {
   commandNo: 336,
+  resolveOutcome: originalDailyOutcome,
   label: "膝枕する",
   gate: { tflagCooldown: { tflagId: TFLAG_ID.膝枕した, minutes: 45 } },
   timeCost: (c) => 20 + (c.outcome === 1 ? 20 : 0),
-  // Default roll: RAND:100, greatThreshold:5, failThreshold:90.
-  // Complex RAND:LOCAL with TALENT/BASE inputs deferred (hasRand=false).
-
-  // ERB 58: DOWNBASE:MASTER:気力 += 100
-  // Target 気力 drain (ERB 57: +50) handled in body — factory only drains master.
-  // Combined per draft: 気力:150 → split as master 100 here + target 50 in body.
-  downbase: { [BASE_ID.気力]: 100 },
+  downbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next) && c.outcome === 1 ? 50 : 100 }),
+  targetDownbase: c => {
+    const original = allowOriginalEffects(c.next);
+    const bonus = original && c.outcome === 1;
+    return { [BASE_ID.体力]: bonus ? -150 : 0, [BASE_ID.気力]: bonus ? -250 : original ? 50 : 0 };
+  },
 
   buildSources: (c) => {
     const shinmitsu = c.tAbl(ABL_ID.親密);
@@ -122,7 +113,6 @@ export const comf336Def: ComfDef = {
 
   // Outcome multipliers (ERB 88-106).
   // 反感/恭順 are NOT scaled by outcome in the ERB → MUL_NONE.
-  // 露出 通常 ×0.90 deviation: see file-level docstring.
   outcomeMul: {
     [SOURCE_ID.情愛]: { great: 1.50, fail: 0.50 },
     [SOURCE_ID.受動]: { great: 2.00, fail: 0.50 },
@@ -132,26 +122,16 @@ export const comf336Def: ComfDef = {
   },
 
   body: (c) => {
-    // ERB 57: DOWNBASE:気力 += 50 (target — factory only drains master)
-    c.t.state.BASE[BASE_ID.気力] = (c.t.state.BASE[BASE_ID.気力] ?? 0) - 50;
-
-    // ERB 110: global TFLAG:膝枕した = 1440*DAY + TIME. The factory has
-    // already advanced the clock, including TRACHECK_TIME's pre-command −4.
     setTflag(c.next, TFLAG_ID.膝枕した, c.next.time.tickValue);
-
-    // 大成功 extra effects (ERB 101-105)
+    if (allowOriginalEffects(c.next)) return;
+    // Keep pre-existing AI settlement; only 4.980 interprets negative
+    // DOWNBASE as a reduction/refund through the cost pipeline above.
+    const base = c.t.state.BASE;
+    base[BASE_ID.気力] = (base[BASE_ID.気力] ?? 0) - (c.outcome === 1 ? 350 : 50);
     if (c.outcome === 1) {
-      // ERB 102-103: DOWNBASE:体力 -= 150, DOWNBASE:気力 -= 300 (target)
-      c.t.state.BASE[BASE_ID.体力] =
-        (c.t.state.BASE[BASE_ID.体力] ?? 0) - 150;
-      c.t.state.BASE[BASE_ID.気力] =
-        (c.t.state.BASE[BASE_ID.気力] ?? 0) - 300;
-      // ERB 104: DOWNBASE:MASTER:気力 -= 50
-      c.master.state.BASE[BASE_ID.気力] =
-        (c.master.state.BASE[BASE_ID.気力] ?? 0) - 50;
+      base[BASE_ID.体力] = (base[BASE_ID.体力] ?? 0) - 150;
+      c.master.state.BASE[BASE_ID.気力] = (c.master.state.BASE[BASE_ID.気力] ?? 0) - 50;
     }
-    // TFLAG:情緒BONUS = 30 (通常) / 50 (大成功) — deferred (FAVOR_CALC input)
-    // SET_DERAY(6, TARGET) — deferred
   },
 
   narration: (c, favorDelta) => {

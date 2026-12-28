@@ -18,10 +18,9 @@
  *     at the same tier-0 rates (ERB 44-58, the non-trait branch)
  *   - TIME += 60 (ERB 68)
  *
+ *   - The home sofa adds 25‰ per tier. Timed traits replace the target
+ *     rates before the 蓬莱人 fallback (COM403:37–66).
  * **DEFERRED (documented):**
- *   - 栎木沙发 furniture tiers (`Restore = MIN(ITEM:栎木沙发,3)` → higher
- *     rates 125/150/175 ‰ 体力, 225/250/275 ‰ 気力) — ITEM not modeled.
- *   - vampire / 月光浴 / 日光浴 / 蓬莱人 target trait variants (ERB 49-54).
  *   - the `NEMUKE() >= 960` fall-asleep branch (ERB 30-35, `BEGIN
  *     AFTERTRAIN`) — `@COM_ABLE403` already gates `NEMUKE>=960 → RETURN 0`,
  *     so it is unreachable on the normal command path.
@@ -32,14 +31,19 @@
  * target is present (empty buildSources).
  */
 import type { HandlerEntry } from "../../types.js";
-import { BASE_ID, recoverPermil } from "../../../state/settlement.js";
+import type { CharaSlot } from "../../../state/game-state.js";
+import { homeFurnitureTier, ITEM_ID } from "../../../state/items.js";
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { BASE_ID, TALENT_ID, recoverPermil } from "../../../state/settlement.js";
 import { computeAttitude } from "../../../state/attitude.js";
 import { makeComfHandler } from "../make-comf-handler.js";
 import type { ComfDef } from "../comf-def.js";
 
-/** Tier-0 (no furniture) recovery rates, permille of MAXBASE. */
-const REST_TAIRYOKU_PERMIL = 100; // 体力
-const REST_KIRYOKU_PERMIL = 200; // 気力
+/** COM403 recovery bonus is in permille of MAXBASE, on both gauges. */
+export function restParticipant(slot: CharaSlot, bonus = 0) {
+  recoverPermil(slot, BASE_ID.体力, 100 + bonus);
+  recoverPermil(slot, BASE_ID.気力, 200 + bonus);
+}
 
 export const comf403Def: ComfDef = {
   commandNo: 403,
@@ -65,16 +69,21 @@ export const comf403Def: ComfDef = {
   buildSources: () => ({}),
 
   body: (c) => {
-    // ERB 65-66: master recovers (tier-0 rates).
-    recoverPermil(c.master, BASE_ID.体力, REST_TAIRYOKU_PERMIL);
-    recoverPermil(c.master, BASE_ID.気力, REST_KIRYOKU_PERMIL);
-
-    // ERB 44-58: a present chara with 態度 (CFLAG:6) > 0 rests too
-    // (non-trait branch; vampire/月光浴/日光浴/蓬莱人 variants deferred).
-    if (c.hasTarget && computeAttitude(c.t, c.master, c.next) > 0) {
-      recoverPermil(c.t, BASE_ID.体力, REST_TAIRYOKU_PERMIL);
-      recoverPermil(c.t, BASE_ID.気力, REST_KIRYOKU_PERMIL);
+    const state = c.ctx.state;
+    const sofa = homeFurnitureTier(state, ITEM_ID.栎木沙发) * 25;
+    restParticipant(c.master, sofa);
+    if (!c.hasTarget || computeAttitude(c.t, c.master, c.next) <= 0) return;
+    let bonus = sofa;
+    if (allowOriginalEffects(state)) {
+      const talent = c.t.state.TALENT;
+      const minute = state.time.tickValue % 1440;
+      const night = minute > 1140 || minute < 360;
+      const day = minute > 360 && minute < 1140;
+      if ((night && (talent[TALENT_ID.妖怪] === 3 || talent[TALENT_ID.月光浴])) ||
+          (day && talent[TALENT_ID.日光浴])) bonus = 100;
+      else if (talent[TALENT_ID.追加種族] === 4) bonus = 150;
     }
+    restParticipant(c.t, bonus);
   },
 
   narration: (c) =>

@@ -1,0 +1,10 @@
+{
+  "id": "shrine-large-warehouse",
+  "location": "神社:大的倉庫",
+  "displayName": "博麗神社 大的倉庫",
+  "intro": "神社深处的大仓库。酒坛与杂物堆得满满当当，萃香常把这里当作落脚处。",
+  "exits": [
+    { "commandNo": 10753, "toLocation": "神社:走廊", "label": "前往 走廊" }
+  ],
+  "backgroundImage": "scenes/shrine-large-warehouse.webp"
+}

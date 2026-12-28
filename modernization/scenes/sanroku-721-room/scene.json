@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-721-room",
+  "location": "仙人的宅邸　1-2F:仙人的宅邸・風呂",
+  "displayName": "仙人的宅邸　1-2F 仙人的宅邸・風呂",
+  "intro": "仙人的宅邸　1-2F:仙人的宅邸・風呂。",
+  "exits": [
+    {
+      "commandNo": 70066,
+      "toLocation": "仙人的宅邸　1-2F:仙人的宅邸・玄関",
+      "label": "前往 仙人的宅邸・玄関"
+    }
+  ]
+}

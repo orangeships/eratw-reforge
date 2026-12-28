@@ -164,6 +164,10 @@ export interface WeatherState {
   atmosphericInstability: number;
   /** `FORBIDDEN_CHANGE_WEATHER` — 天子天气操作锁。 */
   forbiddenChangeWeather: number;
+  /** Region explicitly forced until the next natural regional forecast update. */
+  forcedRegionId?: number;
+  /** ENKAI_SINKOU's weather lock expires with the daily forecast. */
+  banquetClearDay?: number;
   /** `TIME_ENTER_TERRITORY_CUMULUS` — 积雨云势力圈进入分钟。 */
   timeEnterTerritoryCumulus: number;
   /** `TIME_CLOSEST_CUMULUS` — 积雨云最接近分钟。 */

@@ -1,0 +1,14 @@
+[
+  {"templateId": 3, "venue": "永遠亭:走廊", "plate": "moon"},
+  {"templateId": 6, "venue": "紅魔館:大露台", "plate": "terrace", "horizon": 232},
+  {"templateId": 4, "venue": "人間之里:中央広場", "plate": "harvest", "horizon": 186},
+  {"templateId": 8, "venue": "妖怪之山・山麓:大蛤蟆之池", "plate": "pond", "horizon": 318},
+  {"templateId": 2, "venue": "神社:居間", "plate": "winter", "horizon": 255},
+  {"templateId": 10, "venue": "人間之里:小料理屋", "plate": "sisters", "horizon": 0},
+  {"templateId": 1, "venue": "神社:庭", "plate": "blossoms"},
+  {"templateId": 9, "venue": "神社:庭", "plate": "starlight", "horizon": 380},
+  {"templateId": 1, "venue": "神社:境内", "plate": "torii", "horizon": 210},
+  {"templateId": 1, "venue": "神社:守矢神社分社", "plate": "branch", "horizon": 208},
+  {"templateId": 1, "venue": "神社:本殿の裏", "plate": "cedars", "horizon": 165},
+  {"templateId": 1, "venue": "人間之里:小料理屋", "plate": "tavern", "horizon": 0}
+]

@@ -1,0 +1,18 @@
+{
+  "id": "moon-1016-room",
+  "location": "月之世界:入海口",
+  "displayName": "月之世界 入海口",
+  "intro": "月之世界:入海口。",
+  "exits": [
+    {
+      "commandNo": 100036,
+      "toLocation": "月之世界:砂浜",
+      "label": "前往 砂浜"
+    },
+    {
+      "commandNo": 100037,
+      "toLocation": "纯狐邸:純狐邸・玄関",
+      "label": "前往 純狐邸・玄関"
+    }
+  ]
+}

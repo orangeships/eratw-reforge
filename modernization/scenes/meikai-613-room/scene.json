@@ -1,0 +1,38 @@
+{
+  "id": "meikai-613-room",
+  "location": "是非曲直厅:是非曲直庁廊下",
+  "displayName": "是非曲直厅 是非曲直庁廊下",
+  "intro": "是非曲直厅:是非曲直庁廊下。",
+  "exits": [
+    {
+      "commandNo": 60031,
+      "toLocation": "是非曲直厅:是非曲直庁大堂",
+      "label": "前往 是非曲直庁大堂"
+    },
+    {
+      "commandNo": 60032,
+      "toLocation": "是非曲直厅:法廷",
+      "label": "前往 法廷"
+    },
+    {
+      "commandNo": 60033,
+      "toLocation": "是非曲直厅:是非曲直庁等候室",
+      "label": "前往 是非曲直庁等候室"
+    },
+    {
+      "commandNo": 60034,
+      "toLocation": "是非曲直厅:小町的房間",
+      "label": "前往 小町的房間"
+    },
+    {
+      "commandNo": 60035,
+      "toLocation": "是非曲直厅:風呂",
+      "label": "前往 風呂"
+    },
+    {
+      "commandNo": 60036,
+      "toLocation": "是非曲直厅:空的部屋",
+      "label": "前往 空的部屋"
+    }
+  ]
+}

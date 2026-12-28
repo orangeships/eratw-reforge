@@ -1,0 +1,18 @@
+{
+  "id": "sanchou-812-room",
+  "location": "守矢神社:本殿",
+  "displayName": "守矢神社 本殿",
+  "intro": "守矢神社:本殿。",
+  "exits": [
+    {
+      "commandNo": 80039,
+      "toLocation": "守矢神社:境内",
+      "label": "前往 境内"
+    },
+    {
+      "commandNo": 80040,
+      "toLocation": "守矢神社:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

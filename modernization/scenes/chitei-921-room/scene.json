@@ -1,0 +1,13 @@
+{
+  "id": "chitei-921-room",
+  "location": "地灵殿:風呂",
+  "displayName": "地灵殿 風呂",
+  "intro": "地灵殿:風呂。",
+  "exits": [
+    {
+      "commandNo": 90042,
+      "toLocation": "地灵殿:脱衣所",
+      "label": "前往 脱衣所"
+    }
+  ]
+}

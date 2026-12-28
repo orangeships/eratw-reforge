@@ -1,0 +1,28 @@
+{
+  "id": "reiten-sourou",
+  "location": "命蓮寺:走廊",
+  "displayName": "命蓮寺 走廊",
+  "intro": "寬敞的走廊，晾著衣物，月光透過欄杆灑下。",
+  "exits": [
+    {
+      "commandNo": 11022,
+      "toLocation": "命蓮寺:後院",
+      "label": "前往 後院"
+    },
+    {
+      "commandNo": 11041,
+      "toLocation": "命蓮寺:納茲琳私室",
+      "label": "前往 納茲琳私室"
+    },
+    {
+      "commandNo": 11043,
+      "toLocation": "命蓮寺:星私室",
+      "label": "前往 星私室"
+    },
+    {
+      "commandNo": 11045,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    }
+  ]
+}

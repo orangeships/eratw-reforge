@@ -1,0 +1,13 @@
+{
+  "id": "chitei-936-room",
+  "location": "旧都:勇儀的家",
+  "displayName": "旧都 勇儀的家",
+  "intro": "旧都:勇儀的家。",
+  "exits": [
+    {
+      "commandNo": 90077,
+      "toLocation": "旧都:後街",
+      "label": "前往 後街"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "tikurin-eientei-kitchen",
+  "location": "永遠亭:廚房",
+  "displayName": "永遠亭 廚房",
+  "intro": "永远亭的厨房，飘着熬药与做饭混合的气味。",
+  "exits": [
+    {
+      "commandNo": 14059,
+      "toLocation": "永遠亭:配药室",
+      "label": "前往 配药室"
+    },
+    {
+      "commandNo": 14060,
+      "toLocation": "永遠亭:大廳",
+      "label": "前往 大廳"
+    },
+    {
+      "commandNo": 14061,
+      "toLocation": "永遠亭:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 14062,
+      "toLocation": "永遠亭:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

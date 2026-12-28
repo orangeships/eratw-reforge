@@ -1,0 +1,28 @@
+{
+  "id": "tikurin-waiting",
+  "location": "永遠亭:待合室",
+  "displayName": "永遠亭 待合室",
+  "intro": "永远亭的候诊室，来求医的人在此等候。",
+  "exits": [
+    {
+      "commandNo": 14005,
+      "toLocation": "永遠亭:永遠亭入口",
+      "label": "前往 永遠亭入口"
+    },
+    {
+      "commandNo": 14006,
+      "toLocation": "永遠亭:診察室",
+      "label": "前往 診察室"
+    },
+    {
+      "commandNo": 14007,
+      "toLocation": "永遠亭:来客用廁所",
+      "label": "前往 来客用廁所"
+    },
+    {
+      "commandNo": 14008,
+      "toLocation": "永遠亭:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

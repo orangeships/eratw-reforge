@@ -1,0 +1,18 @@
+{
+  "id": "forest-510-room",
+  "location": "魔理沙宅:霧雨魔法店",
+  "displayName": "魔理沙宅 霧雨魔法店",
+  "intro": "魔理沙宅:霧雨魔法店。",
+  "exits": [
+    {
+      "commandNo": 50024,
+      "toLocation": "魔法之森:魔法之広場",
+      "label": "前往 魔法之広場"
+    },
+    {
+      "commandNo": 50025,
+      "toLocation": "魔理沙宅:魔理沙宅・居間",
+      "label": "前往 魔理沙宅・居間"
+    }
+  ]
+}

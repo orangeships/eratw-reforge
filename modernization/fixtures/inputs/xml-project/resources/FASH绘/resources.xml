@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf_8'?>
+<sprites>
+    <i name="別立ち_服_通常_24" src="FASH绘/24_別立ち.webp" param="0,0,656,656" />
+    <i name="別立ち_服_笑顔_24" src="FASH绘/24_別立ち.webp" param="656,0,656,656" />
+    <i name="別立ち_裸_通常_24" src="FASH绘/24_別立ち.webp" param="0,656,656,656" />
+    <a name="立ち_アニメ_24" width="656" height="656">
+        <f src="FASH绘/24_別立ち.webp" param="0,0,656,656" />
+        <f src="FASH绘/24_別立ち.webp" param="656,0,656,656" />
+    </a>
+    <i name="broken_param" src="FASH绘/broken.webp" param="" />
+</sprites>

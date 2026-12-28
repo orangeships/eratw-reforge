@@ -1,0 +1,28 @@
+{
+  "id": "sanroku-743-room",
+  "location": "圣域:圣域林道",
+  "displayName": "圣域 圣域林道",
+  "intro": "圣域:圣域林道。",
+  "exits": [
+    {
+      "commandNo": 70093,
+      "toLocation": "圣域:圣域入口",
+      "label": "前往 圣域入口"
+    },
+    {
+      "commandNo": 70094,
+      "toLocation": "圣域:合欢宅邸",
+      "label": "前往 合欢宅邸"
+    },
+    {
+      "commandNo": 70095,
+      "toLocation": "圣域:月都秘道",
+      "label": "前往 月都秘道"
+    },
+    {
+      "commandNo": 70096,
+      "toLocation": "圣域:圣域深道",
+      "label": "前往 圣域深道"
+    }
+  ]
+}

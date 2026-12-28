@@ -24,7 +24,7 @@ import {
   type StatNamespace,
 } from "./name-table.js";
 
-const ROW_TYPE_TO_NS: Readonly<Record<string, StatNamespace>> = {
+const ROW_TYPE_TO_NS: Readonly<Record<string, StatNamespace & keyof CharaStats>> = {
   基礎: "BASE",
   能力: "ABL",
   素質: "TALENT",

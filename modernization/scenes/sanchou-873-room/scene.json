@@ -1,0 +1,18 @@
+{
+  "id": "sanchou-873-room",
+  "location": "饭纲丸邸:龙的卧室",
+  "displayName": "饭纲丸邸 龙的卧室",
+  "intro": "饭纲丸邸:龙的卧室。",
+  "exits": [
+    {
+      "commandNo": 80152,
+      "toLocation": "饭纲丸邸:龙宅二楼走廊",
+      "label": "前往 龙宅二楼走廊"
+    },
+    {
+      "commandNo": 80153,
+      "toLocation": "饭纲丸邸:大露台",
+      "label": "前往 大露台"
+    }
+  ]
+}

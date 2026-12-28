@@ -1,0 +1,18 @@
+{
+  "id": "home",
+  "location": "自宅",
+  "displayName": "自宅",
+  "intro": "回到自宅，炉火尚温，一切都安静下来。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    }
+  ]
+}

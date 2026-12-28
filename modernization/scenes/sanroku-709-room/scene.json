@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-709-room",
+  "location": "妖怪之山・山麓:莉莉們的家",
+  "displayName": "妖怪之山・山麓 莉莉們的家",
+  "intro": "妖怪之山・山麓:莉莉們的家。",
+  "exits": [
+    {
+      "commandNo": 70014,
+      "toLocation": "妖怪之山・山麓:玄武之澤",
+      "label": "前往 玄武之澤"
+    }
+  ]
+}

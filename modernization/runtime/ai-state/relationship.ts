@@ -17,17 +17,44 @@ export const RELATIONSHIP_LIMITS = { favor: 5, trust: 1, dailyFavor: 20, dailyTr
 function account(state: Readonly<GameState>, target: number): AiRelationshipAccount {
   return state.aiRelationshipLedger?.accounts[target] ?? { sequence: 0, day: state.time.dayIndex, favorSpent: 0, trustSpent: 0 };
 }
-function eligible(state: Readonly<GameState>, target: number): boolean {
+export function eligibleForDialogueEffects(state: Readonly<GameState>, target: number): boolean {
   const slot = state.charas[target];
   return Boolean(target > 0 && slot && slot.location === state.master.location && !isTimeStopped(state)
     && !(slot.state.CFLAG[CFLAG_ID.睡眠] ?? 0) && alcoholFace(state, target) !== "不省人事");
 }
+/** AI menu choices share the daily relationship allowance with free-chat proposals. */
+export function choiceRelationshipLimits(state: Readonly<GameState>, target: number) {
+  const a = account(state, target);
+  const today = a.day === state.time.dayIndex;
+  return {
+    好感: Math.min(RELATIONSHIP_LIMITS.favor, RELATIONSHIP_LIMITS.dailyFavor - (today ? a.favorSpent : 0)),
+    信赖: Math.min(3, RELATIONSHIP_LIMITS.dailyTrust - (today ? a.trustSpent : 0)),
+  };
+}
+
+function commitRelationship(state: GameState, target: number, favor: number, trust: number) {
+  const a = account(state, target);
+  const today = a.day === state.time.dayIndex;
+  if (!applyRelationshipDelta(state, target, favor, trust)) return false;
+  state.aiRelationshipLedger ??= { version: 1, accounts: {} };
+  state.aiRelationshipLedger.accounts[target] = { sequence: a.sequence + 1, day: state.time.dayIndex,
+    favorSpent: (today ? a.favorSpent : 0) + Math.abs(favor), trustSpent: (today ? a.trustSpent : 0) + Math.abs(trust) };
+  return true;
+}
+
+export function settleChoiceRelationship(state: GameState, target: number, favor: number, trust: number) {
+  const limits = choiceRelationshipLimits(state, target);
+  if (!Number.isSafeInteger(favor) || !Number.isSafeInteger(trust)
+    || Math.abs(favor) > limits.好感 || Math.abs(trust) > limits.信赖) return false;
+  return commitRelationship(state, target, favor, trust);
+}
+
 function fingerprint(state: Readonly<GameState>, target: number): string {
   return JSON.stringify([state.time.tickValue, state.time.dayIndex, state.master.location, state.charas[target]?.location,
     state.charas[target] ? deriveRelationshipAuthority(state.charas[target]!, state.master, state) : null, account(state, target)]);
 }
 export function issueRelationshipGrant(state: Readonly<GameState>, target: number, interactionId: string): RelationshipGrant | undefined {
-  if (!eligible(state, target) || !interactionId || interactionId.length > 180) return undefined;
+  if (!eligibleForDialogueEffects(state, target) || !interactionId || interactionId.length > 180) return undefined;
   const a = account(state, target);
   const daily = a.day === state.time.dayIndex ? a : { favorSpent: 0, trustSpent: 0 };
   const favorLimit = Math.min(RELATIONSHIP_LIMITS.favor, RELATIONSHIP_LIMITS.dailyFavor - daily.favorSpent);
@@ -49,7 +76,7 @@ export function settleRelationshipProposal(state: GameState, grant: Relationship
   if (typeof p.favor_delta !== "number" || !Number.isSafeInteger(p.favor_delta) || typeof p.trust_delta !== "number" || !Number.isSafeInteger(p.trust_delta)) return reject("invalid-delta");
   const a = account(state, grant.target);
   if (a.sequence !== grant.sequence) return reject("consumed-grant", "duplicate");
-  if (!eligible(state, grant.target) || fingerprint(state, grant.target) !== grant.fingerprint) return reject("stale-context");
+  if (!eligibleForDialogueEffects(state, grant.target) || fingerprint(state, grant.target) !== grant.fingerprint) return reject("stale-context");
   const favorSpent = a.day === state.time.dayIndex ? a.favorSpent : 0;
   const trustSpent = a.day === state.time.dayIndex ? a.trustSpent : 0;
   if (Math.abs(p.favor_delta) > Math.min(grant.favorLimit, RELATIONSHIP_LIMITS.favor)
@@ -57,10 +84,7 @@ export function settleRelationshipProposal(state: GameState, grant: Relationship
     || favorSpent + Math.abs(p.favor_delta) > RELATIONSHIP_LIMITS.dailyFavor
     || trustSpent + Math.abs(p.trust_delta) > RELATIONSHIP_LIMITS.dailyTrust) return reject("budget");
   const before = deriveRelationshipAuthority(state.charas[grant.target]!, state.master, state);
-  if (!applyRelationshipDelta(state, grant.target, p.favor_delta, p.trust_delta)) return reject("missing-character");
-  state.aiRelationshipLedger ??= { version: 1, accounts: {} };
-  state.aiRelationshipLedger.accounts[grant.target] = { sequence: a.sequence + 1, day: state.time.dayIndex,
-    favorSpent: favorSpent + Math.abs(p.favor_delta), trustSpent: trustSpent + Math.abs(p.trust_delta) };
+  if (!commitRelationship(state, grant.target, p.favor_delta, p.trust_delta)) return reject("missing-character");
   const after = deriveRelationshipAuthority(state.charas[grant.target]!, state.master, state);
   return { status: "applied", reason: "accepted", favorDelta: after.favor - before.favor, trustDelta: after.trust - before.trust };
 }

@@ -29,22 +29,14 @@
  *   7. `TFLAG:好感度BONUS = BAND_BONUS*50` (ERB 215; consumer deferred in
  *      source-check.ts, recorded for parity) + `TIME += 30` (ERB 218).
  *
- * **DEFERRED (documented, faithful — no fake shells):**
- *   - おひねり (tips) / 投石 (THROW_STONE) / INTERRUPTED audience loop
- *     (ERB 17-104). These fire only for co-located `行動==5` WORKING charas
- *     whose 職種 is a banquet/play job (`宴会場所在判定` + `JOB_宴会参加`); the
- *     banquet/job subsystem isn't modeled (職種 never 49) and おひねり pays the
- *     `MONEY:2` casino-chip pool, which the runtime doesn't track. Inert in
- *     normal play → omitted rather than stubbed.
- *   - `演奏集合` NPC congregation (ERB 419-467) — pulls nearby charas into the
- *     room; deferred (scheduler/presence concern, like 364's congregation).
- *   - `TFLAG:192` forced arms (強制成功/失敗/終了), `MAGIC_DLC_大成功相关`,
- *     `MUSIC_BUFF_{N}` per-chara hooks, `ITEM:演奏指南書` EXP bonus,
- *     `GET_SUCCESS_RATE` failThreshold — all deferred in comf416Def already.
+ * 4.980 adds personal SUCCESS, skill-based outcomes and the working
+ * audience's tips or interruption. Existing AI settlement is unchanged.
+ * The standalone 演奏集合 helper has no caller in the active COM416 path.
  */
 
 import type { CommandContext, HandlerEntry } from "../types.js";
 import type { ObservationEvent } from "../../../schemas/types.js";
+import { collectPerformanceScore, musicScoreMessage } from "../../state/music-scores.js";
 import type { GameState } from "../../state/game-state.js";
 import type { ComfOutcome } from "../comf/comf-def.js";
 import { cloneGameState } from "../../state/game-state.js";
@@ -52,69 +44,31 @@ import {
   ABL_ID,
   BASE_ID,
   CFLAG_ID,
+  EXP_ID,
   FLAG_ID,
   SOURCE_ID,
+  TALENT_ID,
+  TCVAR_ID,
   advanceTimeTicks,
   getMasterBase,
   setMasterBase,
 } from "../../state/settlement.js";
-import { applySourceCheck } from "../source-check.js";
+import { applySourceCheck, settleSourcePalam } from "../source-check.js";
 import { presentNpcs } from "../../scene/presence.js";
-import { itemCount } from "../../state/items.js";
+import { addItem, hasItem, ITEM_ID } from "../../state/items.js";
+import { ITEM_NAMES } from "../../state/item-names.generated.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { getSuccessRate } from "../../state/sekuhara.js";
+import { declineDecision, resolvePersonalDecision } from "../personal-success.js";
+import { INSTRUMENTS, musicAble, usableInstruments } from "../../state/music-ability.js";
 import { pickOne, requirePickOne, type PromptSpec } from "../prompt.js";
 import { comf416Def } from "../comf/defs/comf416.js";
-import { buildComfCtx, applyComfScaling } from "../comf/make-comf-handler.js";
+import { buildComfCtx, applyComfBody, applyComfScaling } from "../comf/make-comf-handler.js";
 import { TFLAG_ID, setTflag } from "../../state/tflag.js";
 
 type Blocked = { ok: false; reason: { kind: "precondition"; message: string } };
 
-/** TALENT id for 音感 (sense of pitch) — mirrors comf416.ts. */
-const TALENT_ONKAN = 162;
-/** TCVAR id for 演奏参加 (accompaniment type: 1=楽器 2=歌唱 3=舞踏) — mirrors comf416.ts. */
-const TCVAR_ENSOU_SANKA = 281;
-
-/** Instrument item ids + display names (Item.csv 30-34). */
-export const INSTRUMENTS: readonly { item: number; name: string }[] = [
-  { item: 30, name: "電子琴" },
-  { item: 31, name: "鋼琴" },
-  { item: 32, name: "吉他" },
-  { item: 33, name: "小號" },
-  { item: 34, name: "小提琴" },
-];
-
-/**
- * Piano (31) location gate — ERB `MUSIC_ABLE` CASE 31 allows the piano only
- * at `GET_MAP_REPLACEMENT(9/222/309/335)` = 博麗神社居間 / 紅魔館広場 /
- * 地霊殿広場 / 寺子屋. Only 神社:居間 and 人間之里:寺子屋 are built in the modern
- * runtime; 紅魔館/地霊殿 deferred (unbuilt maps).
- */
-const PIANO_LOCATIONS = new Set(["神社:居間", "人間之里:寺子屋"]);
-
-/**
- * `@MUSIC_ABLE(itemId)` (ERB 372-392): the player must OWN the instrument,
- * plus per-instrument conditions — 31 鋼琴 needs a piano-room, 34 小提琴 needs
- * 音楽技能 ≥ 2; 30/32/33 only need ownership.
- */
-export function musicAble(state: GameState, itemId: number): boolean {
-  if (itemCount(state, itemId) < 1) return false;
-  switch (itemId) {
-    case 30:
-    case 32:
-    case 33:
-      return true;
-    case 31:
-      return PIANO_LOCATIONS.has(state.master.location);
-    case 34:
-      return (state.master.state.ABL[ABL_ID.音楽技能] ?? 0) >= 2;
-    default:
-      return false;
-  }
-}
-
-/** Item ids of every instrument the player can use right now (ascending). */
-export function usableInstruments(state: GameState): number[] {
-  return INSTRUMENTS.filter((i) => musicAble(state, i.item)).map((i) => i.item);
-}
+export { INSTRUMENTS, musicAble, usableInstruments } from "../../state/music-ability.js";
 
 /** The instrument picker (`pickOne`, the collapse of ERB's ASK_M, 47-56). */
 export function instrumentPrompt(state: GameState): PromptSpec {
@@ -208,6 +162,52 @@ export function applyBandBonus(
 }
 
 /** `@COM_ABLE416` (ERB 332-370) — modelable guards only. */
+// DIM.ERH:52-58 and COM416:63-104. These guests are already in the
+// scheduler's room. The command never reassigns a job or summons an NPC.
+const BANQUET_JOB = 49;
+const MUSIC_JOBS = new Set([45, 46, BANQUET_JOB, 51]);
+const TIP_ITEMS = [40, 120, 195, 212, 213, 214, 215, 216, 500, 510, 520, 521, 600, 601, 610, 611, 612, 636, 642, 706];
+
+function performanceAudience(ctx: CommandContext, next: GameState, events: ObservationEvent[]): boolean {
+  let interrupted = false;
+  const m = next.master.state;
+  const report = (text: string) => events.push({ kind: "NARRATION", timestamp: ctx.now(), text });
+  for (const listener of presentNpcs(next, next.master.location)) {
+    const { CFLAG, ABL, TALENT } = listener.state;
+    if (CFLAG[CFLAG_ID.行动] !== 5) continue;
+    const job = CFLAG[CFLAG_ID.职种] ?? 0;
+    const name = listener.callName ?? "听众";
+    if (job === BANQUET_JOB) {
+      const education = ABL[ABL_ID.教養] ?? 0;
+      m.EXP[EXP_ID.演奏経験] = (m.EXP[EXP_ID.演奏経験] ?? 0) + (education >= 4 ? 2 : 1);
+      if ((m.ABL[ABL_ID.音楽技能] ?? 0) + (TALENT[TALENT_ID.心情] ?? 0) >= education) {
+        const chips = Math.max(1, ctx.rng.int(education + 1));
+        next.casinoChips = (next.casinoChips ?? 0) + chips;
+        report(`${name}听得入了迷，向你抛来 ${chips} 枚筹码。`);
+        if (!ctx.rng.int(7)) {
+          const id = !ctx.rng.int(2) ? 131 : TIP_ITEMS[ctx.rng.int(TIP_ITEMS.length)]!;
+          addItem(next, id, 1);
+          report(`${name}还送来了${ITEM_NAMES[id] ?? "一份小礼物"}。`);
+        }
+        continue;
+      }
+    } else if (MUSIC_JOBS.has(job)) continue;
+
+    const combat = ABL[ABL_ID.戦闘能力] ?? 0;
+    const dodge = (m.ABL[ABL_ID.戦闘能力] ?? 0) * (2 + (CFLAG[CFLAG_ID.弾幕勝負勝利] ?? 0));
+    if (ctx.rng.int(dodge + 1) > combat) {
+      report(`${name}嫌吵，向你丢来一块石头。你闪身躲开了。`);
+    } else {
+      const hp = getMasterBase(next, BASE_ID.体力);
+      setMasterBase(next, BASE_ID.体力, Math.max(0, hp - (combat + 1) * 150));
+      report(`${name}嫌吵，丢来的石头砸中了你。`);
+      interrupted = true;
+    }
+  }
+  if (interrupted) report("演奏只好中断了。");
+  return interrupted;
+}
+
 function checkPerformEligible(ctx: CommandContext): { ok: true } | Blocked {
   const s = ctx.state;
   // ERB 368: FLAG:70 時間停止.
@@ -222,6 +222,10 @@ function checkPerformEligible(ctx: CommandContext): { ok: true } | Blocked {
   if (getMasterBase(s, BASE_ID.気力) <= 0) {
     return { ok: false, reason: { kind: "precondition", message: "精力不足。" } };
   }
+  if (allowOriginalEffects(s) && (s.master.state.ABL[ABL_ID.音楽技能] ?? 0) < 3 &&
+      s.worldEvents?.some(e => e.kind === "banquet" && e.phase === "active" && e.venue === s.master.location)) {
+    return { ok: false, reason: { kind: "precondition", message: "在宴会上演奏需要音乐技能达到 3 级。" } };
+  }
   const t = s.charas[ctx.target];
   if (!t) {
     return { ok: false, reason: { kind: "precondition", message: "没有愿意聆听的对象。" } };
@@ -234,8 +238,8 @@ function checkPerformEligible(ctx: CommandContext): { ok: true } | Blocked {
   if ((t.state.CFLAG[CFLAG_ID.睡眠] ?? 0) !== 0 || (t.state.CFLAG[CFLAG_ID.陪睡中] ?? 0) !== 0) {
     return { ok: false, reason: { kind: "precondition", message: "对方正在睡觉。" } };
   }
-  // ERB 365: 仕事中 (行動==5) かつ宴会参加者ではない — banquet job not modeled → working blocks.
-  if ((t.state.CFLAG[CFLAG_ID.行动] ?? 0) === 5) {
+  if (t.state.CFLAG[CFLAG_ID.行动] === 5 &&
+      (!allowOriginalEffects(s) || t.state.CFLAG[CFLAG_ID.职种] !== BANQUET_JOB)) {
     return { ok: false, reason: { kind: "precondition", message: "对方正在工作。" } };
   }
   // ERB 353: BATHCHECK/IN_TOILET && AT_HOME — room props deferred (no consumer here).
@@ -268,76 +272,110 @@ export const performMusicHandlerEntry: HandlerEntry = {
         outcome: "noop" as const,
       };
     }
-    const instrName = INSTRUMENTS.find((i) => i.item === instrument)!.name;
+    const instrumentIndex = INSTRUMENTS.findIndex(i => i.item === instrument);
+    const instrName = INSTRUMENTS[instrumentIndex]!.name;
+    const original = allowOriginalEffects(next);
+    setTflag(next, TFLAG_ID.使用楽器, instrumentIndex + 1);
+    const decision = resolvePersonalDecision(ctx, ctx.target, next);
+    if (decision?.code === -2) return declineDecision(ctx, decision);
+    const prelude = decision?.events ?? [];
+    if (hasItem(next, ITEM_ID.演奏指南書) && ctx.rng.int(2) === 0) {
+      next.master.state.EXP[EXP_ID.演奏経験] = (next.master.state.EXP[EXP_ID.演奏経験] ?? 0) + 2;
+    }
+    if (original && performanceAudience(ctx, next, prelude)) {
+      return { state: next, events: prelude, outcome: "noop" as const, kojoHandled: true };
+    }
 
-    // 2. Outcome roll ONCE for the whole performance (ERB 106-128, TFLAG:193).
-    const maxRoll = comf416Def.maxRoll ?? 100;
-    const great = comf416Def.greatThreshold ?? 10;
-    const fail = comf416Def.failThreshold ?? 90;
-    const roll = ctx.rng.int(maxRoll);
-    const outcome: ComfOutcome = roll < great ? 1 : roll >= fail ? -1 : 0;
+    // One roll per performance, even when several listeners join the band.
+    const forced = decision?.code ?? 0;
+    const target = next.charas[ctx.target];
+    const great = (comf416Def.greatThreshold ?? 10) + (original ? (next.master.state.ABL[ABL_ID.音楽技能] ?? 0) : 0);
+    const fail = original && target
+      ? Math.min(99, 90 + Math.trunc(getSuccessRate(target, next.master, next) / 5))
+      : comf416Def.failThreshold ?? 90;
+    const roll = forced === -1 ? -1 : ctx.rng.int(comf416Def.maxRoll ?? 100);
+    const outcome: ComfOutcome = forced === -1 ? -1 : roll < great ? 1 : !forced && roll >= fail ? -1 : 0;
+    if (original && outcome >= 0) {
+      const exp = next.master.state.EXP;
+      exp[EXP_ID.演奏経験] = (exp[EXP_ID.演奏経験] ?? 0) + (outcome === 1 ? 6 : 1);
+    }
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, outcome);
 
     // 3. master DOWNBASE 体力300/気力300 (ERB 155-156).
     setMasterBase(next, BASE_ID.体力, getMasterBase(next, BASE_ID.体力) - 300);
     setMasterBase(next, BASE_ID.気力, getMasterBase(next, BASE_ID.気力) - 300);
 
-    // 4. Per-listener @COM416_1: build scaled SOURCE + run body side-writes.
-    //    Audience = present, awake NPCs (working ones handled by the deferred
-    //    宴会/投石 path). Reuses comf416Def so the per-target math never diverges.
-    const audience = presentNpcs(next, next.master.location).filter(
-      (npc) => (npc.state.CFLAG[CFLAG_ID.睡眠] ?? 0) === 0,
+    const audience = presentNpcs(next, next.master.location).filter(({ state: st }) =>
+      !st.CFLAG[CFLAG_ID.睡眠] && (!original || (!st.CFLAG[CFLAG_ID.陪睡中] &&
+        !st.CFLAG[CFLAG_ID.衰弱] && !st.TCVAR[TCVAR_ID.烂醉])),
     );
     const targets: MusicTarget[] = [];
-    const accompanists: string[] = [];
+    const listenerCosts = new Map<number, Readonly<Record<number, number>>>();
+    let accompanists = 0;
+    // CVARSET before assigning this performance's parts, including listeners
+    // who accompanied last time and have since left the room.
+    for (const npc of Object.values(next.charas)) delete npc.state.TCVAR[TCVAR_ID.演奏参加];
     for (const npc of audience) {
       const c = buildComfCtx(ctx, next, npc.charaNum, outcome);
       const sources = comf416Def.buildSources(c);
       applyComfScaling(comf416Def, c, sources);
-      comf416Def.body?.(c);
-      const sanka = npc.state.TCVAR[TCVAR_ENSOU_SANKA] ?? 0;
-      if (sanka !== 0) accompanists.push(npc.charaNum.toString());
+      const { target: paid } = applyComfBody(comf416Def, c);
+      if (paid) listenerCosts.set(npc.charaNum, paid);
+      const sanka = npc.state.TCVAR[TCVAR_ID.演奏参加] ?? 0;
+      if (sanka !== 0) accompanists++;
       targets.push({
         charaNum: npc.charaNum,
         sources,
         sanka,
         musicSkill: npc.state.ABL[ABL_ID.音楽技能] ?? 0,
-        onkan: npc.state.TALENT[TALENT_ONKAN] ?? 0,
+        onkan: npc.state.TALENT[TALENT_ID.音感] ?? 0,
       });
     }
 
     // 5. Band/dance bonus + post-loop SOURCE adjust (pure).
     const plan = applyBandBonus(targets, outcome);
 
-    // 6. Settle each listener's SOURCE (SOURCE_CHECK per co-located chara).
-    //    The favor delta is recorded as background STATUS_MESSAGE events by
-    //    applySourceCheck; the NARRATION deliberately omits the numbers.
+    // COM416:216 restores the selected listener before FAVOR_CALC.
+    // AI retains its existing group settlement.
+    setTflag(next, TFLAG_ID.好感度BONUS, plan.bandBonus * 50);
     const settleEvents: ObservationEvent[] = [];
     for (const t of plan.targets) {
-      const r = applySourceCheck(next, t.charaNum, t.sources, 0);
+      const targetCosts = listenerCosts.get(t.charaNum);
+      if (original && t.charaNum !== ctx.target) {
+        settleSourcePalam(next, next.charas[t.charaNum]!, next.master, t.sources,
+          { secondary: true, prepaid: { target: targetCosts } });
+        continue;
+      }
+      const r = applySourceCheck(next, t.charaNum, t.sources, 0, 0, {
+        master: { [BASE_ID.体力]: 300, [BASE_ID.気力]: 300 }, target: targetCosts,
+      });
       settleEvents.push(...r.events);
     }
 
-    // 7. TFLAG:好感度BONUS (ERB 215; consumer deferred) + TIME += 30 (ERB 218).
-    setTflag(next, TFLAG_ID.好感度BONUS, plan.bandBonus * 50);
+    // COM416:218.
     const timeCost = typeof comf416Def.timeCost === "number" ? comf416Def.timeCost : 30;
     const dayEndEvents = advanceTimeTicks(next, timeCost);
 
     // 8. Narration.
     const tone =
       outcome === 1 ? "演奏大成功！" : outcome === -1 ? "这次演奏有些不尽如人意……" : "完成了演奏。";
-    const ensemble =
-      accompanists.length > 0 ? `（${accompanists.length}人加入演奏）` : "";
+    const ensemble = accompanists > 0 ? `（${accompanists}人加入演奏）` : "";
     const head: ObservationEvent = {
       kind: "NARRATION",
       timestamp: ctx.now(),
+      commandResult: { commandNo: 416, listenerId: ctx.target, instrument: instrName, grade: outcome,
+        part: targets.find(t => t.charaNum === ctx.target)?.sanka ?? 0 },
       text: `演奏了${instrName}。${tone}${ensemble}（听众 ${targets.length}人）`,
     };
+    const scores = collectPerformanceScore(next, ctx.target, outcome, ctx.rng);
 
     return {
       state: next,
       events: [
         head,
+        ...prelude,
         ...settleEvents.map((e) => ({ ...e, timestamp: ctx.now() })),
+        ...scores.map((score): ObservationEvent => ({ kind: "NARRATION", timestamp: ctx.now(), text: musicScoreMessage(score) })),
         ...(dayEndEvents ?? []).map((e) => ({ ...e, timestamp: ctx.now() })),
       ],
       outcome: "ok" as const,

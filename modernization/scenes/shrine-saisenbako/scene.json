@@ -1,0 +1,19 @@
+﻿{
+  "id": "shrine-saisenbako",
+  "location": "神社:賽銭箱",
+  "displayName": "博麗神社 賽銭箱",
+  "intro": "赛钱箱上积了一层薄尘。",
+  "exits": [
+    {
+      "commandNo": 10716,
+      "toLocation": "神社:境内",
+      "label": "前往 境内"
+    },
+    {
+      "commandNo": 10740,
+      "toLocation": "神社:本堂",
+      "label": "前往 本堂"
+    }
+  ],
+  "backgroundImage": "scenes/shrine-saisenbako.webp"
+}

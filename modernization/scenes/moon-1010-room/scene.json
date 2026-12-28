@@ -1,0 +1,18 @@
+{
+  "id": "moon-1010-room",
+  "location": "月之世界:吃飯処",
+  "displayName": "月之世界 吃飯処",
+  "intro": "月之世界:吃飯処。",
+  "exits": [
+    {
+      "commandNo": 100026,
+      "toLocation": "月之世界:玉兎街",
+      "label": "前往 玉兎街"
+    },
+    {
+      "commandNo": 100027,
+      "toLocation": "月之世界:広場",
+      "label": "前往 広場"
+    }
+  ]
+}

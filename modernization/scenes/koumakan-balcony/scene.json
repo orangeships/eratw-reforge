@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-balcony",
+  "location": "紅魔館:小露台",
+  "displayName": "紅魔館 小露台",
+  "intro": "蕾米莉亚室旁的小露台，可以观赏夜晚的幻想乡。",
+  "exits": [
+    {
+      "commandNo": 13063,
+      "toLocation": "紅魔館:蕾米莉亜私室",
+      "label": "前往 蕾米莉亜私室"
+    }
+  ]
+}

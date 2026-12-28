@@ -15,6 +15,9 @@
  */
 
 import { SCENES_BY_LOCATION } from "./scenes.js";
+import type { GameState } from "../../../modernization/runtime/state/game-state.js";
+import { mapCanApproachRoom, mapCanMove } from "../../../modernization/runtime/world/map-can-move.js";
+import { needsPrivateDoor } from "../../../modernization/runtime/world/private-door-state.js";
 
 /** A single hop: the move command + the room it lands in. */
 export interface PathStep {
@@ -28,7 +31,7 @@ export interface PathStep {
  * Ties are broken by exit declaration order (stable, matches the map's own
  * adjacency rendering).
  */
-export function findPath(from: string, to: string): PathStep[] | null {
+export function findPath(from: string, to: string, mayStep?: (from: string, to: string) => boolean): PathStep[] | null {
   if (from === to) return [];
   // BFS, tracking the hop that reached each node.
   const prev = new Map<string, PathStep & { from: string }>();
@@ -41,6 +44,7 @@ export function findPath(from: string, to: string): PathStep[] | null {
     if (!scene) continue;
     for (const exit of scene.exits ?? []) {
       const next = exit.toLocation;
+      if (mayStep && !mayStep(cur, next)) continue;
       if (seen.has(next)) continue;
       seen.add(next);
       prev.set(next, { commandNo: exit.commandNo, toLocation: next, from: cur });
@@ -60,4 +64,16 @@ export function findPath(from: string, to: string): PathStep[] | null {
     }
   }
   return null;
+}
+
+/** Private rooms may be a destination, never a shortcut. The Runtime checks
+ * the same actual edges and area permissions again when the route is used. */
+export function findPathForPlayer(state: GameState, to: string): PathStep[] | null {
+  if (!state.privateAccess?.enabled) return findPath(state.master.location, to);
+  return findPath(state.master.location, to, (from, next) => {
+    if (next !== to && needsPrivateDoor(state, next)) return false;
+    const master = { ...state.master, location: from };
+    const view = { ...state, master };
+    return (next === to ? mapCanApproachRoom(view, next) : mapCanMove(view, next, master)).can;
+  });
 }

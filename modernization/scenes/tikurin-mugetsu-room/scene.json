@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-mugetsu-room",
+  "location": "夢幻館:夢月私室",
+  "displayName": "夢幻館 夢月私室",
+  "intro": "梦月的私人房间，梦境与现实在此交界。",
+  "exits": [
+    {
+      "commandNo": 14140,
+      "toLocation": "夢幻館:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

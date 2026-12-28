@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-813-room",
+  "location": "守矢神社:社務所",
+  "displayName": "守矢神社 社務所",
+  "intro": "守矢神社:社務所。",
+  "exits": [
+    {
+      "commandNo": 80041,
+      "toLocation": "守矢神社:境内",
+      "label": "前往 境内"
+    }
+  ]
+}

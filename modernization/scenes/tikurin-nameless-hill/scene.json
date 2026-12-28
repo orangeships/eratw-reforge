@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-nameless-hill",
+  "location": "迷途竹林:無名之丘",
+  "displayName": "迷途竹林 無名之丘",
+  "intro": "竹林边一座无名的小丘，视野开阔。",
+  "exits": [
+    {
+      "commandNo": 14098,
+      "toLocation": "迷途竹林:太陽花田",
+      "label": "前往 太陽花田"
+    },
+    {
+      "commandNo": 14099,
+      "toLocation": "迷途竹林:井戸",
+      "label": "前往 井戸"
+    },
+    {
+      "commandNo": 14100,
+      "toLocation": "迷途竹林:梅蒂欣的家",
+      "label": "前往 梅蒂欣的家"
+    }
+  ]
+}

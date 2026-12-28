@@ -8,7 +8,7 @@
  * infer routes. Missing ids deliberately resolve to null so an unimplemented
  * map remains off-schedule instead of receiving a fabricated destination.
  */
-import { CFLAG_ID } from "../state/settlement.js";
+import { CFLAG_ID } from "../state/settlement-ids.js";
 import { buildCharaSlot, type CharaStatsLike } from "../state/load-chara.js";
 import type { GameState } from "../state/game-state.js";
 import { roomCatalogLocationForId } from "./room-catalog.js";

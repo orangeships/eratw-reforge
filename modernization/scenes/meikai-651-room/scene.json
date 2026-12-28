@@ -1,0 +1,13 @@
+{
+  "id": "meikai-651-room",
+  "location": "畜生界:早鬼宅の寝室",
+  "displayName": "畜生界 早鬼宅の寝室",
+  "intro": "畜生界:早鬼宅の寝室。",
+  "exits": [
+    {
+      "commandNo": 60127,
+      "toLocation": "畜生界:早鬼宅の生活間",
+      "label": "前往 早鬼宅の生活間"
+    }
+  ]
+}

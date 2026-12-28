@@ -1,0 +1,33 @@
+{
+  "id": "chitei-945-room",
+  "location": "旧都:川岸",
+  "displayName": "旧都 川岸",
+  "intro": "旧都:川岸。",
+  "exits": [
+    {
+      "commandNo": 90089,
+      "toLocation": "旧都:帕露西的家",
+      "label": "前往 帕露西的家"
+    },
+    {
+      "commandNo": 90090,
+      "toLocation": "旧都:山女的家",
+      "label": "前往 山女的家"
+    },
+    {
+      "commandNo": 90091,
+      "toLocation": "旧都:琪斯美的家",
+      "label": "前往 琪斯美的家"
+    },
+    {
+      "commandNo": 90092,
+      "toLocation": "旧都:街道",
+      "label": "前往 街道"
+    },
+    {
+      "commandNo": 90093,
+      "toLocation": "旧都:橋",
+      "label": "前往 橋"
+    }
+  ]
+}

@@ -21,19 +21,25 @@
  *     (not modelled); the `抜く（Ｖ/Ａ）` branches work.
  *   - `COM81` お掃除フェラ needs `MASTER_POSE` over `前ターン射精箇所`.
  *   - `COM301` 泡红茶 needs `TCVAR:MASTER:特別なお茶`; 敬茶 works.
- *   - `COM311`(添い寝中) / `COM334` / `COM350` / `COM402`(Real_Time_Save) /
- *     `COM410` / `COM420`(upstream itself shows Japanese) / `COM422` /
+ *   - `COM311`(添い寝中) / `COM350` / `COM402`(Real_Time_Save) /
+ *     `COM410` / `COM420`(upstream itself shows Japanese) /
  *     `COM431` / `COM448` / `COM491` — condition state not modelled.
- *   - `COM337/367/368/443/464/482/626/698` — the name comes from a helper
+ *   - `COM337/368/443/464/482/626/698` — the name comes from a helper
  *     (place / companion / gift-shop / commission). Those commands already
  *     carry hand-written `displayCheck`s elsewhere.
  */
 
 import type { GameState } from "../state/game-state.js";
+import { abstainsAtBanquet } from "../world/banquet.js";
+import { locationToRoomId } from "../world/room-id-location.js";
+import { allowOriginalEffects } from "../state/original-effects.js";
+import { interactableChildren } from "../world/child-activity.js";
+import { familyVisitLabel } from "./family-interaction.js";
 import { comDisplayLabel } from "./com-display.generated.js";
 import { BASE_ID, CFLAG_ID, TALENT_ID, TEQUIP_ID } from "../state/settlement.js";
 import { isEquipped, readTequip } from "../state/tequip.js";
 import { isStandingSex } from "../state/standing-sex.js";
+import { commissionTitleForTarget, commissionActName } from "../state/commission.js";
 
 /** `SET_P` — the penis part id; the contact ring stores it as 1. */
 const SET_P = 1;
@@ -83,6 +89,17 @@ export function resolveCommandDisplayName(
   state?: Readonly<GameState>,
   target?: number,
 ): string | undefined {
+  if (state && commandNo === 337) {
+    const visits = interactableChildren(state);
+    return visits.length === 1 ? familyVisitLabel(state, visits[0]!) : "陪伴孩子";
+  }
+  if (state && target !== undefined) {
+    // COM351 is a toggle. The selected partner, not the master's timer
+    // or the next (post-command) button, determines the player's action.
+    if (commandNo === 351) return state.charas[target]?.state.CFLAG[CFLAG_ID.同行] ? "解除同行" : "带出去";
+    if (commandNo === 366) return commissionTitleForTarget(state, target);
+    if (commandNo === 367) return commissionActName(state, target);
+  }
   const literal = resolveDisplayLiteral(commandNo, state, target);
   return literal === undefined ? undefined : comDisplayLabel(literal);
 }
@@ -96,6 +113,9 @@ function resolveDisplayLiteral(
 ): string | undefined {
   const focused = state && target !== undefined ? state.charas[target] : undefined;
   const master = state?.master;
+  if (commandNo === 422 && master && locationToRoomId(master.location) === 103) return "御仏の声を聴く";
+  if (commandNo === 334 && state && focused && allowOriginalEffects(state) &&
+      focused.state.CFLAG[CFLAG_ID.职种] === 49 && abstainsAtBanquet(focused)) return "料理を勧める";
 
   // --- continuous-mode toggles. Upstream renders these through the QOL
   //     derived-command layer rather than `@COM{n}_DISPLAY`, so they are the

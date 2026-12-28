@@ -39,13 +39,15 @@
  *   - `TALENT:幼稚` filter + `CFLAG:睡眠` / `CFLAG:陪睡中` pre-conditions
  *     (COM_ABLE363, ERB 130-161).
  *   - `M_TFLAG:时间因子类型 = TimeFactor_教养`.
- *   - `ITEM:104` gating, BATHCHECK / IS_DATING_WITH_PLAYER location checks.
+ *   - BATHCHECK / IS_DATING_WITH_PLAYER location checks.
  *   - KOJO messages (`KOJO_MESSAGE_SEND`).
  *   - `CALL SET_DERAY(6,TARGET)` post-settlement delay.
  *   - FAVOR_CALC, TRUST_CALC, TALENT/MARK/DLC personality modifiers.
  */
 
+import { originalDailyOutcome } from "../daily-outcome.js";
 import type { HandlerEntry } from "../../types.js";
+import { hasItem, ITEM_ID } from "../../../state/items.js";
 import { ABL_ID, BASE_ID, SOURCE_ID, EXP_ID } from "../../../state/settlement.js";
 import { makeComfHandler } from "../make-comf-handler.js";
 import {
@@ -60,7 +62,11 @@ import {
 
 export const comf363Def: ComfDef = {
   commandNo: 363,
+  resolveOutcome: originalDailyOutcome,
   label: "読み聞かせ",
+  // The original rental list includes paper theatre without a separate
+  // performance settlement. It can use the same ordinary storytelling path.
+  requiresItem: [ITEM_ID.御伽草子, ITEM_ID.紙芝居],
   timeCost: 30,
   maxRoll: 100,
   greatThreshold: 10, // LOCAL:2 = 9; roll <= 9 → 大成功
@@ -136,8 +142,9 @@ export const comf363Def: ComfDef = {
 
   narration: (c, favorDelta) => {
     const adj =
-      c.outcome === 1 ? "声情并茂地" : c.outcome === -1 ? "磕磕巴巴地" : "认真";
-    return `%CALLNAME:MASTER% ${adj} a story aloud for %CALLNAME:TARGET%；好感度 ${
+      c.outcome === 1 ? "声情并茂地" : c.outcome === -1 ? "磕磕巴巴地" : "认真地";
+    const performance = hasItem(c.next, ITEM_ID.紙芝居) ? "表演了纸芝居" : "讲了一个故事";
+    return `%CALLNAME:MASTER%${adj}为%CALLNAME:TARGET%${performance}。好感度 ${
       favorDelta >= 0 ? "+" : ""
     }${favorDelta}.`;
   },

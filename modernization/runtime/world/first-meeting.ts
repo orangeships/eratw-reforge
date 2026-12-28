@@ -5,7 +5,7 @@
  * (the portable, non-TALENT-reaction part):
  *
  *   SIF CFLAG:C_ID:面識            → RETURN          (once per chara)
- *   ...TALENT reactions (謎之魅力/魅惑/形状…)          ← deferred (stat side-branch)
+ *   ...TALENT reactions (謎之魅力/魅惑) settle once after completed greeting.
  *   IF !FLAG:扮演
  *     SETCOLOR 0xc53d43
  *     SIF NO:C_ID != 拠点_家主
@@ -19,14 +19,12 @@
  * Trigger point: an authoritative `arrived` or `woke` transition. Merely
  * scanning a shared room after an unrelated command is not an encounter.
  *
- * Deferred (documented, not silently dropped):
- *   - the TALENT-gated 好感/親密 reactions at the top of @SYOTAIMEN (a stat
- *     settlement side-branch, orthogonal to the greeting text);
- *   - the `NO:C_ID != 拠点_家主` suppression of the one-line 问候 narration
- *     (the base landlord still plays their ENCOUNTER 口上 upstream; runtime has
- *     no landlord constant, so the one-liner is always shown for now).
+ * The landlord's ENCOUNTER replaces the generic greeting (情事発覚.ERB:854).
+ * Without personal lines, keep the modern text-only first-meeting fallback.
+ * The remaining appearance-specific TALENT branches are deferred.
  */
 
+import { playerBaseOwner } from "./location-predicates.js";
 import type { ObservationEvent } from "../../schemas/types.js";
 import type {
   DialogueRouter,
@@ -36,7 +34,7 @@ import type {
 } from "../kojo/types.js";
 import type { Rng } from "../command/types.js";
 import type { CharaSlot, GameState } from "../state/index.js";
-import { CFLAG_ID, FLAG_ID, TCVAR_ID } from "../state/settlement.js";
+import { ABL_ID, CFLAG_ID, FLAG_ID, TALENT_ID, TCVAR_ID } from "../state/settlement.js";
 import { applyKojoEffects } from "../kojo/effects.js";
 import type { DomainTransition } from "../state/domain-transition.js";
 import { applySeasonalEncounterEffects } from "./seasonal-events.js";
@@ -228,13 +226,12 @@ export function runFirstMeeting(
     const charaName = slot.callName ?? `角色${charaNum}`;
     const masterName = state.master.callName ?? "主人公";
 
-    // The暗红 `SETCOLOR 0xc53d43` 问候 一行 (地文, about the chara).
-    events.push({
+    const greeting: ObservationEvent = {
       kind: "NARRATION",
       timestamp: now(),
       charaNum,
       text: `${charaName}向初次见面的${masterName}作了问候`,
-    });
+    };
 
     // The character's personal first-impression 口上 (ENCOUNTER), if any.
     if (rng) {
@@ -322,6 +319,9 @@ export function runFirstMeeting(
         }
       }
     }
+    if (playerBaseOwner(state) !== charaNum || !events.some(e => e.kind === "DIALOGUE_LINE")) {
+      events.unshift(greeting);
+    }
   }
 
   const transitions: DomainTransition[] = [];
@@ -336,6 +336,16 @@ export function runFirstMeeting(
       liveSlot.state.CFLAG[CFLAG_ID.最后见面的日子] = state.time.dayIndex;
       liveSlot.state.TCVAR[TCVAR_ID.今天有否见面] = 1;
       if (firstMet) {
+        if (liveSlot.state.TALENT[TALENT_ID.路人] === 1) {
+          for (const talent of ["謎之魅力", "魅惑"] as const) {
+            if (!state.master.state.TALENT[TALENT_ID[talent]]) continue;
+            const stats = liveSlot.state;
+            stats.ABL[ABL_ID.親密] = (stats.ABL[ABL_ID.親密] ?? 0) + 2;
+            stats.CFLAG[CFLAG_ID.好感度] = (stats.CFLAG[CFLAG_ID.好感度] ?? 0) + 300;
+            events.push({ kind: "NARRATION", timestamp: deps.now(), charaNum,
+              text: `${liveSlot.callName ?? "对方"}被你的【${talent}】吸引，初见时多看了你几眼。好感 +300　亲密 +2` });
+          }
+        }
         transitions.push({ kind: "first-met", charaNum });
         events.push(...applySeasonalEncounterEffects(state, charaNum, deps.now));
       }

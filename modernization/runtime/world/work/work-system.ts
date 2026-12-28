@@ -12,6 +12,7 @@ import {
   TALENT_ID,
   TCVAR_ID,
 } from "../../state/settlement.js";
+import { restockShrineResident, type SupplyActivity } from "../shrine-supplies.js";
 import { betweenTime } from "./visit.js";
 import { JOB_ID, workEntriesForDay } from "./work-manifest.js";
 import { roomIdToLocation } from "../room-id-location.js";
@@ -203,6 +204,8 @@ export function beginOrRefreshWork(
     slot.state.MAXBASE[BASE_ID.仕事量] = entry.workload;
     slot.state.TCVAR[TCVAR_ID.帮忙工作量_TARGET] = 0;
   }
+  // Rejoining a paused shift keeps the actual remaining workload.
+  if (entry.status === "paused") entry.status = "active";
   applyDynamicRules(state, slot, entry, minute);
   slot.state.CFLAG[CFLAG_ID.职场] = entry.workRoomId;
   slot.state.CFLAG[CFLAG_ID.职种] = entry.jobType;
@@ -235,6 +238,16 @@ export function finishWork(
   const ordinary = jobType !== JOB_ID.遊び && !isEventManagedWork(jobType);
   let awarded = 0;
   const events: ObservationEvent[] = [];
+  if (entry && !isEventManagedWork(jobType)) {
+    const activities: Partial<Record<number, SupplyActivity>> = {
+      [JOB_ID.清掃]: "clean", [JOB_ID.料理]: "cook", [JOB_ID.家事]: "cook",
+      [JOB_ID.戦闘]: "train", [JOB_ID.遊び]: "play", [JOB_ID.教養]: "study",
+      [JOB_ID.音楽]: "music", [JOB_ID.お酒]: "drink",
+    };
+    const activity = activities[jobType];
+    const text = activity && restockShrineResident(state, slot.charaNum, activity);
+    if (visible && text) events.push({ kind: "NARRATION", timestamp: now(), charaNum: slot.charaNum, text, presentation: "ambient" });
+  }
   if (visible && ordinary && giftId > 0 && maxWork < helped * 3) {
     addItem(state, giftId, 1);
     awarded = giftId;

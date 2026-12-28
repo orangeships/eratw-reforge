@@ -1,0 +1,13 @@
+{
+  "id": "chitei-904-room",
+  "location": "地灵殿:大會堂",
+  "displayName": "地灵殿 大會堂",
+  "intro": "地灵殿:大會堂。",
+  "exits": [
+    {
+      "commandNo": 90003,
+      "toLocation": "地灵殿:一階廊下",
+      "label": "前往 一階廊下"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "moon-1027-room",
+  "location": "绵月亭:厨房",
+  "displayName": "绵月亭 厨房",
+  "intro": "绵月亭:厨房。",
+  "exits": [
+    {
+      "commandNo": 100061,
+      "toLocation": "绵月亭:食堂",
+      "label": "前往 食堂"
+    },
+    {
+      "commandNo": 100062,
+      "toLocation": "绵月亭:食料庫",
+      "label": "前往 食料庫"
+    }
+  ]
+}

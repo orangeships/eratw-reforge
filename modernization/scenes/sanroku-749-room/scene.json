@@ -1,0 +1,28 @@
+{
+  "id": "sanroku-749-room",
+  "location": "圣域:山中密道",
+  "displayName": "圣域 山中密道",
+  "intro": "圣域:山中密道。",
+  "exits": [
+    {
+      "commandNo": 70106,
+      "toLocation": "圣域:圣域深道",
+      "label": "前往 圣域深道"
+    },
+    {
+      "commandNo": 70107,
+      "toLocation": "圣域:魑魅的草棚",
+      "label": "前往 魑魅的草棚"
+    },
+    {
+      "commandNo": 70108,
+      "toLocation": "圣域:驯子的小屋",
+      "label": "前往 驯子的小屋"
+    },
+    {
+      "commandNo": 70109,
+      "toLocation": "浅间净秽山:浅间净秽山",
+      "label": "前往 浅间净秽山"
+    }
+  ]
+}

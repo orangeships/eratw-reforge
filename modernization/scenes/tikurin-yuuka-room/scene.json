@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-yuuka-room",
+  "location": "夢幻館:幽香私室",
+  "displayName": "夢幻館 幽香私室",
+  "intro": "风见幽香的私人房间，四处摆满了鲜花。",
+  "exits": [
+    {
+      "commandNo": 14153,
+      "toLocation": "夢幻館:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 14154,
+      "toLocation": "夢幻館:露台",
+      "label": "前往 露台"
+    }
+  ]
+}

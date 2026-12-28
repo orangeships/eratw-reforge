@@ -1,0 +1,18 @@
+{
+  "id": "sanchou-808-room",
+  "location": "妖怪之山・山顶:文宅",
+  "displayName": "妖怪之山・山顶 文宅",
+  "intro": "妖怪之山・山顶:文宅。",
+  "exits": [
+    {
+      "commandNo": 80028,
+      "toLocation": "妖怪之山・山顶:橋",
+      "label": "前往 橋"
+    },
+    {
+      "commandNo": 80029,
+      "toLocation": "妖怪之山・山顶:索道站",
+      "label": "前往 索道站"
+    }
+  ]
+}

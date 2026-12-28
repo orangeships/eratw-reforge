@@ -1,0 +1,23 @@
+{
+  "id": "shrine",
+  "location": "神社",
+  "displayName": "博麗神社",
+  "intro": "晨雾未散，博麗神社的石阶上落着几片红叶，风铃轻响。",
+  "exits": [
+    {
+      "commandNo": 10711,
+      "toLocation": "神社:鳥居",
+      "label": "进入 神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "village-ryujin",
+  "location": "人間之里:龍神像",
+  "displayName": "人間之里 龍神像",
+  "intro": "广场一角的龙神像静静矗立，村民偶尔驻足合掌。",
+  "exits": [
+    {
+      "commandNo": 12012,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12054,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    }
+  ]
+}

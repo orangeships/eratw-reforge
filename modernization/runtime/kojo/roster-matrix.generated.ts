@@ -1569,8 +1569,8 @@ export const KOJO_ROSTER_MATRIX = [
         "variantId": "0",
         "variantCode": "",
         "availability": "routable",
-        "indexedEntries": 134,
-        "bundledEntries": 134,
+        "indexedEntries": 101,
+        "bundledEntries": 101,
         "samples": [
           {
             "category": "COMMAND",
@@ -1593,11 +1593,6 @@ export const KOJO_ROSTER_MATRIX = [
           {
             "category": "ENCOUNTER",
             "choiceNodes": 2
-          },
-          {
-            "category": "DIARY",
-            "mode": "HAPPEN",
-            "page": 1
           }
         ],
         "choiceRoutes": [
@@ -1617,8 +1612,8 @@ export const KOJO_ROSTER_MATRIX = [
         "variantId": "1",
         "variantCode": "1",
         "availability": "routable",
-        "indexedEntries": 272,
-        "bundledEntries": 272,
+        "indexedEntries": 305,
+        "bundledEntries": 305,
         "samples": [
           {
             "category": "COMMAND",
@@ -1674,6 +1669,11 @@ export const KOJO_ROSTER_MATRIX = [
             "category": "DIARY",
             "mode": "TEXT",
             "page": 0
+          },
+          {
+            "category": "DIARY",
+            "mode": "HAPPEN",
+            "page": 1
           }
         ],
         "choiceRoutes": [
@@ -8364,7 +8364,7 @@ export const KOJO_ROSTER_MATRIX = [
             "category": "COMMAND",
             "commandNo": 300,
             "commandKind": "COM",
-            "choiceNodes": 15
+            "choiceNodes": 17
           },
           {
             "category": "COMMAND",
@@ -8853,7 +8853,8 @@ export const KOJO_ROSTER_MATRIX = [
           {
             "category": "COMMAND",
             "commandNo": 300,
-            "commandKind": "COM"
+            "commandKind": "COM",
+            "choiceNodes": 23
           },
           {
             "category": "COMMAND",
@@ -8880,15 +8881,21 @@ export const KOJO_ROSTER_MATRIX = [
         "choiceRoutes": [
           {
             "category": "COMMAND",
+            "commandNo": 300,
+            "commandKind": "COM",
+            "choiceNodes": 23
+          },
+          {
+            "category": "COMMAND",
             "commandNo": 301,
             "commandKind": "COM",
-            "choiceNodes": 1
+            "choiceNodes": 2
           },
           {
             "category": "COMMAND",
             "commandNo": 302,
             "commandKind": "COM",
-            "choiceNodes": 1
+            "choiceNodes": 5
           },
           {
             "category": "COMMAND",
@@ -8903,13 +8910,29 @@ export const KOJO_ROSTER_MATRIX = [
             "choiceNodes": 1
           },
           {
+            "category": "COMMAND",
+            "commandNo": 410,
+            "commandKind": "COM",
+            "choiceNodes": 1
+          },
+          {
             "category": "EVENT",
             "arm": 14,
             "choiceNodes": 1
           },
           {
             "category": "EVENT",
+            "arm": 17,
+            "choiceNodes": 1
+          },
+          {
+            "category": "EVENT",
             "arm": 22,
+            "choiceNodes": 1
+          },
+          {
+            "category": "SP_EVENT",
+            "subid": 2,
             "choiceNodes": 1
           },
           {
@@ -13534,7 +13557,8 @@ export const KOJO_ROSTER_MATRIX = [
           },
           {
             "category": "EVENT",
-            "arm": 1
+            "arm": 1,
+            "choiceNodes": 1
           },
           {
             "category": "SP_EVENT",
@@ -13550,6 +13574,11 @@ export const KOJO_ROSTER_MATRIX = [
           }
         ],
         "choiceRoutes": [
+          {
+            "category": "EVENT",
+            "arm": 1,
+            "choiceNodes": 1
+          },
           {
             "category": "EVENT",
             "arm": 4,
@@ -14135,7 +14164,7 @@ export const KOJO_ROSTER_MATRIX = [
     "indexedVariants": 2,
     "bundledVariants": 2,
     "indexedEntries": 975,
-    "bundledEntries": 974,
+    "bundledEntries": 975,
     "sample": {
       "category": "COMMAND",
       "key": "COM:0"
@@ -14439,7 +14468,7 @@ export const KOJO_ROSTER_MATRIX = [
         "variantCode": "4",
         "availability": "routable",
         "indexedEntries": 487,
-        "bundledEntries": 486,
+        "bundledEntries": 487,
         "samples": [
           {
             "category": "COMMAND",
@@ -15472,6 +15501,6 @@ export const KOJO_ROSTER_MATRIX_SUMMARY = {
   "bundledVariants": 182,
   "routableVariants": 182,
   "routeSamples": 1587,
-  "choiceRoutes": 820,
-  "choiceNodes": 1947
+  "choiceRoutes": 825,
+  "choiceNodes": 1981
 } as const satisfies KojoRosterMatrixSummary;

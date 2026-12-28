@@ -1,0 +1,18 @@
+{
+  "id": "sanroku-706-room",
+  "location": "妖怪之山・山麓:厄神的家",
+  "displayName": "妖怪之山・山麓 厄神的家",
+  "intro": "妖怪之山・山麓:厄神的家。",
+  "exits": [
+    {
+      "commandNo": 70035,
+      "toLocation": "妖怪之山・山麓:山道・分岐点",
+      "label": "前往 山道・分岐点"
+    },
+    {
+      "commandNo": 70036,
+      "toLocation": "妖怪之山・山麓:猫之里",
+      "label": "前往 猫之里"
+    }
+  ]
+}

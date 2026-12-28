@@ -58,14 +58,40 @@ export const deterministicDateProposalProvider: DateProposalProvider = {
   },
 };
 
-export function canCharacterInitiateDate(state: GameState, partner: number): boolean {
+function dateOfferAvailable(state: Readonly<GameState>, partner: number): boolean {
   const slot = state.charas[partner];
   if (!slot || state.dateSession?.partner === partner) return false;
   if ((state.worldEvents ?? []).some((event) => event.kind === "date-plan" && event.partner === partner && !["declined", "cancelled", "missed", "resolved"].includes(event.phase))) return false;
   if ((slot.state.CFLAG[CFLAG_ID.睡眠] ?? 0) !== 0 || (slot.state.CFLAG[CFLAG_ID.行动] ?? 0) === 5) return false;
+  return true;
+}
+
+export function canCharacterInitiateDate(state: GameState, partner: number): boolean {
+  if (!dateOfferAvailable(state, partner)) return false;
+  const slot = state.charas[partner]!;
   const fallen = (slot.state.TALENT[TALENT_ID.思慕] ?? 0) !== 0 || (slot.state.TALENT[TALENT_ID.恋慕] ?? 0) !== 0 || (slot.state.TALENT[TALENT_ID.愛欲] ?? 0) !== 0;
   const authority = deriveRelationshipAuthority(slot, state.master, state);
   return fallen && authority.attitude >= 1 && !authority.angry;
+}
+
+export function canOfferNpcDate(state: Readonly<GameState>, partner: number): boolean {
+  return !state.dateSession && state.charas[partner]?.location === state.master.location && dateOfferAvailable(state, partner);
+}
+
+/** A selected NPC command supplies the invitation itself, independently of the morning relationship roll. */
+export function offerNpcDate(state: GameState, partner: number): DatePlanEvent | null {
+  if (!canOfferNpcDate(state, partner)) return null;
+  const tick = state.time.tickValue;
+  const id = `npc-date-${state.time.dayIndex}-${tick}-${partner}`;
+  if (state.worldEvents?.some(event => event.id === id)) return null;
+  const seed = (tick * 1009 + partner * 97) >>> 0;
+  const proposal = deterministicDateProposalProvider.propose(state, partner, seed);
+  if (!proposal) return null;
+  const event: DatePlanEvent = { kind: "date-plan", id, phase: "offered", partner, seed,
+    createdAtTick: tick, controller: "partner", scheduledStartTick: proposal.scheduledStartTick, location: proposal.location,
+    arrivalTick: proposal.scheduledStartTick - 30, waitUntilTick: proposal.scheduledStartTick + 60 };
+  (state.worldEvents ??= []).push(event);
+  return event;
 }
 
 /** Independent per-character morning roll; iteration order cannot change a hit. */

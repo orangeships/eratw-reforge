@@ -1,19 +1,9 @@
 /**
- * Phase 4.5I — GameStatusBar (top zone, era colorbar style).
- *
- * Replaces the plain key/value StatusPanel in the game's top zone with
- * the era look: a date / money / location line + a dense row of
- * color-coded block bars (体力 / 気力 / TSP / 精力), per
- * `era-ui-reference.md` §5 (PRINT_COLORBAR / BASE_BAR).
- *
- * The day and location are read from the real GameState. The bar values
- * and money are placeholder samples for the prototype — the actual
- * 体力/気力 live in the per-chara numeric namespaces, which this UI layer
- * may NOT reference by name (forbidden-names guard); Phase 5+ surfaces
- * real values through a namespace-free accessor.
+ * The top band owns world information, time controls and the story badge.
+ * TextGameInfoPanel owns character details in the left column.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   getNamedStat,
   getRelationStat,
@@ -42,7 +32,8 @@ import { alcoholFace } from "../../../modernization/runtime/state/alcohol.js";
 import type { CharaSlot, GameState } from "../../../modernization/runtime/state/index.js";
 import { describeClothing } from "../../../modernization/runtime/state/clothing.js";
 import { isEquipped, readTequip } from "../../../modernization/runtime/state/tequip.js";
-import { TEQUIP_ID, TCVAR_ID } from "../../../modernization/runtime/state/settlement.js";
+import { buildTalentCategories } from "../../../modernization/runtime/state/talent-categories.js";
+import { TEQUIP_ID, TCVAR_ID, TALENT_ID } from "../../../modernization/runtime/state/settlement.js";
 import {
   formatTemperature,
   temperatureColor,
@@ -60,29 +51,12 @@ import { weatherStatusShow } from "../../../modernization/runtime/weather/displa
 import { itemCount } from "../../../modernization/runtime/state/items.js";
 import { FLAG_ID } from "../../../modernization/runtime/state/settlement.js";
 import { ITEM_FOLDING_UMBRELLA } from "../../../modernization/runtime/weather/umbrella.js";
+import CharacterFace from "./CharacterFace.js";
 import PortraitVariantPicker from "./PortraitVariantPicker.js";
-import { AsciiBar, AsciiNumber } from "./ascii/AsciiEffects.js";
-
-/** Color tone per named stat (matches era BARCOLORSET conventions). */
-const BAR_TONE: Record<string, "red" | "green" | "cyan" | "yellow" | "purple"> = {
-  体力: "red",
-  気力: "green",
-  酒: "purple",
-  TSP: "cyan",
-  精力: "yellow",
-};
+import { AsciiBar, AsciiNumber, StatMeter } from "./ascii/AsciiEffects.js";
 
 export interface GameStatusBarProps {
   state: GameState;
-  /** Keep the date/weather/location/TSP/present-character band only. The
-   *  full layout is used by the immersive shell; `minimal` is the
-   *  phone-portrait ultra-slim band (no numeric panels). */
-  layout?: "full" | "world-only" | "minimal";
-  /** Minimal layout only: click a present chara name to make it the TARGET. */
-  onSelectChara?: (charaNum: number) => void;
-  /** The focused interaction target (charaNum). When present + > 0, the bar
-   *  also shows that chara's 体力/気力 (the original shows both via
-   *  PRINT_COLORBAR). */
   target?: number;
   /** The dedicated H surface renders the same summary in its own status column. */
   showHSessionStatus?: boolean;
@@ -94,10 +68,6 @@ export interface GameStatusBarProps {
    *  bar; while time is stopped it swaps to the 解除时停 (release) button.
    *  The resolver still runs @COM_ABLE355 gates (TSP>0, 気力>0, etc.). */
   onTimeStop?: () => void;
-  /** Open the full 能力显示 (character-info) dashboard for a chara. The entry
-   *  button sits to the RIGHT of the 能力等级 (Palam) levels in the 属性 panel,
-   *  matching eraTW's [能力显示] command. */
-  onOpenCharaInfo?: (charaNum: number) => void;
   /** The story currently worth the player's attention, if any. The bar renders
    *  nothing for it when this is absent, so the shell keeps ownership of the
    *  narrative state and only hands over a display shape. */
@@ -146,36 +116,16 @@ function StatBars(props: {
   /** Optional testid suffix so two bar rows for the same chara (e.g. the
    *  always-on top TSP bar + the full Status dropdown row) don't collide. */
   testidSuffix?: string;
-  cells?: number;
+  sidebar?: boolean;
 }) {
-  const cells = props.cells ?? 12;
   const testid = `status-bars-${props.who}${props.testidSuffix ? `-${props.testidSuffix}` : ""}`;
   return (
     <div className="status-bar__bars" data-testid={testid}>
-      {props.testidSuffix ? null : <span className="status-bar__who">{props.who}</span>}
-      {props.keys.map((label) => {
-        const { value, max } = getNamedStat(props.state, label);
-        const fill = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-        return (
-          <span key={label} className={`bar bar--${BAR_TONE[label]}`}>
-            <span className="bar__label">{label}</span>
-            <span
-              className="bar__track"
-              role="progressbar"
-              aria-label={label}
-              aria-valuemin={0}
-              aria-valuemax={Math.max(0, max)}
-              aria-valuenow={Math.max(0, value)}
-            >
-              <span className="bar__fill" style={{ width: `${fill}%` }} />
-              <span className="bar__ascii" aria-hidden="true"><AsciiBar fill01={fill / 100} cells={cells} /></span>
-            </span>
-            <span className="bar__num">
-              <AsciiNumber key={props.who} value={value} suffix={`/${max}`} />
-            </span>
-          </span>
-        );
-      })}
+      {props.testidSuffix || props.sidebar ? null : <span className="status-bar__who">{props.who}</span>}
+      {props.keys.map(label => (
+        <StatMeter key={`${props.who}:${label}`} label={label} {...getNamedStat(props.state, label)}
+          cells={label === "TSP" ? 10 : 20} />
+      ))}
     </div>
   );
 }
@@ -183,7 +133,7 @@ function StatBars(props: {
 /** Parity QA P-31 — the focused target's relational stats (好感度/信頼度 as
  *  counters, 情緒/理性 as ★ ratings out of their MAXBASE cap). eraTW shows
  *  these on the status line; the data is already modeled, this just surfaces it. */
-function RelationStats(props: { who: string; state: GameState["master"]["state"]; showWho?: boolean }) {
+function RelationStats(props: { who: string; state: GameState["master"]["state"]; showWho?: boolean; children?: ReactNode }) {
   const favor = getRelationStat(props.state, "好感度");
   const trust = getRelationStat(props.state, "信頼度");
   const joucho = getRelationStat(props.state, "情緒");
@@ -231,11 +181,12 @@ function RelationStats(props: { who: string; state: GameState["master"]["state"]
   return (
     <div className="status-bar__relation" data-testid="status-relation">
       {props.showWho !== false && <span className="status-bar__who">{props.who}</span>}
-      <span className="status-bar__rel"><AsciiNumber key={props.who} value={favor.value} prefix="好感度 " /></span>
-      <span className="status-bar__rel"><AsciiNumber key={props.who} value={trust.value} prefix="信頼度 " /></span>
+      <span className="status-bar__rel status-bar__rel--favor"><AsciiNumber key={props.who} value={favor.value} prefix="好感度 " /></span>
+      <span className="status-bar__rel status-bar__rel--trust"><AsciiNumber key={props.who} value={trust.value} prefix="信頼度 " /></span>
       <span className="status-bar__rel" data-testid="rel-risei">理性 {rate(risei, "★", "☆", "risei")}</span>
       <span className="status-bar__rel" data-testid="rel-joucho">情緒 {rate(joucho, "♥", "♡", "joucho")}</span>
       <span className="status-bar__rel status-bar__rel--fury" data-testid="rel-fury">憤怒 {rate(fury, "!", "!", "fury")}</span>
+      {props.children}
     </div>
   );
 }
@@ -285,18 +236,10 @@ function HBodyStats(props: { who: string; state: GameState["master"]["state"]; s
         <span className="status-bar__hbody-line" data-testid="hbody-ejaculate">
           射精：{s.ejaculate}/{s.ejaculateMax}
           {s.aboutToEjaculate ? " [要去了！]" : ""}
-          <span
-            aria-hidden="true"
-            data-testid="hbody-ejaculate-gauge"
-            style={{
-              display: "inline-block",
-              width: "5.5em",
-              height: "0.55em",
-              marginLeft: "0.5em",
-              border: "1px solid #705f78",
-              background: `linear-gradient(90deg, ${s.aboutToEjaculate ? "#ff5577" : "#be7fe5"} ${Math.round(ejaculateRatio * 100)}%, #241e2a ${Math.round(ejaculateRatio * 100)}%)`,
-            }}
-          />
+          <span className="status-bar__inline-gauge" data-testid="hbody-ejaculate-gauge"
+            style={{ color: s.aboutToEjaculate ? "#ff5577" : "#be7fe5" }}>
+            <AsciiBar fill01={ejaculateRatio} cells={10} segmented />
+          </span>
         </span>
       )}
       <span
@@ -348,37 +291,61 @@ function ActionHints(props: { hints: ReturnType<typeof getHudActionHints> }) {
 }
 
 function WorkInfoLine(props: {
+  face: ReactNode;
+  onOpenCharaInfo?: (charaNum: number) => void;
+  slot: CharaSlot;
   targetName: string;
   work: ReturnType<typeof getHudWorkInfo>;
   battleAbility: string;
 }) {
+  const tags = buildTalentCategories(props.slot).flatMap(row => row.tags);
+  const bond = [TALENT_ID.恋人, TALENT_ID.恋慕, TALENT_ID.思慕]
+    .map(id => tags.find(tag => tag.id === id)?.name).find(Boolean);
+  const role = tags.find(tag => tag.id === TALENT_ID.追加種族)?.name;
+  const fullName = props.slot.name?.trim() || props.targetName;
+  const subtitle = [
+    fullName.includes(props.targetName) ? null : props.targetName,
+    bond && `♥ ${bond}`,
+    role,
+  ].filter(Boolean).join("　·　");
   const workText = props.work
     ? [props.work.kind, props.work.day, props.work.hours].filter(Boolean).join(" ")
     : "—";
   return (
     <div className="status-bar__workline" data-testid="status-bar-workline">
-      <span className="status-bar__work-target">{props.targetName}</span>
-      <span>
-        工作情报：
-        {workText}
-      </span>
-      <span>工作地点：{props.work?.place ?? "—"}</span>
-      <span>
-        战斗能力：<strong>{props.battleAbility}</strong>
-      </span>
-      {props.work?.active && <span className="status-bar__work-active">工作中</span>}
+      <div className="text-game-info__identity">
+        {props.onOpenCharaInfo ? (
+          <button type="button" className="text-game-info__face" data-testid="status-bar-ability-show"
+            title={`查看${fullName}的能力`} aria-label={`查看${fullName}的能力`} aria-haspopup="dialog"
+            onClick={() => props.onOpenCharaInfo?.(props.slot.charaNum)}>
+            {props.face}
+          </button>
+        ) : <span className="text-game-info__face" aria-hidden="true">{props.face}</span>}
+        <div>
+          <span className="status-bar__work-target">{fullName}</span>
+          {subtitle && <span className="text-game-info__subtitle">{subtitle}</span>}
+        </div>
+        {props.work?.active && <span className="status-bar__work-active">工作中</span>}
+      </div>
+      <div className="text-game-info__work"><span>工作情报：</span><span>{workText}</span></div>
+      <div className="text-game-info__work">
+        <span>工作地点：<b>{props.work?.place ?? "—"}</b></span>
+        <span>战斗能力：<strong>{props.battleAbility}</strong></span>
+      </div>
     </div>
   );
 }
 
+const HUD_PALAM_PREVIEW = ["好意", "习得", "优越", "反感"] as const satisfies ReadonlyArray<typeof PALAM_STAT_KEYS[number]>;
+
 function PalamPanel(props: {
   state: GameState["master"]["state"];
   charaNum?: number;
-  onOpenCharaInfo?: (charaNum: number) => void;
   collapsible?: boolean;
   title?: string;
 }) {
   const [expanded, setExpanded] = useState(!props.collapsible);
+  const labels = expanded ? PALAM_STAT_KEYS : HUD_PALAM_PREVIEW;
   return (
     <div
       className="status-bar__palam"
@@ -394,45 +361,29 @@ function PalamPanel(props: {
             aria-expanded={expanded}
             onClick={() => setExpanded((open) => !open)}
           >
-            <span aria-hidden="true">{expanded ? "▼" : "▶"}</span>[Palam] 能力等级
+            <span aria-hidden="true">{expanded ? "◆" : "◇"}</span>属性 · PALAM
+            <small>{expanded ? "收起" : "全部 ›"}</small>
           </button>
         ) : (
           <span className="status-bar__palam-title">{props.title ?? "▼[Palam] 能力等级"}</span>
         )}
-        {props.charaNum !== undefined && props.onOpenCharaInfo && (
-          <button
-            type="button"
-            className="status-bar__ability-btn"
-            data-testid="status-bar-ability-show"
-            title="打开该角色的完整能力情报看板"
-            onClick={() => props.onOpenCharaInfo?.(props.charaNum!)}
-          >
-            [能力显示]
-          </button>
-        )}
       </div>
-      {expanded && (
-        <div className="status-bar__palam-grid">
-          {PALAM_STAT_KEYS.map((label) => {
-            const value = getPalamStat(props.state, label);
-            const { level, fill01 } = palamLvBar(value);
-            return (
-              <span key={label} className="status-bar__palam-item">
-                <span className="status-bar__palam-label">{label}Lv</span>
-                <span className="status-bar__palam-level">{level}</span>
-                <span className="status-bar__palam-track" aria-label={`${label}Lv ${level}`}>
-                  <span
-                    className="status-bar__palam-fill"
-                    style={{ width: `${Math.round(fill01 * 100)}%` }}
-                  />
-                  <span className="bar__ascii" aria-hidden="true"><AsciiBar fill01={fill01} cells={6} /></span>
-                </span>
-                <span className="status-bar__palam-value"><AsciiNumber value={value} /></span>
+      <div className="status-bar__palam-grid" key={props.charaNum}>
+        {labels.map((label) => {
+          const value = getPalamStat(props.state, label);
+          const { level, fill01 } = palamLvBar(value);
+          return (
+            <span key={label} className="status-bar__palam-item" data-stat={label}>
+              <span className="status-bar__palam-label">{label}{expanded && "Lv"}</span>
+              {expanded && <span className="status-bar__palam-level">{level}</span>}
+              <span className="status-bar__palam-track" aria-label={`${label}Lv ${level}`}>
+                <AsciiBar fill01={fill01} cells={props.collapsible ? 16 : 10} segmented />
               </span>
-            );
-          })}
-        </div>
-      )}
+              <span className="status-bar__palam-value"><AsciiNumber value={value} /></span>
+            </span>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -468,6 +419,9 @@ const SIT_TAG_KIND_CLASS: Record<SituationTag["kind"], string> = {
   sleepy: "sit-tag--sleepy",
   coffee: "sit-tag--coffee",
   alcohol: "sit-tag--alcohol",
+  mallet: "sit-tag--pale-yellow",
+  mark: "sit-tag--pale-yellow",
+  wardrobe: "sit-tag--pale-yellow",
 };
 
 /** Sleepy-tag tone overrides the generic sleepy class color. */
@@ -565,7 +519,7 @@ function hExposureLabels(chara: CharaSlot): string[] {
 
 /** Persistent H-session status. The command strip is intentionally compact,
  * so the player also needs an always-visible owner/target/pose indicator that
- * survives save/load and does not depend on the hover-only status panel. */
+ * survives save/load independently of the selected character. */
 export function HSessionStatus({ state, focusedTarget, showGauges = true }: { state: GameState; focusedTarget?: number; showGauges?: boolean }) {
   const session = state.training;
   const targetNo = session?.target ?? (focusedTarget && focusedTarget > 0 && isHMode(state, focusedTarget) ? focusedTarget : 0);
@@ -637,6 +591,7 @@ export function HTrainingStats({ state, target }: { state: GameState; target: nu
 
 export interface TextGameInfoPanelProps {
   state: GameState;
+  onOpenMasterAbility?: () => void;
   target?: number;
   onOpenCharaInfo?: (charaNum: number) => void;
   onSetPortraitVariant?: (charaNum: number, variantId: number) => void;
@@ -650,7 +605,7 @@ export function TextGameInfoPanel(props: TextGameInfoPanelProps) {
       ? props.state.charas[props.target]
       : undefined;
   const targetName = targetSlot
-    ? targetSlot.callName ?? `角色${targetSlot.charaNum}`
+    ? targetSlot.callName ?? targetSlot.name ?? `角色${targetSlot.charaNum}`
     : "";
   const workInfo = targetSlot
     ? getHudWorkInfo(props.state, targetSlot.charaNum)
@@ -658,87 +613,98 @@ export function TextGameInfoPanel(props: TextGameInfoPanelProps) {
   const battleAbility = targetSlot
     ? getBattleAbilityDisplay(targetSlot.state)
     : "";
+  const masterName = props.state.master.callName ?? "主人公";
   const fortune = getFortune(props.state.master.state);
+  const alcohol = targetSlot && getNamedStat(targetSlot.state, "酒");
   const [portraitPickerOpen, setPortraitPickerOpen] = useState(false);
 
   return (
     <aside className="text-game-info" data-testid="text-game-info-panel" aria-label="角色与状态情报">
-      <section className="text-game-info__section" data-testid="text-game-object-info">
-        <h2 className="text-game-info__heading">┌ 对象情报 ┐</h2>
-        {targetSlot ? (
-          <WorkInfoLine
-            targetName={targetName}
-            work={workInfo}
-            battleAbility={battleAbility}
-          />
-        ) : (
-          <p className="text-game-info__empty">未选择对象</p>
-        )}
-        {targetSlot && props.onSetPortraitVariant && (
-          <div className="text-game-info__portrait-update">
-            <button
-              type="button"
-              className="text-game-info__action"
-              data-testid="text-game-portrait-update"
-              aria-expanded={portraitPickerOpen}
-              onClick={() => setPortraitPickerOpen((open) => !open)}
-            >
-              {portraitPickerOpen ? "[收起立绘更新]" : "[立绘更新]"}
-            </button>
-            {portraitPickerOpen && (
-              <PortraitVariantPicker
-                state={props.state}
-                charaNum={targetSlot.charaNum}
-                compact
-                onSelect={(variantId) => props.onSetPortraitVariant?.(targetSlot.charaNum, variantId)}
-              />
+      <div className="text-game-info__focus">
+        <section className="text-game-info__section" data-testid="text-game-object-info">
+          <div className="text-game-info__object-heading">
+            <h2 className="text-game-info__heading">对象情报</h2>
+            {targetSlot && props.onSetPortraitVariant && (
+              <button
+                type="button"
+                className="text-game-info__action"
+                data-testid="text-game-portrait-update"
+                aria-expanded={portraitPickerOpen}
+                onClick={() => setPortraitPickerOpen((open) => !open)}
+              >
+                {portraitPickerOpen ? "收起立绘更新" : "立绘更新"}
+              </button>
             )}
           </div>
-        )}
-      </section>
-
-      <section className="text-game-info__section" data-testid="text-game-status-info">
-        <h2 className="text-game-info__heading">┌ 状态 ┐</h2>
-        <StatBars
-          who={props.state.master.callName ?? "主人公"}
-          state={props.state.master.state}
-          keys={NAMED_STAT_KEYS.filter((key) => key !== "TSP")}
-          cells={16}
-        />
-        <Sleepiness state={props.state} />
-        <SituationTags state={props.state} />
-        {props.state.training && (
-          <HBodyStats who={props.state.master.callName ?? "主人公"} state={props.state.master.state} />
-        )}
-        {targetSlot && (
-          <div className="text-game-info__target-status">
-            <StatBars who={targetName} state={targetSlot.state} keys={["体力", "気力"]} cells={16} />
-            <AlcoholStatus
+          {targetSlot ? (
+            <WorkInfoLine
+              slot={targetSlot}
+              face={<CharacterFace state={props.state} charaNum={targetSlot.charaNum} size={64} />}
+              onOpenCharaInfo={props.onOpenCharaInfo}
+              targetName={targetName}
+              work={workInfo}
+              battleAbility={battleAbility}
+            />
+          ) : (
+            <p className="text-game-info__empty">未选择对象</p>
+          )}
+          {targetSlot && props.onSetPortraitVariant && portraitPickerOpen && (
+            <PortraitVariantPicker
               state={props.state}
               charaNum={targetSlot.charaNum}
-              who={targetName}
-              showWho={false}
+              compact
+              onSelect={(variantId) => props.onSetPortraitVariant?.(targetSlot.charaNum, variantId)}
             />
-            <RelationStats who={targetName} state={targetSlot.state} showWho={false} />
-            <HBodyStats who={targetName} state={targetSlot.state} showWho={false} />
-          </div>
-        )}
-        <div className="status-bar__fortune" data-testid="text-game-fortune">
-          今日运势：{fortune > 0 ? fortune : "—"}
-        </div>
-      </section>
+          )}
+          {targetSlot && alcohol && (
+            <div className="text-game-info__target-status" key={targetSlot.charaNum}>
+              <StatBars who={targetName} state={targetSlot.state} keys={["体力", "気力"]} sidebar />
+              <RelationStats who={targetName} state={targetSlot.state} showWho={false}>
+                <span className="status-bar__rel">酒 <AsciiNumber value={alcohol.value} suffix={`/${alcohol.max}`} /></span>
+              </RelationStats>
+              <AlcoholStatus state={props.state} charaNum={targetSlot.charaNum} who={targetName} showWho={false} />
+              <HBodyStats who={targetName} state={targetSlot.state} showWho={false} />
+            </div>
+          )}
+        </section>
 
-      <section className="text-game-info__section" data-testid="text-game-param-info">
-        <h2 className="text-game-info__heading">┌ 属性 ┐</h2>
-        {targetSlot ? (
-          <PalamPanel
-            state={targetSlot.state}
-            charaNum={targetSlot.charaNum}
-            onOpenCharaInfo={props.onOpenCharaInfo}
-            collapsible
-          />
-        ) : (
-          <p className="text-game-info__empty">未选择对象，属性暂无内容</p>
+        <section className="text-game-info__section" data-testid="text-game-param-info" aria-label="对象属性">
+          {targetSlot ? (
+            <PalamPanel
+              state={targetSlot.state}
+              charaNum={targetSlot.charaNum}
+              collapsible
+            />
+          ) : (
+            <p className="text-game-info__empty">未选择对象，属性暂无内容</p>
+          )}
+        </section>
+      </div>
+
+      <section className="text-game-info__section text-game-info__master" data-testid="text-game-status-info" aria-label="主角状态">
+        <div className="text-game-info__object-heading">
+          <h2 className="text-game-info__heading">{masterName}</h2>
+          {props.onOpenMasterAbility && (
+            <button type="button" className="text-game-info__action" onClick={props.onOpenMasterAbility}>
+              主角状态 ›
+            </button>
+          )}
+        </div>
+        <StatBars
+          who={masterName}
+          state={props.state.master.state}
+          keys={NAMED_STAT_KEYS.filter((key) => key !== "TSP")}
+          sidebar
+        />
+        <div className="text-game-info__day">
+          <Sleepiness state={props.state} />
+          <div className="status-bar__fortune" data-testid="text-game-fortune">
+            今日运势：{fortune > 0 ? <AsciiNumber value={fortune} /> : "—"}
+          </div>
+        </div>
+        <SituationTags state={props.state} />
+        {props.state.training && (
+          <HBodyStats who={masterName} state={props.state.master.state} showWho={false} />
         )}
       </section>
     </aside>
@@ -781,16 +747,6 @@ export default function GameStatusBar(props: GameStatusBarProps) {
     ? getCleanlinessLabel(props.state, master.location)
     : "";
 
-  // Parity QA F-1b-2 — 今日运势 shell. 角色标志 今日の運勢 (378) data layer is NOT
-  // wired yet (no writer — see settlement.ts:165); reads 0 until that lands.
-  // eraTW's real fortune is always ≥1, so 0 = "unseeded" → placeholder.
-  const fortune = getFortune(master.state);
-
-  // The focused target (if any present chara). The original status panel shows
-  // both 主人公 and the current TARGET's 体力/気力; we mirror that. The target
-  // gets the two core bars (体力/気力) — TSP/精力 are master-centric.
-  const targetSlot =
-    props.target !== undefined && props.target > 0 ? charas[props.target] : undefined;
   const datePartner = props.state.dateSession ? charas[props.state.dateSession.partner] : undefined;
 
   // Present NPCs at the master's room — the mock's `[先代] [灵梦]` line.
@@ -798,52 +754,14 @@ export default function GameStatusBar(props: GameStatusBarProps) {
     (c) => c.charaNum > 0,
   );
 
-  // Look (clothing + 立绘) lives in the middle scene layer. 状态 / 属性 are
-  // hover menus: both rest collapsed, entering either header opens that one,
-  // and leaving the whole header + floating-panel region closes it again.
-  const [openSection, setOpenSection] = useState<"status" | "param" | null>(null);
-  // Allow a short grace window when the pointer crosses the gap between a
-  // SectionHeader and its floating dropdown body (the dropdown is a child
-  // of .status-bar__hover-sections so this is rare, but on a scrolling
-  // content panel the user can briefly move the cursor into a scrollbar
-  // or the dropdown's own padding and trigger a premature close). The
-  // leave timer is cleared on every mouseEnter inside the open region.
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scheduleClose = (): void => {
-    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = setTimeout(() => setOpenSection(null), 220);
-  };
-  const cancelClose = (): void => {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-  };
-  useEffect(() => () => {
-    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-  }, []);
   const hh = String(time.hourOfDay).padStart(2, "0");
   const mm = String(minutes).padStart(2, "0");
 
-  const targetName = targetSlot
-    ? targetSlot.callName ?? `角色${targetSlot.charaNum}`
-    : "";
   const actionHints = getHudActionHints(props.state);
-  const workInfo = targetSlot ? getHudWorkInfo(props.state, targetSlot.charaNum) : null;
-  const battleAbility = targetSlot ? getBattleAbilityDisplay(targetSlot.state) : "";
-  // Minimal starts as world-only band (no work info, no hover status/param
-  // dropdowns) plus a trimmed numeric surface: only time/weather/location/
-  // roster/time-stop stay, everything numeric goes away.
-  const minimal = props.layout === "minimal";
-  const worldOnly = props.layout === "world-only" || minimal;
-
-  // Shared 时间停止 control: a full TSP row in the standard layouts, a single
-  // compact button on the minimal date line (the minimal top band is only two
-  // rows tall so the text stream keeps the screen).
   const timestopButton = isTimeStopped(props.state) ? (
     <button
       type="button"
-      className={`status-bar__timestop status-bar__timestop--active${minimal ? " status-bar__timestop--compact" : ""}`}
+      className={`status-bar__timestop status-bar__timestop--active`}
       data-testid="status-bar-timestop"
       onClick={props.onReleaseTimeStop}
       disabled={!props.onReleaseTimeStop}
@@ -854,7 +772,7 @@ export default function GameStatusBar(props: GameStatusBarProps) {
   ) : (
     <button
       type="button"
-      className={`status-bar__timestop${minimal ? " status-bar__timestop--compact" : ""}`}
+      className={`status-bar__timestop`}
       data-testid="status-bar-timestart"
       onClick={props.onTimeStop}
       disabled={!props.onTimeStop}
@@ -865,23 +783,24 @@ export default function GameStatusBar(props: GameStatusBarProps) {
   );
 
   // Story badge + panel. A circled ! immediately right of the time-stop
-  // control, opening an on-demand panel instead of the permanent banner this
-  // replaces. Rendered only when there is a story to show: an inert toggle in
-  // the two-row minimal band costs more than it says.
+  // control opens the story panel when there is something to show.
   const pursuit = props.narrativePursuit ?? null;
   const director = props.narrativeDirector ?? null;
+  const note = director?.state === "authoring" ? "故事正在展开…"
+    : director?.state === "preparing" ? (director.exhausted ? "今天的回应已记下，明天再看看吧。" : "看看大家会怎么回应。")
+    : director?.label;
   const narrativeToggle = pursuit || director ? (
     <>
       <button
         type="button"
-        className={`status-bar__narrative-toggle${pursuit && (pursuit.state === "waiting" || pursuit.state === "active") ? " status-bar__narrative-toggle--active" : ""}${minimal ? " status-bar__narrative-toggle--compact" : ""}`}
+        className={`status-bar__narrative-toggle${pursuit && (pursuit.state === "waiting" || pursuit.state === "active") ? " status-bar__narrative-toggle--active" : ""}`}
         data-testid="status-bar-narrative-toggle"
         data-narrative-state={pursuit?.state ?? "waiting"}
         aria-expanded={props.narrativePanelOpen === true}
         aria-controls={pursuit?.id ? `narrative-pursuit-${pursuit.id}` : undefined}
         onClick={props.onToggleNarrativePanel}
         disabled={!props.onToggleNarrativePanel}
-        title={pursuit?.hint ?? director?.label}
+        title={pursuit?.hint ?? note}
       >
         <span className="status-bar__narrative-toggle-mark" aria-hidden="true">!</span>
         <span className="status-bar__narrative-toggle-label">事件</span>
@@ -896,31 +815,17 @@ export default function GameStatusBar(props: GameStatusBarProps) {
           id={pursuit?.id ? `narrative-pursuit-${pursuit.id}` : undefined}
         >
           {pursuit && <p className="status-bar__narrative-panel-opening" data-testid="narrative-pursuit-hint">{pursuit.hint}</p>}
-          {director && <p data-testid="narrative-director-status">{director.label}</p>}
+          {director && <p data-testid="narrative-director-status">{note}</p>}
         </div>
       )}
     </>
   ) : null;
 
-  // Present-NPC names: chips that pick the TARGET in minimal (rendered inline
-  // on the location line), plain spans in the standard layouts.
   const presentChips = present.length > 0 ? (
     <>
       在场：
       {present.map((c) =>
-        minimal && props.onSelectChara ? (
-          <button
-            key={c.charaNum}
-            type="button"
-            className={`status-bar__present-name status-bar__present-name--chip${props.target === c.charaNum ? " status-bar__present-name--selected" : ""}`}
-            data-testid="minimal-roster-name"
-            data-chara={c.charaNum}
-            aria-pressed={props.target === c.charaNum}
-            onClick={() => props.onSelectChara!(c.charaNum)}
-          >
-            [{c.callName ?? `#${c.charaNum}`}]
-          </button>
-        ) : (
+        (
           <span key={c.charaNum} className="status-bar__present-name">
             [{c.callName ?? `#${c.charaNum}`}]
           </span>
@@ -931,230 +836,96 @@ export default function GameStatusBar(props: GameStatusBarProps) {
 
   return (
     <div className="status-bar" data-testid="game-status-bar">
-      {/* ① 日付/天候 header — the mock's `****… 春之月… 气温… ****` band. */}
-      <div className="status-bar__rule" />
-      <div className="status-bar__line">
-        <span className="status-bar__date">
-          {month}{date}日（{weekday}）· 第{day}日
-        </span>
-        <span className="status-bar__time">
-          {hh}:{mm}
-        </span>
-        {!minimal && tzName && (
-          <span className="status-bar__timezone" data-testid="status-bar-timezone">
-            （{tzName}）
-          </span>
-        )}
-        <span className="status-bar__weather" data-testid="status-bar-weather">
-          ―{weather}―
-        </span>
-        {!minimal && (
-          <span className="status-bar__weather-detail" data-testid="status-bar-region">
-            区域:{weatherInfo.regionName}
-          </span>
-        )}
-        {!minimal && (
-          <span className="status-bar__weather-detail" data-testid="status-bar-wind">
-            风:{wind}
-          </span>
-        )}
-        {!minimal && (
-          <span className="status-bar__weather-detail" data-testid="status-bar-rainbow">
-            天象:{rainbow}
-          </span>
-        )}
-        {weatherInfo.thunder && (
-          <span className="status-bar__weather-detail status-bar__weather-detail--warn" data-testid="status-bar-thunder">
-            雷
-          </span>
-        )}
-        {weatherInfo.warnings.length > 0 && (
-          <span className="status-bar__weather-detail status-bar__weather-detail--warn" data-testid="status-bar-warning">
-            警报:{weatherInfo.warnings.join("、")}
-          </span>
-        )}
-        {!minimal && (
-          <span className="status-bar__weather-detail" data-testid="status-bar-umbrella">
-            {umbrellaText}
-          </span>
-        )}
-        <span
-          className="status-bar__temp"
-          data-testid="status-bar-temp"
-          style={{ color: temperatureColor(temp01) }}
-        >
-          {formatTemperature(temp01)}
-        </span>
-        <ActionHints hints={actionHints} />
-        {minimal && timestopButton}
-        {minimal && narrativeToggle}
-      </div>
-      <div className="status-bar__rule" />
-
-      {/* TSP bar + 時間停止 control — a fixed top row, BELOW the date line and
-          ABOVE the Status section (NOT inside Status, NOT in the Act_COM grid).
-          The TSP gauge is always visible; the 時間停止 button sits to its RIGHT:
-          「时停」to enter, swapping to「解除时停」while stopped.
-          Minimal: the whole row collapses (the button moved onto the date
-          line) so the top band stays two rows tall. */}
-      {!minimal && (
+      <div className="status-bar__almanac">
+        <div className="status-bar__calendar">
+          <svg aria-hidden="true" className="status-bar__crest" viewBox="0 0 60 60"><circle cx="30" cy="30" r="28"/><circle cx="30" cy="30" r="24" strokeDasharray="2 3"/><path d="M12 17Q30 21 48 17L45 21H15Z M13 27H47V29H13Z M20 21L18 45H21L23 21 M37 21L39 45H42L40 21M30 22V27 M23 32Q30 37 37 32 M26 34V37 M34 34V37"/></svg>
+          <div>
+            <div className="status-bar__date">{month}{date}日</div>
+            <span>第{day}日 （{weekday}）</span>
+          </div>
+        </div>
+        <div className="status-bar__clock">
+          {time.hourOfDay >= 18 || time.hourOfDay < 6 ? (
+            <svg aria-hidden="true" className="status-bar__moon" viewBox="0 0 60 40">
+              <path d="M33 3a17 17 0 1 0 14 25A18 18 0 0 1 33 3ZM45 5v10m-5-5h10M8 21v6m-3-3h6" />
+            </svg>
+          ) : (
+            <svg aria-hidden="true" className="status-bar__sun" viewBox="0 0 60 40"><path d="M1 29H59M7 33H38M26 37H52 M16 29a14 14 0 1 1 28 0M30 2V9 M10 9 16 15M50 9 44 15 M3 21 10 23 M57 21 50 23"/><path d="M20 29a10 10 0 0 1 20 0" fill="currentColor" stroke="none"/></svg>
+          )}
+          <span className="status-bar__time">{hh}:{mm}</span>
+          <div>
+            {tzName && <div data-testid="status-bar-timezone">{tzName}</div>}
+            <span className="status-bar__weather" data-testid="status-bar-weather">{weather}</span>
+          </div>
+        </div>
+        <div className="status-bar__conditions">
+          <div className="status-bar__line">
+            <span className="status-bar__weather-detail" data-testid="status-bar-region">
+              区域:{weatherInfo.regionName}
+            </span>
+            <span className="status-bar__weather-detail" data-testid="status-bar-wind">
+              风:{wind}
+            </span>
+            <span className="status-bar__weather-detail" data-testid="status-bar-rainbow">
+              天象:{rainbow}
+            </span>
+            {weatherInfo.thunder && (
+              <span className="status-bar__weather-detail status-bar__weather-detail--warn" data-testid="status-bar-thunder">
+                雷
+              </span>
+            )}
+            {weatherInfo.warnings.length > 0 && (
+              <span className="status-bar__weather-detail status-bar__weather-detail--warn" data-testid="status-bar-warning">
+                警报:{weatherInfo.warnings.join("、")}
+              </span>
+            )}
+            <span className="status-bar__weather-detail" data-testid="status-bar-umbrella">
+              {umbrellaText}
+            </span>
+            <span
+              className="status-bar__temp"
+              data-testid="status-bar-temp"
+              style={{ color: temperatureColor(temp01) }}
+            >
+              {formatTemperature(temp01)}
+            </span>
+          </div>
+          <div className="status-bar__line">
+            <ActionHints hints={actionHints} />
+            <span className="status-bar__loc" data-testid="status-bar-loc">
+              ［{fmtLocation(master.location)}］
+            </span>
+            {cleanliness && (
+              <span className="status-bar__cleanliness" data-testid="status-bar-cleanliness">
+                清洁度:{cleanliness}
+              </span>
+            )}
+            {props.state.dateSession && (
+              <span data-testid="status-bar-date">
+                约会：{datePartner?.callName ?? `#${props.state.dateSession.partner}`} · 约会中
+              </span>
+            )}
+          </div>
+        </div>
         <div className="status-bar__tsp-row" data-testid="status-bar-tsp-row">
           <StatBars who="主人公" state={master.state} keys={["TSP"]} testidSuffix="tsp" />
           {timestopButton}
           {narrativeToggle}
         </div>
-      )}
-
-      {/* ② 地点 / 清洁度 / 所持金 — minimal keeps the location line and inlines
-          the present-NPC chips onto it (two-row top band). */}
-      <div className="status-bar__line">
-        <span className="status-bar__loc" data-testid="status-bar-loc">
-          ［{fmtLocation(master.location)}］
-        </span>
-        {!minimal && cleanliness && (
-          <span className="status-bar__cleanliness" data-testid="status-bar-cleanliness">
-            清洁度:{cleanliness}
-          </span>
-        )}
-        {!minimal && <span className="status-bar__money">所持金：<AsciiNumber value={money} grouped /></span>}
-        {props.state.dateSession && (
-          <span data-testid="status-bar-date">
-            约会：{datePartner?.callName ?? `#${props.state.dateSession.partner}`} · 约会中
-          </span>
-        )}
-        {minimal && (
-          <span className="status-bar__present-inline" data-testid="status-bar-present">
-            {presentChips}
-          </span>
-        )}
+        <div className="status-bar__money">
+          <span>所持金</span>
+          <div>
+            <svg aria-hidden="true" className="status-bar__coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="10"/><path d="M12 12H20V20H12Z"/></svg>
+            <AsciiNumber value={money} grouped />
+          </div>
+        </div>
       </div>
 
       {props.showHSessionStatus !== false && <HSessionStatus state={props.state} focusedTarget={props.target} />}
 
-      {/* ③ 在场角色 — the mock's `[先代] [灵梦]` line (minimal inlines it
-          above instead of taking a third top row). */}
-      {!minimal && (
-        <div className="status-bar__present" data-testid="status-bar-present">
-          {presentChips}
-        </div>
-      )}
-
-      {!worldOnly && targetSlot && (
-        <WorkInfoLine
-          targetName={targetName}
-          work={workInfo}
-          battleAbility={battleAbility}
-        />
-      )}
-
-      {/* 状态 / 属性 stay inline in the bar; their body floats below without
-          compressing the middle scene. Leaving the entire bar area (header
-          + floating panel) triggers a 220ms grace close so a brief pointer
-          dip into a scrollbar / padding / inter-section gap doesn't snap
-          the panel shut. Entering either header or the open body cancels
-          the close timer. */}
-      {!worldOnly && <div
-        className="status-bar__hover-sections"
-        onMouseLeave={scheduleClose}
-        onMouseEnter={cancelClose}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            scheduleClose();
-          }
-        }}
-      >
-        <SectionHeader
-          id="status"
-          label="状态"
-          open={openSection === "status"}
-          onOpen={() => {
-            cancelClose();
-            setOpenSection("status");
-          }}
-        />
-        <SectionHeader
-          id="param"
-          label="属性"
-          open={openSection === "param"}
-          onOpen={() => {
-            cancelClose();
-            setOpenSection("param");
-          }}
-        />
-
-        {openSection && (
-          <div
-            className={
-              "status-bar__dropdown status-bar__dropdown--" + openSection
-            }
-            data-testid="status-dropdown"
-            data-section={openSection}
-            onMouseEnter={cancelClose}
-            onMouseLeave={scheduleClose}
-          >
-          {/* 状态: 体/気/酒/精 bars + 対象 + 好感/情緒/理性 + 今日运势. */}
-          {openSection === "status" && (
-            <div className="status-bar__section" data-testid="status-section-status">
-              <StatBars who={master.callName ?? "主人公"} state={master.state} keys={NAMED_STAT_KEYS.filter((k) => k !== "TSP")} />
-              <Sleepiness state={props.state} />
-              <SituationTags state={props.state} />
-              {props.state.training && (
-                <HBodyStats who={master.callName ?? "主人公"} state={master.state} />
-              )}
-              {targetSlot && (
-                <>
-                  <StatBars who={targetName} state={targetSlot.state} keys={["体力", "気力"]} />
-                  <AlcoholStatus state={props.state} charaNum={targetSlot.charaNum} who={targetName} showWho={false} />
-                  <RelationStats who={targetName} state={targetSlot.state} showWho={false} />
-                  <HBodyStats who={targetName} state={targetSlot.state} showWho={false} />
-                </>
-              )}
-              <div className="status-bar__fortune" data-testid="status-bar-fortune">
-                今日运势：{fortune > 0 ? fortune : "—"}
-              </div>
-            </div>
-          )}
-          {/* 属性: 欲情 / 恭順 etc. only (TARGET-gated), faithful to
-              eraTW's SHOW_INFO_PALAM. No ABL gauges here — those live on
-              a separate 能力 display screen, not the main status bar.
-              No TARGET → render nothing (eraTW same: SHOW_INFO_PALAM is
-              called under SIF TARGET, otherwise nothing is shown). */}
-          {openSection === "param" && targetSlot && (
-            <div className="status-bar__section" data-testid="status-section-param">
-              <PalamPanel
-                state={targetSlot.state}
-                charaNum={targetSlot.charaNum}
-                onOpenCharaInfo={props.onOpenCharaInfo}
-              />
-            </div>
-          )}
-          </div>
-        )}
-      </div>}
+      <div className="status-bar__present" data-testid="status-bar-present">
+        {presentChips}
+      </div>
     </div>
-  );
-}
-
-/** A hover/focus section header rendered like the Act_COM / Ex_COM dividers. */
-function SectionHeader(props: {
-  id: "status" | "param";
-  label: string;
-  open: boolean;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="status-bar__section-header"
-      data-testid={`status-section-toggle-${props.id}`}
-      aria-expanded={props.open}
-      onMouseEnter={props.onOpen}
-      onFocus={props.onOpen}
-      onClick={props.onOpen}
-    >
-      <span className="status-bar__section-name">
-        {props.open ? "▾" : "▸"} {props.label}
-      </span>
-    </button>
   );
 }

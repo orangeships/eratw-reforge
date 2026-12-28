@@ -17,17 +17,23 @@
  * also consumed by `@AUTO_SWEEP` (COMF410.ERB:356) and the cleaning 依頼
  * commands (`一般依頼01/07`), so this is a genuine ≥2-consumer subsystem.
  *
- * **Defer policy** (documented, same posture as attitude.ts / mood.ts):
- *   - `ITEM:特制竹箒` (SWEEP_POWER_CALC ERB 285-292) — ITEM not modeled →
- *     0 (no broom bonus).
- *   - `ITEM:977` (OSOUJI_LIMIT ERB 317-318, cleaning-magic catalyst) —
- *     ITEM not modeled → no threshold reduction.
+ * COM410 uses owned broom and cleaning-magic levels when the original
+ * rules are active. No item award or magic skill is generated here.
  *   - The 虫籠 (P54) ×5 multiplier + sweep-along (COMF410 ERB 67-76) is a
  *     specific-room special case — deferred at the handler level.
  */
 
-import { ABL_ID, TALENT_ID } from "./settlement.js";
+import { ABL_ID, TALENT_ID } from "./settlement-ids.js";
 import type { CharaSlot, GameState } from "./game-state.js";
+import { ITEM_ID, itemCount } from "./items.js";
+import { allowOriginalEffects } from "./original-effects.js";
+
+/** Same tier table in COM304 and SWEEP_POWER_CALC. COM304 already
+ * applied it in both modes before the 4.980 cleanup. */
+export function broomBonus(state: GameState): number {
+  const tier = itemCount(state, ITEM_ID.特制竹箒);
+  return tier === 1 || tier === 2 || tier === 3 ? tier + 1 : 0;
+}
 
 // ---------------------------------------------------------------------------
 // Dirt accessors (per-location)
@@ -66,20 +72,20 @@ export function setYogore(state: GameState, location: string, value: number): vo
  * solo clean — ERB passes 0).
  *
  *   SWEEP_POWER = 2 + ABL:MASTER:清掃技能 + 3 * TALENT:MASTER:清掃中毒   (283)
- *   + 特制竹箒 bonus (285-292)                                          DEFERRED (ITEM → 0)
+ *   + 特制竹箒 bonus (285-292) before resistance
  *   ×= (5 - TALENT:MASTER:汚臭耐性) / 5                                  (294)
  *   小人 (TALENT:MASTER:体型 == -5) → /= 5                              (296-297)
  *   + ABL:helper:清掃技能  (if a helper)                                (299-300)
  *   RETURN MAX(SWEEP_POWER, 1)                                          (301)
  */
-export function sweepPower(master: CharaSlot, helper?: CharaSlot): number {
+export function sweepPower(master: CharaSlot, helper?: CharaSlot, state?: GameState): number {
   const m = master.state;
   let power =
     2 +
     (m.ABL[ABL_ID.清扫技能] ?? 0) +
     3 * (m.TALENT[TALENT_ID.清掃中毒] ?? 0);
 
-  // 特制竹箒 bonus (ERB 285-292) — ITEM deferred → no bonus.
+  if (state && allowOriginalEffects(state)) power += broomBonus(state);
 
   // 汚臭耐性 (ERB 294): integer multiply then divide (Emuera truncation).
   power = Math.trunc((power * (5 - (m.TALENT[TALENT_ID.汚臭耐性] ?? 0))) / 5);
@@ -105,16 +111,17 @@ export function sweepPower(master: CharaSlot, helper?: CharaSlot): number {
  *   ×= (3 + TALENT:汚臭耐性) / 3                     (312)
  *   献身的 → /= 2                                   (313-314)
  *   清掃中毒 → /= 10                                (315-316)
- *   ITEM:977 ≥ 1 → /= ITEM:977                      (317-318)  DEFERRED (ITEM → no div)
+ *   ITEM:清扫魔法 ≥ 1 → divide by level (317-318)
  */
-export function osoujiLimit(slot: CharaSlot): number {
+export function osoujiLimit(slot: CharaSlot, state?: GameState): number {
   const s = slot.state;
   let limit = 300;
   if ((s.TALENT[TALENT_ID.ズボラ] ?? 0) !== 0) limit *= 10;
   limit = Math.trunc((limit * (3 + (s.TALENT[TALENT_ID.汚臭耐性] ?? 0))) / 3);
   if ((s.TALENT[TALENT_ID.献身的] ?? 0) !== 0) limit = Math.trunc(limit / 2);
   if ((s.TALENT[TALENT_ID.清掃中毒] ?? 0) !== 0) limit = Math.trunc(limit / 10);
-  // ITEM:977 catalyst division (ERB 317-318) deferred — ITEM not modeled.
+  const level = state && allowOriginalEffects(state) ? itemCount(state, ITEM_ID.清扫魔法) : 0;
+  if (level >= 1) limit = Math.trunc(limit / level);
   return limit;
 }
 

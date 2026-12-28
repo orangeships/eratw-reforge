@@ -3,6 +3,7 @@ import type { ObservationEvent } from "../../../schemas/types.js";
 import type { CommandContext, FailReason, HandlerEntry, Rng } from "../types.js";
 import type { DialogueRouter } from "../../kojo/types.js";
 import { cloneGameState, type GameState } from "../../state/game-state.js";
+import { addItem, itemCount, ITEM_ID } from "../../state/items.js";
 import {
   activityText,
   calcFishingActivity,
@@ -17,6 +18,7 @@ import {
 import type { FishingGamePhase, FishingGameSession, FishingSettlement } from "../../state/fishing-game.js";
 import { ABL_ID, BASE_ID, CFLAG_ID, EXP_ID, FLAG_ID, SOURCE_ID, TALENT_ID, advanceTimeTicks } from "../../state/settlement.js";
 import { applySourceCheck } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import { collectCommandKojo } from "../command-kojo.js";
 import { createRng } from "../rng.js";
 import { applyKojoEffects } from "../../kojo/effects.js";
@@ -157,12 +159,13 @@ export function finishFishingSession(
   next.master.state.EXP[EXP_ID.釣り経験] = (next.master.state.EXP[EXP_ID.釣り経験] ?? 0) + 1;
   if ((next.items?.[107] ?? 0) > 0 && (session.seed & 1) === 0) next.master.state.EXP[EXP_ID.釣り経験] += 1;
   if (partner) partner.state.EXP[EXP_ID.釣り経験] = (partner.state.EXP[EXP_ID.釣り経験] ?? 0) + 1;
-  next.master.state.BASE[BASE_ID.気力] = (next.master.state.BASE[BASE_ID.気力] ?? 0) - 100;
   const caught = outcome === "landed";
+  const masterCosts: Record<number, number> = { [BASE_ID.気力]: 100 };
+  if (caught) masterCosts[BASE_ID.体力] = 50;
+  payBaseCosts(next.master, masterCosts);
   if (caught) {
-    next.master.state.BASE[BASE_ID.体力] = (next.master.state.BASE[BASE_ID.体力] ?? 0) - 50;
     next.items ??= {};
-    next.items[session.catch.itemId] = (next.items[session.catch.itemId] ?? 0) + 1;
+    addItem(next, session.catch.itemId, 1);
     next.master.state.EXP[EXP_ID.釣り経験] += session.catch.rank >= 100 ? 2 : 1;
     gear.catches += 1;
     if (session.catch.fish) {
@@ -176,17 +179,15 @@ export function finishFishingSession(
     events.push({ kind: "NARRATION", timestamp: now(), text });
   }
   if (partner && outcome !== "aborted") {
-    const result = applySourceCheck(next, session.partner, fishingSource(next, session.partner, caught, caught ? session.catch.itemId : 0));
+    const result = applySourceCheck(next, session.partner, fishingSource(next, session.partner, caught, caught ? session.catch.itemId : 0),
+      0, 0, { master: masterCosts });
     events.push(...result.events.map((event) => ({ ...event, timestamp: now() })));
 
-    // Upstream dispatches COM621 only after the catch result has populated
-    // TFLAG:193/194. The full-screen minigame therefore owns this deferred
-    // personal-kojo boundary. Branch the upstream dispatch on outcome so the
-    // fished/snapped/escaped arms each get the right RESULT:1 / TFLAG:194
-    // environment; routes 0 (catch) / 1 (snapped) / 2 (escaped) match the
-    // common eraTW COM621 branches.
-    setTflag(next, TFLAG_ID.SELECTCOM的分岐, caught ? session.catch.itemId : 0);
-    setTflag(next, TFLAG_ID.SOURCEなどに影響しないSELECTCOMの分岐, 0);
+    // COMF621:389–405 passes the species to the speaker. The stock added
+    // above is deliberately generic food (707 / 708). This minigame is
+    // played by MASTER, so the partner-caught +1000 arm does not apply.
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, caught ? session.catch.fish?.id ?? session.catch.itemId : 0);
+    setTflag(next, TFLAG_ID.SOURCEなどに影響しないSELECTCOMの分岐, session.partner);
     if (deps.dialogueRouter) {
       beginKojoExecutionFrame(next, 0, session.partner, 621);
       const rng = deps.rng ?? createRng(session.seed);
@@ -216,7 +217,7 @@ export function finishFishingSession(
       }
     }
   }
-  events.push(...advanceTimeTicks(next, 20).map((event) => ({ ...event, timestamp: now() })));
+  events.push(...advanceTimeTicks(next, itemCount(next, ITEM_ID.タックルボックス) > 0 ? 15 : 20).map((event) => ({ ...event, timestamp: now() })));
   // NOTE: kojo is intentionally NOT written to eventLog here. The store
   // writes it when the player commits the settlement (commitFishingSettlement).
   // `aborted` (player pressed 中止/Escape) has no terminal card — the UI

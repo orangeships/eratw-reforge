@@ -49,7 +49,6 @@
  *   - `TCVAR:67:特殊事件 ++` (ERB 39-40, gated by 寺子屋+慧音行動==5, both
  *     guaranteed by execCheck) — no `TCVAR_ID.特殊事件` modeled and no consumer.
  *   - `M_TFLAG:时间因子类型 = TimeFactor_学习` (time-factor tag, same as 412).
- *   - `ITEM:103 && !RAND:2` master EXP bonus (ITEM + RAND, same as 412).
  *
  * **Live-reachability gap (R5).** The scheduler (`scheduler.ts`) syncs only
  * `CharaSlot.location` from a schedule slot, NOT `CFLAG:行動`. So in live
@@ -61,6 +60,7 @@
  * so the factory's outcome is pinned to 通常 (thresholds unreachable).
  */
 import type { CommandContext, HandlerEntry } from "../../types.js";
+import { addItem, hasItem, ITEM_ID } from "../../../state/items.js";
 import {
   ABL_ID,
   BASE_ID,
@@ -116,7 +116,7 @@ function checkLessonEligible(
     return { ok: false, reason: { kind: "precondition", message: "慧音は授業中ではない。" } };
   }
   // ERB 85-88: time window — not lunch (720-780), not after class (>=840).
-  const t = ctx.state.time.tickValue;
+  const t = ((ctx.state.time.tickValue % 1440) + 1440) % 1440;
   if (t >= 720 && t <= 780) {
     return { ok: false, reason: { kind: "precondition", message: "お昼休み中は授業がない。" } };
   }
@@ -170,6 +170,10 @@ export const comf441Def: ComfDef = {
 
     // ERB 58: master always gains 1 (even with no helper).
     grant(c.master, 1);
+    if (hasItem(c.ctx.state, ITEM_ID.字典) && c.ctx.rng.int(2) === 0) grant(c.master, 1);
+    // COM412 consumes homework, but no ordinary producer is defined in the
+    // current upstream data. Issue one pending worksheet after a valid class.
+    if (checkLessonEligible(c.ctx).ok && !hasItem(c.next, ITEM_ID.作業)) addItem(c.next, ITEM_ID.作業, 1);
 
     if (lessonEngaged(c)) {
       // ERB 14-22: 信頼度管理 trust ladder (consumer deferred in source-check.ts).
@@ -193,6 +197,9 @@ export const comf441Def: ComfDef = {
       // consumer; matches the M_TFLAG/ITEM deferral posture.
     }
   },
+
+  afterSettlement: (c) => !hasItem(c.ctx.state, ITEM_ID.作業) && hasItem(c.next, ITEM_ID.作業)
+    ? "慧音布置了一份作业，可以在下次学习时完成。" : undefined,
 
   narration: (c, favorDelta) => {
     if (!lessonEngaged(c)) {

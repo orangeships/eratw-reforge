@@ -1,0 +1,10 @@
+{
+  "id": "shrine-fairy-basement",
+  "location": "神社:三妖精之家・地下室",
+  "displayName": "三妖精之家 地下室",
+  "intro": "三妖精之家的地下室，阴暗安静。",
+  "exits": [
+    { "commandNo": 10810, "toLocation": "神社:三妖精之家・大廳", "label": "返回 大廳" }
+  ],
+  "backgroundImage": "scenes/shrine-fairy-basement.webp"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "moon-1070-room",
+  "location": "纯狐邸:屋上",
+  "displayName": "纯狐邸 屋上",
+  "intro": "纯狐邸:屋上。",
+  "exits": [
+    {
+      "commandNo": 100112,
+      "toLocation": "纯狐邸:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 100113,
+      "toLocation": "纯狐邸:純狐私室",
+      "label": "前往 純狐私室"
+    },
+    {
+      "commandNo": 100114,
+      "toLocation": "纯狐邸:赫卡提亚私室",
+      "label": "前往 赫卡提亚私室"
+    }
+  ]
+}

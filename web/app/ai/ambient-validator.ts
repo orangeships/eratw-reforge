@@ -1,9 +1,12 @@
 import type { AmbientInitiativeOpportunity } from "../../../modernization/runtime/world/ambient-initiative.js";
 import { jsonBody } from "./response-validator.js";
+import { speechHints } from "./dialogue-performance.js";
 import type { SceneAmbientLine, SceneAmbientForm } from "./types.js";
 
-const MAX_LINES = 6;
-const MAX_LINE_LENGTH = 180;
+export const AMBIENT_TEXT_LIMITS = {
+  "character-dialogue": { lines: 3, characters: 50 },
+  "scene-interaction": { lines: 4, characters: 120 },
+} as const;
 const ALLOWED_FORMS = new Set<SceneAmbientForm>(["speech", "action"]);
 const META_OR_MARKDOWN = /(?:作为(?:一个)?AI|语言模型|system prompt|系统提示|```|^[#>*-]\s)/i;
 const PLAYER_GHOSTWRITING = /(?:(?:主角|玩家)\s*(?:说|回答|答道|点头答应|选择|决定|承诺))|(?:你\s*(?:回答道|点头答应|选择了|决定了|承诺(?:道|了)))|(?:^|[\s“「])(?:主角|玩家)[：:]/;
@@ -42,8 +45,9 @@ function validateLine(
       throw new Error("scene-interaction accepts speech lines only");
     }
   }
-  if (!text || text.length > MAX_LINE_LENGTH) {
-    throw new Error(`Ambient line ${index + 1} must contain 1-${MAX_LINE_LENGTH} characters`);
+  const max = AMBIENT_TEXT_LIMITS[opportunity.mode].characters;
+  if (!text || Array.from(text).length > max) {
+    throw new Error(`Ambient line ${index + 1} must contain 1-${max} characters`);
   }
   if (META_OR_MARKDOWN.test(text)) {
     throw new Error(`Ambient line ${index + 1} contains meta or markdown text`);
@@ -54,13 +58,17 @@ function validateLine(
   if (RULE_CONSEQUENCE.test(text)) {
     throw new Error(`Ambient line ${index + 1} claims a rule consequence`);
   }
-  return { participantId, form: form as SceneAmbientForm, text };
+  return { participantId, form: form as SceneAmbientForm, text, ...speechHints(value, text, form) };
 }
 
 function validateStructure(
   lines: readonly SceneAmbientLine[],
   opportunity: AmbientInitiativeOpportunity,
 ): void {
+  const limit = AMBIENT_TEXT_LIMITS[opportunity.mode].characters;
+  if (lines.reduce((total, line) => total + Array.from(line.text).length, 0) > limit) {
+    throw new Error(`Ambient response exceeds ${limit} total characters`);
+  }
   const used = new Set(lines.map((line) => line.participantId));
   const speech = lines.filter((line) => line.form === "speech");
   if (opportunity.mode === "character-dialogue") {
@@ -118,8 +126,9 @@ export function parseSceneAmbientResponse(
     throw new Error("Ambient response is not valid JSON");
   }
   const values = (parsed as { lines?: unknown })?.lines;
-  if (!Array.isArray(values) || values.length < 1 || values.length > MAX_LINES) {
-    throw new Error(`Ambient response must contain 1-${MAX_LINES} lines`);
+  const maxLines = AMBIENT_TEXT_LIMITS[opportunity.mode].lines;
+  if (!Array.isArray(values) || values.length < 1 || values.length > maxLines) {
+    throw new Error(`Ambient response must contain 1-${maxLines} lines`);
   }
   const lines = values.map((value, index) => validateLine(value, opportunity, index));
   validateStructure(lines, opportunity);
@@ -139,7 +148,8 @@ export function parsePartialSceneAmbientResponse(
   let depth = 0;
   let quoted = false;
   let escaped = false;
-  for (let index = start; index < raw.length && objects.length < MAX_LINES; index += 1) {
+  const maxLines = AMBIENT_TEXT_LIMITS[opportunity.mode].lines;
+  for (let index = start; index < raw.length && objects.length <= maxLines; index += 1) {
     const char = raw[index]!;
     if (quoted) {
       if (escaped) escaped = false;
@@ -161,6 +171,7 @@ export function parsePartialSceneAmbientResponse(
       break;
     }
   }
+  if (objects.length > maxLines) return [];
   const safe: SceneAmbientLine[] = [];
   for (const object of objects) {
     try {

@@ -1,0 +1,10 @@
+{
+  "id": "shrine-fairy-kitchen",
+  "location": "神社:三妖精之家・廚房",
+  "displayName": "三妖精之家 廚房",
+  "intro": "三妖精之家的小厨房，锅碗瓢盆乱糟糟地堆着。",
+  "exits": [
+    { "commandNo": 10806, "toLocation": "神社:三妖精之家・大廳", "label": "返回 大廳" }
+  ],
+  "backgroundImage": "scenes/shrine-fairy-kitchen.webp"
+}

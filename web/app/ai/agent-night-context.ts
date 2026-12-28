@@ -30,6 +30,7 @@ export interface AgentNightPromptInput {
 const SYSTEM_PROMPT = [
   "你是 eraTW 角色的三段式夜间反思器（Night V3）。",
   "Runtime 提供的每日事实账本和关系证据是客观边界；既有记忆/反思只是角色的主观理解。",
+  "AcceptedExperience 中的转述证明角色听到了那番话，仍需保留来源。匿名见闻不得补出身份，同一事件的复述也不会增加独立证据。",
   "你只写：对主角的态度、今天有意思的事、接下来的倾向，以及有证据的主观 mind 增改。",
   "有意思的事可以在事实锚点内自由补充柔软情节，但不能创造游戏状态、物品、关系变化、奖励或结算。",
   "实际计划只能选择给定候选 ID。只输出严格 JSON。",
@@ -82,7 +83,7 @@ export function buildAgentNightCompletion(input: AgentNightPromptInput): AiCompl
   if (input.visibleExperiences.length > 0) {
     sections.push("## 依可见性合同可知的 AcceptedExperience");
     for (const experience of input.visibleExperiences.slice(-8)) {
-      sections.push(`[experience:${experience.id}] ${experience.payload.summary}`);
+      sections.push(`[experience:${experience.id}] ${experience.kind === "reported-observation" ? "传话记录 · " : ""}${experience.payload.summary}`);
     }
   }
   sections.push("## 当前主观 mind（未必正确，只能在本次证据支持下增改）");

@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-mystia-house",
+  "location": "迷途竹林:米斯蒂亜的家",
+  "displayName": "迷途竹林 米斯蒂亜的家",
+  "intro": "米斯蒂娅·萝蕾拉的居所，兼作夜雀烤摊的据点。",
+  "exits": [
+    {
+      "commandNo": 14112,
+      "toLocation": "迷途竹林:斜角的竹林",
+      "label": "前往 斜角的竹林"
+    },
+    {
+      "commandNo": 14113,
+      "toLocation": "迷途竹林:夜雀的小攤",
+      "label": "前往 夜雀的小攤"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-wc2",
+  "location": "紅魔館:二層廁所",
+  "displayName": "紅魔館 二層廁所",
+  "intro": "二楼的厕所，安静而整洁。",
+  "exits": [
+    {
+      "commandNo": 13055,
+      "toLocation": "紅魔館:二階廊下",
+      "label": "前往 二階廊下"
+    }
+  ]
+}

@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>幻想乡 · ASCII 风景</title>
+<style>
+  :root { --fg: #c8c8c8; --dim: #6c6c6c; --faint: #2c2c30; }
+  html, body { margin: 0; background: #050507; color: var(--fg); }
+  body { font: 13px/1.6 Consolas, "Cascadia Mono", "Sarasa Mono SC", "DejaVu Sans Mono", monospace; }
+  header { text-align: center; padding: 28px 16px 6px; color: var(--dim); white-space: pre-wrap; }
+  header b { color: #e6e6e6; font-weight: normal; }
+  button { font: inherit; color: var(--dim); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+  button:hover { color: #000; background: var(--fg); }
+  main { display: flex; flex-wrap: wrap; gap: 44px; justify-content: center; padding: 22px 16px 48px; }
+  figure { margin: 0; max-width: 100%; }
+  canvas { display: block; max-width: 100%; height: auto; background: #000; outline: 1px dashed var(--faint); outline-offset: 6px; }
+  figcaption { display: flex; flex-wrap: wrap; gap: 0 2ch; justify-content: space-between; margin-top: 16px; color: var(--dim); white-space: normal; }
+  figcaption b { color: #e6e6e6; font-weight: normal; }
+</style>
+</head>
+<body>
+<header><b>-- 幻想郷 :: GENSOKYO --</b></header>
+<main id="stage"></main>
+<script>
+"use strict";
+// ######################################################################
+//  ENGINE —— 通用部分，复制即用，通常不需要改
+// ######################################################################
+const CW = 4, CH = 20 / 3;                       // 单元格像素：11px Consolas 半角宽 ≈ 6px
+const FONT = '7.333333333333333px Consolas, "Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace';
+const TAG = { NONE: 0, FLICKER: 1, TWINKLE: 2, SHIMMER: 3, RIPPLE: 4 };
+
+// ---- 数学 / 颜色 / 噪声 ------------------------------------------------
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const mix = (p, q, t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t), lerp(p[2], q[2], t)];
+const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const css = (c, a = 1) => `rgba(${clamp(c[0] | 0, 0, 255)},${clamp(c[1] | 0, 0, 255)},${clamp(c[2] | 0, 0, 255)},${a})`;
+function grad(stops, t) {                    // stops: [[t, [r,g,b]], ...]
+  t = clamp(t, 0, 1);
+  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) {
+    const [t0, c0] = stops[i - 1], [t1, c1] = stops[i];
+    return mix(c0, c1, (t - t0) / (t1 - t0 || 1));
+  }
+  return stops[stops.length - 1][1];
+}
+function hash(x, y, s = 0) {                 // 确定性 [0,1)：同一坐标每次渲染结果相同
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y, s = 0) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(hash(xi, yi, s), hash(xi + 1, yi, s), u), lerp(hash(xi, yi + 1, s), hash(xi + 1, yi + 1, s), u), v);
+}
+function fbm(x, y, s = 0, oct = 4) {         // 分形噪声 ≈ [0.2, 0.8]，中位 0.5
+  let f = 0, a = 0.5, n = 0;
+  for (let i = 0; i < oct; i++) { f += a * vnoise(x, y, s + i * 31); n += a; x *= 2.03; y *= 2.03; a *= 0.5; }
+  return f / n;
+}
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const inEllipse = (x, y, cx, cy, rx, ry) => { const dx = (x - cx) / rx, dy = (y - cy) / ry; return dx * dx + dy * dy; };
+const ASPECT = CH / CW;                      // 视觉上的圆：rx = ry * ASPECT
+
+// ---- 字符网格：画家算法，后写覆盖先写 ----------------------------------
+class Grid {
+  constructor(W, H) {
+    this.W = W; this.H = H;
+    this.c = new Array(W * H).fill(" ");
+    this.f = new Array(W * H).fill(null);
+    this.t = new Array(W * H).fill(0);
+  }
+  // ch === "·"：写入空白（遮挡后方）；ch == null：跳过
+  set(x, y, ch, col, tag = 0) {
+    x = Math.round(x); y = Math.round(y);
+    if (ch == null || x < 0 || y < 0 || x >= this.W || y >= this.H) return;
+    const i = y * this.W + x;
+    this.c[i] = ch === "·" ? " " : ch;
+    this.f[i] = col;
+    this.t[i] = tag;
+  }
+  ch(x, y) { return x < 0 || y < 0 || x >= this.W || y >= this.H ? " " : this.c[y * this.W + x]; }
+  empty(x, y) { return this.ch(x, y) === " "; }
+  // 空格透明；col 可为函数 (x, y, ch, i) => rgb
+  text(x, y, s, col, tag = 0) {
+    for (let i = 0; i < s.length; i++) if (s[i] !== " ") this.set(x + i, y, s[i], typeof col === "function" ? col(x + i, y, s[i], i) : col, tag);
+  }
+  center(cx, y, s, col, tag = 0) { this.text(Math.round(cx - (s.length - 1) / 2), y, s, col, tag); }
+  // 多行图章。solid：每行首尾非空字符之间的空格也遮挡后方（实心物体）
+  stamp(x, y, lines, colFn, solid = true, tagFn = null) {
+    lines.forEach((ln, r) => {
+      const a = ln.search(/\S/), b = ln.length - 1 - ln.split("").reverse().join("").search(/\S/);
+      for (let k = 0; k < ln.length; k++) {
+        let ch = ln[k];
+        if (ch === " ") { if (!solid || a < 0 || k < a || k > b) continue; ch = "·"; }
+        this.set(x + k, y + r, ch, colFn(ch, k, r, x + k, y + r), tagFn ? tagFn(ch, k, r) : 0);
+      }
+    });
+  }
+  // fn(x, y) => [ch, col, tag?] | null
+  fill(x0, y0, x1, y1, fn) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const r = fn(x, y);
+      if (r) this.set(x, y, r[0], r[1], r[2] || 0);
+    }
+  }
+}
+
+// ---- 光照收集器：背景渐变、径向光晕、矩形/椭圆色块（画在字符下面） ----
+class Light {
+  constructor() { this.bg = [[0, [0, 0, 0]], [1, [0, 0, 0]]]; this.glows = []; this.areas = []; }
+  background(stops) { this.bg = stops; }
+  glow(x, y, r, c, a) { this.glows.push({ x, y, r, c, a }); }
+  rect(x0, y0, x1, y1, c, a) { this.areas.push({ x0, y0, x1, y1, c, a }); }
+  ellipse(cx, cy, rx, ry, c, a) { this.areas.push({ ellipse: true, cx, cy, rx, ry, c, a }); }
+}
+
+// ---- 线条与形体原语 -----------------------------------------------------
+// 方向 → 字符（已按 6:10 格子比例校正）
+function dirChar(dx, dy) {
+  let a = (Math.atan2(dy * CH, dx * CW) * 180) / Math.PI;
+  if (a < 0) a += 180;
+  if (a >= 180) a -= 180;
+  if (a < 22.5 || a >= 157.5) return "-";
+  if (a < 67.5) return "\\";
+  if (a < 112.5) return "|";
+  return "/";
+}
+// 折线笔画。o.w 宽度（数字或 t=>数字），o.col(x,y,k,w)，o.ch 可选 (dirCh,k,w,x,y)=>ch
+function stroke(g, pts, o) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    const dx = x1 - x0, dy = y1 - y0, c = dirChar(dx, dy);
+    const n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 2) + 1;
+    for (let s = 0; s <= n; s++) {
+      const t = s / n, x = x0 + dx * t, y = y0 + dy * t;
+      const w = typeof o.w === "function" ? o.w((i + t) / (pts.length - 1)) : o.w || 1;
+      for (let k = 0; k < w; k++) {
+        const xx = Math.round(x - (w - 1) / 2 + k), yy = Math.round(y);
+        g.set(xx, yy, o.ch ? o.ch(c, k, w, xx, yy) : c, o.col(xx, yy, k, w), o.tag || 0);
+      }
+    }
+  }
+}
+// 天空：渐变底色上的层云与星点。o = { y1, stops, cloud:{scale, thresh, lit, fade}, stars:{until, p}, avoid(x,y) }
+function sky(g, o) {
+  for (let y = 0; y <= o.y1; y++) {
+    const t = y / o.y1;
+    for (let x = 0; x < g.W; x++) {
+      if (o.avoid && o.avoid(x, y)) continue;
+      const base = grad(o.stops, t);
+      if (o.cloud) {
+        const c = o.cloud;
+        const cl = fbm(x / (c.sx || 17) + 4, y / (c.sy || 2.1), c.seed || 7) - (c.thresh || 0.53) - Math.max(0, y - (c.fade ?? 999)) * 0.012;
+        if (cl > 0) {
+          g.set(x, y, cl < 0.03 ? "." : cl < 0.07 ? "-" : "~", mix(base, c.lit ? c.lit(t) : mul(base, 1.6), clamp(0.45 + cl * 4, 0, 1)));
+          continue;
+        }
+      }
+      if (o.stars && y < o.stars.until && hash(x, y, 5) < (o.stars.p || 0.014)) {
+        const big = hash(x, y, 6) < 0.18;
+        g.set(x, y, big ? "+" : hash(x, y, 7) < 0.3 ? "*" : ".", mix([150, 160, 210], [240, 240, 255], hash(x, y, 8)), TAG.TWINKLE);
+      }
+    }
+  }
+}
+// 山脊：hf(x) 给出脊线行号；脊线字符按坡向取 / \ ^ _ -，下方 fillFn(x, y, depth) => [ch,col]
+function ridge(g, hf, yBot, ridgeCol, fillFn) {
+  for (let x = 0; x < g.W; x++) {
+    const h = hf(x), y0 = Math.round(h), s = hf(x + 1) - hf(x - 1);
+    for (let y = y0 + 1; y <= yBot; y++) { const r = fillFn(x, y, y - h); if (r) g.set(x, y, r[0], r[1]); }
+    const ch = s < -0.8 ? "/" : s > 0.8 ? "\\" : h <= hf(x - 1) && h <= hf(x + 1) ? "^" : h >= hf(x - 1) && h >= hf(x + 1) ? "_" : "-";
+    g.set(x, y0, ch, ridgeCol(x, y0));
+    const yn = Math.round(hf(x + 1));
+    for (let y = Math.min(y0, yn) + 1; y < Math.max(y0, yn); y++) g.set(yn < y0 ? x + 1 : x, y, yn < y0 ? "/" : "\\", ridgeCol(x, y));
+  }
+}
+// 日式屋顶正面：两侧斜脊 + 瓦垄 "|" 与 ":'" 交错；hw 从 hw0 按 pow 曲线外扩到 hw1（反翘檐）
+// o = { cx, y0, y1, hw0, hw1, pow, edge(x,y,t), tile(x,y,t,ch), clip?(x,y) }
+function roof(g, o) {
+  let pl = null, pr = null;
+  for (let y = o.y0; y <= o.y1; y++) {
+    const t = (y - o.y0) / Math.max(1, o.y1 - o.y0);
+    const hw = o.hw0 + (o.hw1 - o.hw0) * Math.pow(t, o.pow || 1.5);
+    const xl = Math.round(o.cx - hw), xr = Math.round(o.cx + hw);
+    for (let x = xl; x <= xr; x++) {
+      if (o.clip && !o.clip(x, y)) continue;
+      let ch;
+      if (x === xl) ch = "/";
+      else if (x === xr) ch = "\\";
+      else if ((pl !== null && x < pl) || (pr !== null && x > pr)) ch = "_";
+      else ch = ((x - o.cx) & 1) === 0 ? "|" : (y & 1 ? ":" : "'");
+      const edge = ch === "/" || ch === "\\" || ch === "_";
+      g.set(x, y, ch, edge ? o.edge(x, y, t) : o.tile(x, y, t, ch));
+    }
+    pl = xl; pr = xr;
+  }
+  return { xl: Math.round(o.cx - o.hw1), xr: Math.round(o.cx + o.hw1) };
+}
+// 西式坡顶 / 尖塔：三角形，lines 交替 "/\\" 屋瓦纹
+function spire(g, cx, yTop, yBot, slope, edgeCol, tileCol) {
+  for (let y = yTop; y <= yBot; y++) {
+    const hw = Math.round((y - yTop) * slope);
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const ch = x === cx - hw ? "/" : x === cx + hw ? "\\" : y === yTop ? "^" : ((x + y) & 1 ? "v" : "·");
+      g.set(x, y, ch, x === cx - hw || x === cx + hw ? edgeCol(x, y) : tileCol(x, y));
+    }
+  }
+}
+// 注连绳：粗麻绳 "8" + 两端结 "@"，下垂 sag 行；shide 为纸垂所在列
+function rope(g, x0, x1, y0, sag, light, dark, shide = [], shideLen = 3) {
+  const c = (x0 + x1) / 2, hw = (x1 - x0) / 2;
+  const yAt = (x) => y0 + Math.round(sag * (1 - Math.pow((x - c) / hw, 2)));
+  for (let x = x0; x <= x1; x++) {
+    const y = yAt(x);
+    g.set(x, y, x === x0 || x === x1 ? "@" : "8", (x & 1) ? light : dark);
+    g.set(x, y + 1, (x & 1) ? "'" : "·", mul(dark, 0.7));
+  }
+  for (const x of shide) for (let k = 2; k <= shideLen + 1; k++) g.set(x, yAt(x) + k, k & 1 ? "/" : "\\", [246, 244, 236]);
+}
+// 障子 / 发光窗：亮纸 "#" + 明显的木格（每 lat[0] 列、lat[1] 行），sil(x,y) 为真处留空 = 室内剪影
+function shoji(g, L, x0, y0, x1, y1, o = {}) {
+  const lat = o.lattice || [4, 3], latCol = o.latCol || [168, 112, 62];
+  const paper = o.paper || ((b) => mix([200, 120, 54], [255, 216, 140], b));
+  const bright = o.bright ?? 0.85;
+  g.fill(x0, y0, x1, y1, (x, y) => {
+    if (o.sil && o.sil(x - x0, y - y0)) return [hash(x, y, 151) < 0.25 ? "." : "·", [120, 70, 40]];
+    const lx = (x - x0) % lat[0] === 0 || x === x1, ly = (y - y0) % lat[1] === 0 || y === y1;
+    if (lx && ly) return ["+", latCol];
+    if (lx) return ["|", latCol];
+    if (ly) return ["-", latCol];
+    return ["#", paper(bright - Math.abs(y - (y0 + y1) / 2) * 0.04 + hash(x, y, 150) * 0.08), TAG.FLICKER];
+  });
+  L.rect(x0, y0, x1, y1, o.glowCol || [255, 170, 80], o.glowA ?? 0.16);
+}
+// 剪影掩码：字符串行，"#" 为实
+const mask = (rows) => (x, y) => rows[y] !== undefined && rows[y][x] === "#";
+// 树冠 / 花团：若干椭圆 blob 的并集 + fbm 破边；palette 为 grad stops
+function foliage(g, o) {
+  const { blobs, palette, seed = 70 } = o;
+  const xs = blobs.map((b) => [b[0] - b[2] - 2, b[0] + b[2] + 2]), ys = blobs.map((b) => [b[1] - b[3] - 2, b[1] + b[3] + 2]);
+  const X0 = Math.min(...xs.map((v) => v[0])), X1 = Math.max(...xs.map((v) => v[1]));
+  const Y0 = Math.min(...ys.map((v) => v[0])), Y1 = Math.max(...ys.map((v) => v[1]));
+  const chars = o.chars || [":", "*", "o", "&", "@"];
+  for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+    let f = 0;
+    for (const [cx, cy, rx, ry] of blobs) f = Math.max(f, 1 - Math.sqrt(inEllipse(x, y, cx, cy, rx, ry)));
+    if (f <= 0) continue;
+    const n = fbm(x / 3.2, y / 1.9, seed), v = f + (n - 0.5) * 0.7;
+    if (v < 0.1 || (v < 0.2 && hash(x, y, seed + 1) < 0.45)) continue;
+    const b = clamp(0.25 + (n - 0.5) * 1.3 + f * 0.35 + (hash(x, y, seed + 2) - 0.5) * 0.2 + (o.light ? o.light(x, y) : 0), 0, 1);
+    const ch = v < 0.2 ? (hash(x, y, seed + 3) < 0.5 ? "*" : ".") : chars[Math.min(chars.length - 1, Math.floor(b * chars.length))];
+    g.set(x, y, ch, grad(palette, b));
+  }
+}
+// 针叶树（杉）：锯齿三角
+function conifer(g, cx, top, bot, rim, body) {
+  for (let y = top; y <= bot; y++) {
+    const hw = Math.floor((y - top) * 0.62 + ((y - top) % 3 === 2 ? -0.6 : 0));
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const edge = x === cx - hw || y === top;
+      const ch = y === top ? "^" : x === cx - hw ? "/" : x === cx + hw ? "\\" : (x + y) & 1 ? "^" : "·";
+      g.set(x, y, ch, edge ? rim : mix(body[0], body[1], (y - top) / Math.max(1, bot - top)));
+    }
+  }
+}
+// 竹：w=1 细竿，w>=2 粗竿（左暗右亮 + 竹节 "="）；leaves = { below, p, n, col(t, r) }
+function bamboo(g, x0, yTop, yBot, w, lean, pal, seed, leaves) {
+  const gap = 5 + (seed % 3);
+  let px = null;
+  for (let y = yTop; y <= yBot; y++) {
+    const xi = Math.round(x0 + lean * Math.pow((yBot - y) / Math.max(1, yBot - yTop), 1.3));
+    const node = (y + seed) % gap === 0;
+    for (let k = 0; k < w; k++) {
+      let ch;
+      if (w === 1) ch = px !== null && xi !== px ? (xi > px ? "/" : "\\") : node ? "+" : "|";
+      else if (node) ch = "=";
+      else ch = k === 0 || k === w - 1 ? "|" : k === w - 2 ? "!" : "·";
+      const lit = w === 1 ? 0.5 : k === w - 1 ? 1 : k === w - 2 ? 0.7 : k === 0 ? 0.25 : 0.1;
+      g.set(xi + k, y, ch, mix(pal[0], pal[1], node ? Math.min(1, lit + 0.3) : lit));
+    }
+    if (leaves && node && y < leaves.below && hash(seed, y, 130) < leaves.p) {
+      const dir = hash(seed, y, 131) < 0.5 ? -1 : 1, r = rng(seed * 97 + y);
+      for (let i = 0; i < leaves.n; i++) {
+        const ang = (dir > 0 ? 0 : Math.PI) + dir * (0.15 + r() * 0.9) * (r() < 0.25 ? -0.4 : 1);
+        const len = 2 + Math.floor(r() * 4), dx = Math.cos(ang), dy = Math.sin(ang) * 0.55;
+        for (let s = 0; s <= len; s++) g.set(xi + (dir > 0 ? w : -1) + dx * s * 1.4, y + dy * s, s === len ? (dy > 0.15 ? "'" : "-") : dirChar(dx, dy), leaves.col(s / len, r()));
+      }
+    }
+    px = xi;
+  }
+}
+// 透视石板路：消失点 (vx, vy)，在 yEnd 行半宽为 halfEnd；slabs 每行石板数
+function paving(g, o) {
+  const K = o.halfEnd / (o.yEnd - o.vy), DZ = o.depthStep || 0.0052, NS = o.slabs || 3;
+  for (let y = o.yStart; y <= o.yEnd; y++) {
+    const z = 1 / (y - o.vy), row = Math.floor(z / DZ), rowNext = Math.floor(1 / (y + 1 - o.vy) / DZ);
+    const near = (y - o.yStart) / Math.max(1, o.yEnd - o.yStart), h = K * (y - o.vy);
+    const xl = Math.round(o.vx - h), xr = Math.round(o.vx + h);
+    for (let x = xl; x <= xr; x++) {
+      if (x === xl || x === xr) { g.set(x, y, x === xl ? "/" : "\\", o.edge(near)); continue; }
+      const off = (row & 1) * 0.5;
+      const sA = ((x - 0.5 - o.vx) / h + 1) / 2 * NS + off, sB = ((x + 0.5 - o.vx) / h + 1) / 2 * NS + off;
+      const stone = o.stone(near, 0.82 + hash(row, Math.floor((sA + sB) / 2), 3) * 0.3);
+      if (Math.floor(sA) !== Math.floor(sB)) { g.set(x, y, dirChar(((x - o.vx) / h) * K, 1), mul(stone, 0.55)); continue; }
+      if (row !== rowNext) { g.set(x, y, "_", mul(stone, 0.62)); continue; }
+      const v = hash(x, y, 41);
+      g.set(x, y, v < 0.1 ? ":" : v < 0.55 ? "." : v < 0.62 ? "'" : "·", stone);
+    }
+  }
+}
+// 水面：椭圆池/湖，石岸 + 波纹（RIPPLE 动）+ 竖直倒影光柱（SHIMMER 动）
+// o = { cx, cy, rx, ry, rim:bool, deep, shallow, reflect:{x, col, widen} }
+function water(g, L, o) {
+  for (let y = Math.floor(o.cy - o.ry - 1); y <= Math.ceil(o.cy + o.ry + 1); y++) for (let x = Math.floor(o.cx - o.rx - 2); x <= Math.ceil(o.cx + o.rx + 2); x++) {
+    const d = inEllipse(x, y, o.cx, o.cy, o.rx, o.ry);
+    if (d > (o.rim ? 1.12 : 1)) continue;
+    if (o.rim && d > 0.86) {                    // 岸石：两端 ( )，远岸 _ 夹 o，近岸 - 夹 o（按法线方向选字符）
+      const v = hash(x, y, 190), far = y < o.cy, out = (xx) => inEllipse(xx, y, o.cx, o.cy, o.rx, o.ry) > 1.12;
+      const ch = out(x - 1) && x < o.cx ? "(" : out(x + 1) && x > o.cx ? ")" : v < (far ? 0.12 : 0.28) ? "o" : far ? "_" : "-";
+      g.set(x, y, ch, mix([92, 98, 116], [168, 172, 190], v * 0.4 + (far ? 0 : 0.45)));
+      continue;
+    }
+    if (o.reflect) {
+      const r = o.reflect, mw = 2 + (y - (o.cy - o.ry)) * (r.widen ?? 0.5);
+      if (Math.abs(x - r.x) < mw && hash(x, y, 191) < 0.75) {
+        g.set(x, y, "=-~"[Math.floor(hash(x, y, 192) * 3)], mix(mul(r.col, 0.75), r.col, 1 - Math.abs(x - r.x) / mw), TAG.SHIMMER);
+        continue;
+      }
+    }
+    const v = hash(x, y, 194);
+    g.set(x, y, v < 0.16 ? "~" : v < 0.24 ? "-" : "·", mix(o.deep, o.shallow, hash(x, y, 195)), v < 0.24 ? TAG.RIPPLE : 0);
+  }
+  L.ellipse(o.cx, o.cy, o.rx, o.ry, mul(o.deep, 0.35), 0.55);
+}
+// 倒影：把 axis 行以上的内容镜像到下方（只写 inside(x,y) 为真的格子），横向抖动 + 压暗 + 混入水色
+// o = { axis, depth, x0, x1, k, tint, inside(x,y) }
+function mirror(g, o) {
+  const flip = { "/": "\\", "\\": "/", "^": "v", v: "^", _: "-", "'": ".", ".": "'", "(": "(", ")": ")" };
+  for (let d = 1; d <= o.depth; d++) {
+    const y = o.axis + d, sy = o.axis - d + 1;
+    if (y >= g.H || sy < 0) break;
+    const shift = Math.round(Math.sin(y * 1.7) * 0.8 + (hash(0, y, 230) - 0.5));
+    for (let x = o.x0; x <= o.x1; x++) {
+      if (o.inside && !o.inside(x, y)) continue;
+      const sx = x - shift, i = sy * g.W + sx;
+      if (sx < 0 || sx >= g.W || g.c[i] === " " || !g.f[i] || hash(x, y, 231) < d / o.depth * 0.5) continue;
+      const k = (o.k ?? 0.45) * (1 - d / o.depth * 0.5);
+      g.set(x, y, flip[g.c[i]] || g.c[i], mix(mul(g.f[i], k), o.tint || [20, 20, 40], 0.3), TAG.RIPPLE);
+    }
+  }
+}
+// 散布：在空白处撒草、碎石、落花。o = { x0,y0,x1,y1, p(x,y), chars, col(x,y), onlyEmpty }
+function scatter(g, o) {
+  for (let y = o.y0; y <= o.y1; y++) for (let x = o.x0; x <= o.x1; x++) {
+    if (o.onlyEmpty && !g.empty(x, y)) continue;
+    const p = typeof o.p === "function" ? o.p(x, y) : o.p;
+    if (hash(x, y, o.seed || 21) >= p) continue;
+    g.set(x, y, o.chars[Math.floor(hash(x, y, (o.seed || 21) + 1) * o.chars.length)], o.col(x, y));
+  }
+}
+
+// ---- 静态渲染：天气使用游戏独立叠加层 ----
+function drawCell(ctx, x, y, ch, col) {
+  ctx.fillStyle = css(col);
+  ctx.fillText(ch, x * CW + CW / 2, y * CH + CH / 2 + 0.5);
+}
+function paintLight(ctx, L, W, H) {
+  const lg = ctx.createLinearGradient(0, 0, 0, H * CH);
+  for (const [t, c] of L.bg) lg.addColorStop(t, css(c));
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, W * CW, H * CH);
+  for (const r of L.areas) {
+    ctx.fillStyle = css(r.c, r.a);
+    if (r.ellipse) { ctx.beginPath(); ctx.ellipse((r.cx + 0.5) * CW, (r.cy + 0.5) * CH, r.rx * CW, r.ry * CH, 0, 0, Math.PI * 2); ctx.fill(); }
+    else ctx.fillRect(r.x0 * CW, r.y0 * CH, (r.x1 - r.x0 + 1) * CW, (r.y1 - r.y0 + 1) * CH);
+  }
+  for (const gl of L.glows) {
+    const x = (gl.x + 0.5) * CW, y = (gl.y + 0.5) * CH, rad = gl.r * CW;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    rg.addColorStop(0, css(gl.c, gl.a)); rg.addColorStop(1, css(gl.c, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+}
+function layer(W, H, dpr) {
+  const c = document.createElement("canvas");
+  c.width = W * CW * dpr; c.height = H * CH * dpr;
+  const x = c.getContext("2d");
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.font = FONT; x.textAlign = "center"; x.textBaseline = "middle";
+  return [c, x];
+}
+const SCENES = [];
+// def = { id, cols, rows, title, sub, alt, build(g, L) => void }
+function scene(def) { SCENES.push(def); }
+function mount() {
+  const stage = document.getElementById("stage"), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const views = SCENES.map((def, idx) => {
+    const g = new Grid(def.cols, def.rows), L = new Light();
+    def.build(g, L);
+    const fig = document.createElement("figure");
+    const canvas = document.createElement("canvas");
+    canvas.width = def.cols * CW * dpr; canvas.height = def.rows * CH * dpr;
+    canvas.style.width = def.cols * CW + "px";
+    canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", def.alt || def.title);
+    fig.style.width = def.cols * CW + "px";
+    const cap = document.createElement("figcaption");
+    cap.innerHTML = `<span><b>${String(idx + 1).padStart(2, "0")}</b>  ${def.title}</span><span>${def.sub || ""}  ${def.cols}x${def.rows}</span>`;
+    fig.append(canvas, cap); stage.append(fig);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const [bgCanvas, bctx] = layer(g.W, g.H, dpr);
+    paintLight(bctx, L, g.W, g.H);
+    const [base, sctx] = layer(g.W, g.H, dpr);
+    sctx.drawImage(bgCanvas, 0, 0, g.W * CW, g.H * CH);
+    for (let i = 0; i < g.W * g.H; i++) if (g.c[i] !== " " && g.f[i]) drawCell(sctx, i % g.W, (i / g.W) | 0, g.c[i], g.f[i]);
+    return { ctx, base, scene: { g } };
+  });
+  for (const v of views) v.ctx.drawImage(v.base, 0, 0, v.scene.g.W * CW, v.scene.g.H * CH);
+}
+
+// ######################################################################
+// 博丽神社居间：静态 ASCII 底图，字符坐标 300 x 108。
+scene({
+  id: "hakurei-living-room", cols: 300, rows: 108,
+  title: "博丽神社 · 居间", sub: "HAKUREI / LIVING ROOM / 15:40",
+  alt: "午后博丽神社居间的 ASCII 字符画：榻榻米、铺着红色薄被的暖桌、茶壶与茶杯，左侧壁龛和御币，右侧障子门外可见廊下与庭院。",
+  build(g, L) {
+    const HZ = 43, VX = 225, VY = HZ, SC = 153.5;
+    const SUBJECT = [81, 61, 226, 92], LIGHT = [190, 38];
+    const wood = [171, 118, 76], edge = [222, 173, 111];
+    const darkWood = [89, 64, 49], paper = [190, 184, 157];
+    const red = [190, 77, 66], cream = [244, 213, 163];
+    const skyStops = [[0, [52, 68, 83]], [0.5, [82, 96, 105]], [1, [130, 128, 109]]];
+    L.background([[0, [0, 0, 0]], [0.50, [3, 3, 3]], [1, [0, 0, 0]]]);
+    L.glow(LIGHT[0], LIGHT[1], 86, [229, 174, 100], 0.035);
+    L.glow(SC, 74, 78, [210, 137, 72], 0.025);
+
+    const line = (pts, col, w = 1) => stroke(g, pts, {w, col: () => col});
+    function inside(x, y, p) {
+      let yes = false;
+      for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+        const [a,b] = p[i], [c,d] = p[j];
+        if ((b > y) !== (d > y) && x < (c-a)*(y-b)/(d-b)+a) yes = !yes;
+      }
+      return yes;
+    }
+    function poly(p, fill, outline) {
+      const x0 = Math.floor(Math.min(...p.map(v => v[0]))), x1 = Math.ceil(Math.max(...p.map(v => v[0])));
+      const y0 = Math.floor(Math.min(...p.map(v => v[1]))), y1 = Math.ceil(Math.max(...p.map(v => v[1])));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        if (!inside(x + 0.1,y + 0.1,p)) continue;
+        const value = fill(x,y);
+        g.set(x,y,value[0],value[1]);
+      }
+      if (outline) line([...p,p[0]],outline);
+    }
+    function woodMark(u,v,seed) {
+      const band = Math.floor(v/5), bend = Math.round(Math.sin(u/18+band*1.7));
+      if (((Math.floor(v)-bend)%5+5)%5 !== 0) return " ";
+      const segment = Math.floor((u+band*3)/12);
+      return hash(segment,band,seed) < 0.28 ? " " : ((Math.floor(u)%12+12)%12 < 9 ? "-" : ".");
+    }
+    function timber(p, seed, col, vertical = false) {
+      poly(p,(x,y)=>[woodMark(vertical ? y : x,vertical ? x : y,seed),mul(col,0.78)],mul(col,1.22));
+    }
+    function box(x0,y0,x1,y1,col,seed=1) {
+      poly([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],(x,y)=>[hash(x,y,seed)<0.025?'.':' ',mul(col,0.65)],col);
+    }
+    function shojiPanel(x0,x1,top0,top1,bot0,bot1,seed) {
+      const top = x=>lerp(top0,top1,(x-x0)/(x1-x0));
+      const bot = x=>lerp(bot0,bot1,(x-x0)/(x1-x0));
+      L.rect(x0+1,Math.max(top0,top1)+1,x1-1,Math.min(bot0,bot1)-1,paper,0.025);
+      poly([[x0,top0],[x1,top1],[x1,bot1],[x0,bot0]],(x,y)=>{
+        const h = hash(x,y,seed);
+        const lit = 0.82 + 0.18*(x-x0)/(x1-x0);
+        return [h<0.055?'.':h<0.064?"'":' ',mul(paper,lit)];
+      },edge);
+      for (let x=x0+9;x<x1;x+=9) line([[x,top(x)],[x,bot(x)]],mul(wood,1.03));
+      for (let t=0.18;t<0.99;t+=0.18) line([[x0,lerp(top0,bot0,t)],[x1,lerp(top1,bot1,t)]],mul(wood,1.03));
+      line([[x0,top0],[x0,bot0]],edge,2);
+      line([[x1,top1],[x1,bot1]],edge,2);
+    }
+
+    // 远景只在门外开口内绘制；房间结构随后覆盖外景。
+    g.fill(207,17,299,57,(x,y)=> {
+      const t=(y-17)/40, c=grad(skyStops,t);
+      return [y<32 && fbm(x/22,y/2.5,72)>0.66?'-':' ',mul(c,0.8)];
+    });
+    for (let x=207;x<300;x++) {
+      const h=Math.round(33+3*Math.sin(x/14)+Math.sin(x/5));
+      for (let y=h;y<=48;y++) {
+        const n=fbm(x/7,y/3,11);
+        g.set(x,y,y===h?'^':hash(x,y,89)<0.30?(n>0.5?':':'.'):' ',[64,73,77]);
+      }
+    }
+    // 石灯笼、苔石与庭树：克制的环境小物。
+    g.stamp(250,38,["      _      ","    _/ \\_    ","  _/_____\\_  ","     |:|     ","     |_|     ","    /___\\    ","      |      ","     _|_     ","   _/___\\_   "],()=>[118,125,117],true);
+    line([[292,57],[287,41],[282,30],[270,24]],[87,94,81],2);
+    line([[286,39],[297,29]],[87,94,81]);
+    foliage(g,{blobs:[[275,26,19,6],[293,25,19,8],[296,36,13,6]],palette:[[0,[59,70,62]],[0.5,[87,101,78]],[1,[112,120,86]]],seed:13,chars:'.:*'});
+    for(let x=215;x<299;x+=7) g.text(x,51+(x%3),"..__..",[99,108,87]);
+
+    // 室内墙面、顶梁、壁龛。
+    poly([[0,8],[93,17],[93,60],[0,80]],(x,y)=>[hash(x,y,61)<0.025?'.':' ',[68,61,51]],darkWood);
+    poly([[93,17],[299,13],[299,19],[215,22],[215,57],[93,60]],(x,y)=>[hash(x,y,71)<0.018?'.':' ',[86,74,58]],wood);
+    poly([[0,0],[299,0],[299,13],[93,17],[0,8]],(x,y)=>[woodMark(x,y,18),[67,53,42]],darkWood);
+    for(const x of [13,50,97,161,236,295]) line([[x,0],[93+(x-93)*0.86,16]],mul(wood,0.7));
+    timber([[0,7],[93,16],[93,19],[0,10]],14,wood);
+    timber([[93,16],[299,12],[299,16],[93,20]],19,wood);
+    timber([[91,17],[95,17],[95,61],[91,62]],12,wood,true);
+
+    box(23,20,76,48,[108,90,67],11);
+    box(39,24,62,42,[156,142,111],24);
+    line([[36,23],[65,23]],edge);
+    line([[37,43],[64,43]],wood);
+    // 墨迹只使用 ASCII，保留纸面的空白。
+    for(const [x,y,s] of [[48,27,"/|"],[47,28," |/"],[46,30,"--+"],[48,31,"/|"],[46,34,"_/'"],[48,35," /"],[47,37,"-'"]]) g.text(x,y,s,[110,105,91]);
+    g.stamp(29,37,["   |   ","   |   ","  /|\\  "," / | \\ ","/  |  ","   |   ","  _|_  "],()=>paper,true);
+    // 御币纸垂依杆附着，无悬空装饰。
+    g.text(27,39,"/\\",cream);g.text(26,40,"\\/",cream);
+    g.text(33,39,"/\\",cream);g.text(34,40,"\\/",cream);
+    timber([[22,48],[77,47],[79,51],[20,53]],22,wood);
+    timber([[22,53],[78,51],[78,62],[22,65]],25,darkWood);
+    line([[50,53],[50,63]],wood);
+    g.text(32,58,"[--]",edge);g.text(59,57,"[--]",edge);
+    for(let x=58;x<=72;x+=3){line([[x,47],[x,43]],mul(paper,0.65));g.set(x,42,'_',paper);}
+    // 萃香式葫芦只是生活道具暗示。
+    g.stamp(80,47,["  __  "," (__) ","  )(  "," (  ) ","(    )"," \\__/ "],()=>[171,132,76],true);
+
+    // 障子旁拉门通往廊下，再由廊下望见庭院。
+    shojiPanel(137,176,22,21,59,58,56);
+    shojiPanel(179,215,21,20,58,57,57);
+    timber([[133,20],[137,20],[137,60],[133,61]],31,wood,true);
+    timber([[216,19],[220,19],[220,58],[216,59]],35,wood,true);
+    timber([[294,15],[299,15],[299,63],[294,61]],36,wood,true);
+    line([[220,56],[296,58]],edge,2);
+    for(let y=58;y<=66;y+=3) line([[214,y],[299,y+3]],mul(wood,0.62));
+    for(let x=230;x<300;x+=19) line([[x,58],[x+4,69]],darkWood);
+    // 拉门把手。
+    g.text(141,43,"[]",edge);g.text(210,42,"[]",edge);
+
+    // 地面透视：每块榻榻米独立设纹理方向。
+    const floor = [[0,80],[93,61],[219,59],[299,66],[299,107],[0,107]];
+    poly(floor,(x,y)=>{
+      const depth=(y-43)/64;
+      const u=(x-VX)/Math.max(depth,0.2),v=40*Math.log(Math.max(depth,0.1));
+      const alternate=Math.floor((u+600)/130)%2===0;
+      const a=alternate?u:v*3,b=alternate?v*2:u/5;
+      const band=Math.floor(b/4), shifted=Math.floor(a)+(band%2)*2;
+      let ch=' ';
+      if(((Math.floor(b)%4)+4)%4===0 && ((shifted%7)+7)%7<2 && hash(Math.floor(shifted/7),band,81)>0.22) ch=alternate?'-':"'";
+      const light=0.65+0.30*(x/299);
+      return [ch,mul([126,131,88],light)];
+    },[112,98,68]);
+    for(const x of [-220,-45,129,319,480]) {
+      const p0=[VX+(x-VX)*0.32,64];
+      line([p0,[x,107]],[105,105,74],2);
+    }
+    for(const y of [72,87,105]) line([[0,y+8],[299,y-2]],[100,102,71],2);
+    // 阳光在地面上仅用低对比字符与局部底光提示。
+    poly([[199,62],[268,65],[218,100],[112,91]],(x,y)=>[hash(x,y,44)<0.075?'.':' ',[132,127,89]]);
+    line([[229,64],[168,96]],[115,112,77]);
+    line([[254,65],[198,99]],[115,112,77]);
+
+    // 坐垫先画，暖桌与薄被随后遮住远端。
+    const cushion = (p,col,seed)=>{
+      poly(p,(x,y)=>[hash(x,y,seed)<0.045?'.':' ',mul(col,0.65)],col);
+      const q=p.map(([x,y])=>[lerp(x,p.reduce((s,v)=>s+v[0],0)/p.length,0.15),lerp(y,p.reduce((s,v)=>s+v[1],0)/p.length,0.15)]);
+      line([...q,q[0]],mul(col,0.68));
+    };
+    cushion([[47,79],[78,75],[98,87],[65,92]],[132,107,83],33);
+    cushion([[197,88],[229,86],[248,97],[211,103]],[136,103,89],34);
+
+    // 唯一主视觉：暖桌，薄被和茶具构成一个整体。
+    poly([[103,69],[202,63],[220,78],[226,88],[203,92],[86,86],[81,77]],(x,y)=>[hash(x,y,95)<0.028?'.':' ',mul(red,0.7)],red);
+    line([[95,78],[90,85],[119,88]],mul(red,1.18));
+    line([[187,77],[192,87],[204,91]],mul(red,1.12));
+    line([[217,77],[211,85]],mul(red,0.57));
+    // 薄被包边和少量格纹，避免铺满表面。
+    line([[86,84],[204,91],[224,87]],[178,109,85]);
+    line([[99,83],[156,87]],mul(red,0.9));
+    line([[126,80],[125,86]],mul(red,0.95));
+    line([[159,81],[159,88]],mul(red,0.95));
+    timber([[101,61],[195,61],[217,72],[86,75]],51,[204,146,86]);
+    timber([[86,75],[217,72],[217,75],[86,78]],52,wood);
+    line([[101,61],[195,61],[217,72]],cream);
+    line([[86,75],[217,72]],edge);
+    // 桌面纹理顺着透视走，不贯穿器皿。
+    for(const y of [64,68,72]) {
+      line([[110,y],[130,y-0.4]],mul(wood,0.65));
+      line([[181,y],[193,y-0.4]],mul(wood,0.65));
+    }
+    // 茶盘、茶壶：壶嘴、盖钮、把手各有独立轮廓。
+    poly([[137,65],[173,64],[187,69],[145,71]],()=>[' ',wood],mul(edge,0.8));
+    g.stamp(146,56,[
+      "         _        ",
+      "       _(_)__     ",
+      "      /______\\    ",
+      "  __ /        \\__ ",
+      "  \\ \        /  )",
+      "   \\|        | / ",
+      "     \\      /_/  ",
+      "      '----'      "
+    ],(ch,k,r)=>k<7?[190,170,139]:cream,true);
+    const cup=(x,y)=>g.stamp(x,y,[" .----. ","(      )","|      |"," \\____/ "],(ch,k,r)=>r===0?cream:[211,195,162],true);
+    cup(138,64); cup(172,62);
+    // 一册翻开的书，说明居间可学习；页内只放极少字符。
+    poly([[110,63],[122,63],[132,67],[114,68]],()=>[' ',[157,143,111]],paper);
+    line([[121,63],[123,67]],[173,160,129]);
+    g.text(116,65,"..",[160,150,126]);
+
+    // 近景左侧门柱与横槛，构成斜向室内视角。
+    timber([[0,0],[9,0],[9,107],[0,107]],59,[103,76,52],true);
+    line([[9,0],[9,107]],[156,113,72]);
+    timber([[0,106],[299,105],[299,107],[0,107]],60,darkWood);
+    // 神社的红白生活线索：收起的御守与挂绳。
+    line([[111,23],[111,31]],[142,109,78]);
+    g.stamp(107,31,[" .----. "," | /\\ |"," | || |"," | \\/ |"," '----'"],(ch,k,r)=>r===0||r===4?red:paper,true);
+  },
+});
+mount();
+
+</script>
+</body>
+</html>

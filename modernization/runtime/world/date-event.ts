@@ -23,16 +23,19 @@
  *   - `GIFT_DATE_EVENT` is ported (`./date-gift.ts`), including the
  *     `@CREATE_GIFT_FROM_CHARA` score-window retry and the chara → master
  *     record direction; its bounded-retry divergence is documented there.
- *   - `DATE_EVENT_CONFESSION` answers its `ASK_YN` deterministically. Upstream
- *     offers 接受/拒绝; the modern runtime's synchronous command shape has no
- *     mid-handler input, so the accepted arm settles here and the refusal arm is
- *     reachable through the refusal kojo (`SP_EVENT 2` arg 2) when the partner
- *     is hostile.
+ *   - 幽香南风天 keeps the original 接受/拒绝 and the nested refusal question
+ *     in the return command. Other scripts retain their previous deterministic
+ *     answer until their individual follow-up contracts are covered.
  *   - The forced-end path (`デート終了タイムアップ処理`) calls `SET_DATE`
  *     **without** `DATE_EVENT`, so it must not call {@link runDateEvent}.
  */
 
-import type { GameState, CharaSlot, CharaSlotState } from "../state/game-state.js";
+import type { GameState, CharaSlot, CharaSlotState, DateConfession } from "../state/game-state.js";
+import { usesDateConfession } from "../state/date-confession.js";
+import { allowOriginalEffects, withAiPresentation } from "../state/original-effects.js";
+import { applyKojoEffectsInPlace, committableKojoEffects } from "../kojo/effects.js";
+import type { DialogueRouter } from "../kojo/types.js";
+import { createRng } from "../command/rng.js";
 import { createGiftFromChara, dateGiftNarration, recordCharaGift } from "./date-gift.js";
 import type { Rng } from "../command/types.js";
 import type { ObservationEvent } from "../../schemas/types.js";
@@ -53,8 +56,9 @@ import { addKiss } from "../state/kiss.js";
 import { applyRelationshipDelta } from "../state/relationship.js";
 import { deriveRelationshipAuthority } from "../state/attitude.js";
 import { canMakeLover } from "../state/lover.js";
-import { hasItem, ITEM_ID, removeItem } from "../state/items.js";
+import { hasItem, itemCount, ITEM_ID, removeItem } from "../state/items.js";
 import { getTflag, TFLAG_ID } from "../state/tflag.js";
+import { dateOf, seasonOf, SEASON_WINTER } from "./calendar.js";
 
 /** `CFLAG:约会後イベントフラグ` (ERB/Headers/AutoConst_CFLAG.ERH:13). */
 const DATE_AFTER_EVENT_FLAG = 13;
@@ -70,7 +74,11 @@ const LOVER_BIT = 1 << 2;
 export interface DateEventContext {
   now: () => number;
   rng: Rng;
+  giveChristmasGift?: boolean;
+  returnStartTime?: Readonly<GameState["time"]>;
+  confessionChoice?: number;
   dialogueRouter?: {
+    resolveSpEventKojoInteractive?: DialogueRouter["resolveSpEventKojoInteractive"];
     resolveSpEventKojo?: (
       charaNum: number,
       subid: number,
@@ -201,24 +209,25 @@ function narration(ctx: DateEventContext, text: string): ObservationEvent {
   return { kind: "NARRATION", timestamp: ctx.now(), text };
 }
 
-/**
- * `@GIFT` (DATE_CMN.ERB:238-278) — the Christmas present arm. Fires on Dec 24
- * while the partner was 好感度-positive before the date and ITEM:94 is held.
- */
+/** DATE_CMN.ERB `@GIFT` asks before consuming the present. */
+export function canOfferChristmasDateGift(state: Readonly<GameState>, time = state.time): boolean {
+  return seasonOf(time) === SEASON_WINTER && dateOf(time) === 24
+    && hasItem(state, ITEM_ID.聖誕禮物)
+    && getTflag(state, TFLAG_ID.约会前好感度) !== 0
+    && Object.values(state.charas).filter(slot => (slot.state.CFLAG[CFLAG_ID.同行] ?? 0) > 0).length <= 1;
+}
+
 function runChristmasGift(
   state: GameState,
   partner: CharaSlot,
   ctx: DateEventContext,
-): { events: ObservationEvent[]; given: boolean } {
+): ObservationEvent[] {
   const st = partner.state;
   const name = partner.callName ?? `#${partner.charaNum}`;
   const before = getTflag(state, TFLAG_ID.约会前好感度);
   const favorRise = (st.CFLAG[CFLAG_ID.好感度] ?? 0) - before;
-  if (!hasItem(state, ITEM_ID.聖誕禮物) || favorRise <= 0) {
-    return { events: [], given: false };
-  }
   const events: ObservationEvent[] = [
-    narration(ctx, `要送出圣诞礼物吗？把礼物送给了${name}。`),
+    narration(ctx, `把圣诞礼物送给了${name}。`),
   ];
   let rating: number;
   if (talent(st, TALENT_ID.恋人) !== 0) {
@@ -237,9 +246,9 @@ function runChristmasGift(
     events.push(narration(ctx, `${name}因为受到的高价礼物显得有些不知所措、不过并没有讨厌`));
     rating = 2;
   }
-  removeItem(state, ITEM_ID.聖誕禮物, 1);
+  removeItem(state, ITEM_ID.聖誕禮物, itemCount(state, ITEM_ID.聖誕禮物));
   applyRelationshipDelta(state, partner.charaNum, (favorRise * rating) / 5, (favorRise * rating) / 10);
-  return { events, given: true };
+  return events;
 }
 
 /**
@@ -261,12 +270,98 @@ function runPostDateGift(
   ];
 }
 
-/** `@DATE_EVENT_CONFESSION` (DATE_CMN.ERB:219-236). */
+function becomeLovers(state: GameState, partner: CharaSlot, afterEventBit: number): void {
+  partner.state.CFLAG[CFLAG_ID.既成事実] =
+    (partner.state.CFLAG[CFLAG_ID.既成事実] ?? 0) | LOVER_BIT;
+  state.master.state.CFLAG[CFLAG_ID.既成事実] =
+    (state.master.state.CFLAG[CFLAG_ID.既成事実] ?? 0) | LOVER_BIT;
+  state.master.state.TALENT[TALENT_ID.恋人] = partner.charaNum;
+  partner.state.TALENT[TALENT_ID.恋人] = 1;
+  partner.state.CFLAG[DATE_AFTER_EVENT_FLAG] =
+    (partner.state.CFLAG[DATE_AFTER_EVENT_FLAG] ?? 0) | afterEventBit;
+}
+
+/** DATE_CMN.ERB:219-236. Each attempt owns a private return-trip draft.
+ * Keep only the question when waiting. Rebuild the branch from the same
+ * command seed on reply. AI protection at either end also covers reloads. */
+function askDateConfession(state: GameState, partner: CharaSlot, ctx: DateEventContext): ObservationEvent[] {
+  const date = state.dateSession!;
+  const previous = date.confession;
+  const start = ctx.returnStartTime ?? state.time;
+  const id = partner.charaNum;
+  const name = partner.callName ?? `#${id}`;
+  const router = ctx.dialogueRouter;
+  const allowPersonalEffects = (!previous || previous.allowPersonalEffects) && allowOriginalEffects(state);
+  const reader = () => allowPersonalEffects ? state : withAiPresentation(state, true);
+  const opening = router?.resolveSpEventKojoInteractive?.(id, 2, reader(), ctx.rng, [0], []);
+  const lines: DateConfession["lines"] = [];
+  if (opening?.status === "resolved" && !opening.pending) {
+    for (const { text, form } of opening.lines) lines.push({ text, form });
+  }
+  lines.push({ text: `对${name}的告白…` });
+  const options = [(state.master.state.TALENT[TALENT_ID.左拥右抱] ?? 0) !== 0 ? "接受" : "接受（只能有1名恋人）", "拒绝"];
+  const pause = (step: DateConfession["step"], labels: string[]) => {
+    date.confession = { step, tick: start.tickValue, dayIndex: start.dayIndex,
+      declinedGift: canOfferChristmasDateGift(state, start), allowPersonalEffects, lines, options: labels };
+  };
+  const matches = (labels: string[]) => previous?.options.length === labels.length &&
+    previous.options.every((label, i) => label === labels[i]) &&
+    previous.lines.length === lines.length && previous.lines.every((line, i) =>
+      line.text === lines[i]?.text && line.form === lines[i]?.form);
+  if (!previous) {
+    pause("answer", options);
+    return [];
+  }
+  const choice = ctx.confessionChoice;
+  if (choice !== 0 && choice !== 1) return [];
+  if (previous.step === "answer" && !matches(options)) return [];
+  if (opening?.status === "resolved" && !opening.pending) {
+    applyKojoEffectsInPlace(state, committableKojoEffects(reader(), opening.effects));
+  }
+  const accepted = previous.step === "answer" && choice === 0;
+  // The accepted personal branch observes the native lover flags. SETBIT
+  // after-event,1 sets bit 1, distinct from the first-kiss bit 0.
+  if (accepted) becomeLovers(state, partner, 1 << 1);
+  const arm = accepted ? 1 : 2;
+  if (previous.step === "refusal") {
+    // Verify the unanswered ASK_M, even after a reload, without consuming
+    // the live random stream or letting its prefix write any effects.
+    const seed = ctx.rng.checkpoint?.();
+    const preview = router?.resolveSpEventKojoInteractive?.(id, 2, reader(),
+      seed === undefined ? ctx.rng : createRng(seed), [arm], []);
+    if (preview?.status !== "resolved" || !preview.pending) return [];
+    const before = lines.length;
+    for (const { text, form } of preview.lines) lines.push({ text, form });
+    if (!matches(preview.pending.options.map(option => option.label))) return [];
+    lines.length = before;
+  }
+  const response = router?.resolveSpEventKojoInteractive?.(id, 2, reader(), ctx.rng, [arm],
+    previous.step === "refusal" ? [choice] : []);
+  if (response?.status === "partial" || response?.status === "unsupported") return [];
+  if (response?.status === "resolved") {
+    for (const { text, form } of response.lines) lines.push({ text, form });
+    if (response.pending) {
+      if (!accepted && previous.step === "answer" && response.pending.options.length === 2) {
+        pause("refusal", response.pending.options.map(option => option.label));
+      }
+      return [];
+    }
+    applyKojoEffectsInPlace(state, committableKojoEffects(reader(), response.effects));
+  } else if (previous.step === "refusal") return [];
+  delete date.confession;
+  const events = lines.map(({ text, form }): ObservationEvent => form
+    ? { kind: "DIALOGUE_LINE", timestamp: ctx.now(), charaNum: id, text, form }
+    : narration(ctx, text));
+  if (accepted) events.push(narration(ctx, `与${name}成为了恋人`));
+  return events;
+}
+
 function runConfession(
   state: GameState,
   partner: CharaSlot,
   ctx: DateEventContext,
 ): ObservationEvent[] {
+  if (usesDateConfession(state, partner.charaNum)) return askDateConfession(state, partner, ctx);
   const name = partner.callName ?? `#${partner.charaNum}`;
   const events = spEvent(ctx, partner.charaNum, state, 2, [0]);
   events.push(narration(ctx, `对${name}的告白…`));
@@ -275,14 +370,7 @@ function runConfession(
     events.push(...spEvent(ctx, partner.charaNum, state, 2, [2]));
     return events;
   }
-  partner.state.CFLAG[CFLAG_ID.既成事実] =
-    (partner.state.CFLAG[CFLAG_ID.既成事実] ?? 0) | LOVER_BIT;
-  state.master.state.CFLAG[CFLAG_ID.既成事実] =
-    (state.master.state.CFLAG[CFLAG_ID.既成事実] ?? 0) | LOVER_BIT;
-  state.master.state.TALENT[TALENT_ID.恋人] = partner.charaNum;
-  partner.state.TALENT[TALENT_ID.恋人] = 1;
-  partner.state.CFLAG[DATE_AFTER_EVENT_FLAG] =
-    (partner.state.CFLAG[DATE_AFTER_EVENT_FLAG] ?? 0) | 1;
+  becomeLovers(state, partner, 1);
   events.push(...spEvent(ctx, partner.charaNum, state, 2, [1]));
   events.push(narration(ctx, `与${name}成为了恋人`));
   return events;
@@ -306,8 +394,9 @@ export function runDateEvent(
   const festival = false; // `FESTIVAL()` — no festival calendar is modeled yet.
 
   // ── arm 1: Christmas present (`CALL GIFT` + `RESULT == 1`) ────────────────
-  const christmas = runChristmasGift(state, partner, ctx);
-  if (christmas.given) return christmas.events;
+  if (ctx.giveChristmasGift === true && canOfferChristmasDateGift(state, ctx.returnStartTime)) {
+    return runChristmasGift(state, partner, ctx);
+  }
 
   // ── arm 2: first kiss on a date ──────────────────────────────────────────
   if (talent(st, TALENT_ID.キス未経験) !== 0 && (afterEvent & 1) === 0) {
@@ -352,7 +441,8 @@ export function runDateEvent(
   }
 
   // ── arm 4: confession ────────────────────────────────────────────────────
-  const canConfess = ((state.master.state.CFLAG[CFLAG_ID.既成事実] ?? 0) & LOVER_BIT) === 0
+  const loverFlags = usesDateConfession(state, partnerNum) ? st.CFLAG : state.master.state.CFLAG;
+  const canConfess = ((loverFlags[CFLAG_ID.既成事実] ?? 0) & LOVER_BIT) === 0
     && (afterEvent & 2) === 0
     && (state.flagStore[FLAG_ID.告白禁止] ?? 0) === 0
     && canMakeLover(state);

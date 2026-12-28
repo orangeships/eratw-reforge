@@ -40,7 +40,7 @@ import {
 } from "../state/settlement.js";
 import { TFLAG_ID, setTflagBit } from "../state/tflag.js";
 import { juelUpSpecial, JUEL_DISPLAY_NAME } from "../state/juel.js";
-import { frustrationTraitAdjust } from "../command/source-check.js";
+import { frustrationTraitAdjust } from "../state/frustration.js";
 
 const trunc = Math.trunc;
 

@@ -6,6 +6,9 @@ import type {
 } from "./types.js";
 import type { AmbientInitiativeOpportunity } from "../../../modernization/runtime/world/ambient-initiative.js";
 
+type EntrySource = AmbientInitiativeOpportunity | (Pick<SceneAmbientEntry, "trigger" | "kind" | "mode" | "participantIds">
+  & { location: string });
+
 export const AMBIENT_LOCATION_COOLDOWN_MS = 45_000;
 export const AMBIENT_CHARACTER_COOLDOWN_MS = 90_000;
 
@@ -13,7 +16,7 @@ interface SceneAmbientState {
   epochCounter: number;
   session: SceneAmbientSession | null;
   beginLocationSession: (location: string) => SceneAmbientSession;
-  startRequest: (requestId: string, opportunity: AmbientInitiativeOpportunity) => void;
+  startRequest: (requestId: string, opportunity: EntrySource) => void;
   updatePartial: (requestId: string, lines: SceneAmbientLine[]) => void;
   completeRequest: (requestId: string, lines: SceneAmbientLine[], nowMs: number) => void;
   failRequest: (requestId: string) => void;
@@ -38,7 +41,7 @@ function newSession(location: string, sceneEpoch: number): SceneAmbientSession {
 
 function entryFor(
   requestId: string,
-  opportunity: AmbientInitiativeOpportunity,
+  opportunity: EntrySource,
 ): SceneAmbientEntry {
   return {
     requestId,

@@ -1,0 +1,13 @@
+{
+  "id": "village-akyu",
+  "location": "人間之里:阿求私室",
+  "displayName": "人間之里 阿求私室",
+  "intro": "稗田邸内的阿求私室，笔墨纸砚齐备，书稿成叠。",
+  "exits": [
+    {
+      "commandNo": 12118,
+      "toLocation": "人間之里:稗田邸",
+      "label": "前往 稗田邸"
+    }
+  ]
+}

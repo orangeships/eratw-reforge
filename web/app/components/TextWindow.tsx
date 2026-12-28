@@ -45,7 +45,7 @@ export interface TextWindowProps {
 
 const DEFAULT_MAX_EVENTS = 50;
 
-function isPlainKojoProse(event: Extract<ObservationEvent, { kind: "DIALOGUE_LINE" }>): boolean {
+export function isPlainKojoProse(event: Extract<ObservationEvent, { kind: "DIALOGUE_LINE" }>): boolean {
   // eraTW convention: PRINTD*/PRINTFORMD* are 地文
   // descriptions, not spoken dialogue. Generic TRAIN_MESSAGE entries also
   // often arrive as PRINTFORML without quotes, so keep already-quoted strings

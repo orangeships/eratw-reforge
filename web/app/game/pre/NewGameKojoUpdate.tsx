@@ -1,3 +1,4 @@
+import OpeningChapter from "./OpeningChapter.js";
 import { useRef, useState } from "react";
 import type {
   NewGameKojoUpdateCandidate,
@@ -195,6 +196,7 @@ export default function NewGameKojoUpdate(props: NewGameKojoUpdateProps) {
 
   return (
     <section className="pre-screen pre-screen--kojo-update" data-testid="screen-kojo-update">
+      <OpeningChapter step="启程" />
       <h2>角色剧本初始化</h2>
       <p className="pre-screen__lead">
         现在按所选口上逐一执行角色的开局调整。没有问题的角色会自动通过，只有作者留下的选择才会停下来。

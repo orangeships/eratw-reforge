@@ -1,0 +1,13 @@
+{
+  "id": "meikai-643-room",
+  "location": "畜生界:霊長園の風呂",
+  "displayName": "畜生界 霊長園の風呂",
+  "intro": "畜生界:霊長園の風呂。",
+  "exits": [
+    {
+      "commandNo": 60117,
+      "toLocation": "畜生界:霊長園",
+      "label": "前往 霊長園"
+    }
+  ]
+}

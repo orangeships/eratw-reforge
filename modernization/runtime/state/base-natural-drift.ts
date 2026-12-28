@@ -20,15 +20,19 @@
  *     (ERB 134-163).
  *
  * DEFERRED (the rest of the 672-line function): everything behind `MAGIC_DLC`,
- * the weather/umbrella damage (ERB 267-495), 媚毒(ポイズンゲージ)/魅惑/仙香玉兎/
- * 毒气花园 発情 induction, 勃起 drift, and 肮脏度/YOGORE soiling.
+ * the weather/umbrella damage (ERB 267-495), 媚毒(ポイズンゲージ)/魅惑/
+ * 勃起 drift, and 肮脏度/YOGORE soiling.
  *
  * Pure function over a single `CharaSlot`; mutates its BASE in place. era
  * integer division truncates toward zero — modelled with `Math.trunc`.
  */
 
 import type { CharaSlot } from "./game-state.js";
+import { frustrationTraitAdjust } from "./frustration.js";
 import {
+  ABL_ID,
+  PALAM_ID,
+  PALAMLV,
   BASE_ID,
   CFLAG_ID,
   TALENT_ID,
@@ -54,6 +58,9 @@ export function applyNaturalDrift(
   masterLocation: string,
   lapseMinutes: number,
   options: {
+    /** Passed only for an eligible visitor to today's planted room. */
+    garden?: "home" | "away";
+    banquetWorker?: boolean;
     ordinaryRest?: boolean;
     randomInt?: (maxExclusive: number) => number;
     /** Global FLAG:不会生气, passed by the GameState scheduler. */
@@ -85,6 +92,20 @@ export function applyNaturalDrift(
     }
   }
 
+  // BASE自然変動.ERB:85–99, after the ordinary away recovery, before
+  // clamping. Use the same trait adjustments as SOURCE and night settlement.
+  if (options.garden && slot.charaNum !== 0) {
+    const s = slot.state;
+    const roll = options.randomInt?.(Math.max(1, (s.ABL[ABL_ID.欲望] ?? 0) + 1)) ?? 0;
+    if (hasRiseiCap) base[BASE_ID.理性] = (base[BASE_ID.理性] ?? 0) - lapse * Math.max(roll, 4);
+    const rise = frustrationTraitAdjust(slot, 2 * lapse);
+    const delta = options.garden === "home" ? rise : Math.trunc(rise / 2);
+    const level = Math.min(1000, Math.max(0, (s.CFLAG[CFLAG_ID.溜まってる度] ?? 0) + delta));
+    s.CFLAG[CFLAG_ID.溜まってる度] = level;
+    if ((base[BASE_ID.理性] ?? 0) <= 0 && level >= 1000 && (s.PALAM[PALAM_ID.欲情] ?? 0) >= PALAMLV[5]! &&
+        !s.TALENT[TALENT_ID.妊娠]) s.TCVAR[TCVAR_ID.発情] = 1;
+  }
+
   // 理性 = LIMIT(理性, 0, MAXBASE理性) (ERB 99, always runs).
   if (hasRiseiCap) {
     base[BASE_ID.理性] = Math.min(maxRisei, Math.max(0, base[BASE_ID.理性] ?? 0));
@@ -93,7 +114,17 @@ export function applyNaturalDrift(
   // Working (ERB 102-103): 仕事量 = MAX(仕事量 - Lapse*10, 0).
   if ((slot.state.CFLAG[CFLAG_ID.行动] ?? 0) === ACTION_WORKING) {
     const work = base[BASE_ID.仕事量] ?? 0;
-    base[BASE_ID.仕事量] = Math.max(0, work - lapse * 10);
+    // The world clock already settled event work, including COM304 help.
+    const job = slot.state.CFLAG[CFLAG_ID.职种];
+    if (!options.banquetWorker) base[BASE_ID.仕事量] = Math.max(0, work - lapse * 10);
+    // BASE自然変動.ERB:104-106, before ordinary alcohol decay.
+    const tolerance = slot.state.TALENT[TALENT_ID.酒耐性] ?? 0;
+    if (job === JOB_ID.宴会参加 && tolerance !== -2 && slot.state.CFLAG[CFLAG_ID.妊娠自覚状態] !== 1 &&
+        !slot.state.CFLAG[CFLAG_ID.睡眠] && !slot.state.CFLAG[CFLAG_ID.同行] && work > 0 &&
+        (maxbase[BASE_ID.酒気] ?? 0) > 0) {
+      const roll = Math.max(0, Math.min(2, Math.trunc(options.randomInt?.(3) ?? 0)));
+      base[BASE_ID.酒気] = (base[BASE_ID.酒気] ?? 0) + lapse * roll * (4 - tolerance);
+    }
   }
 
   // BASE自然変動.ERB 108-122: 憤怒 falls every elapsed interval. The

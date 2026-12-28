@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-ruined-house",
+  "location": "迷途竹林:廃屋",
+  "displayName": "迷途竹林 廃屋",
+  "intro": "竹林中的一间废屋，可供投宿者暂居。",
+  "exits": [
+    {
+      "commandNo": 14107,
+      "toLocation": "迷途竹林:迷失的小道",
+      "label": "前往 迷失的小道"
+    },
+    {
+      "commandNo": 14108,
+      "toLocation": "迷途竹林",
+      "label": "前往 竹林入口"
+    }
+  ]
+}

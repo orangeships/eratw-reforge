@@ -1,0 +1,43 @@
+{
+  "id": "koumakan",
+  "location": "紅魔館",
+  "displayName": "紅魔館 正門",
+  "intro": "红魔馆的正面大门，华丽的朱漆大门紧闭着，散发出令人敬畏的气息。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "前往 博麗神社"
+    },
+    {
+      "commandNo": 10702,
+      "toLocation": "人間之里",
+      "label": "前往 人間之里"
+    },
+    {
+      "commandNo": 10703,
+      "toLocation": "自宅",
+      "label": "回到 自宅"
+    },
+    {
+      "commandNo": 13001,
+      "toLocation": "紅魔館:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 13002,
+      "toLocation": "紅魔館:守衛小屋",
+      "label": "前往 守衛小屋"
+    },
+    {
+      "commandNo": 13003,
+      "toLocation": "紅魔館:空的小屋",
+      "label": "前往 空的小屋"
+    },
+    {
+      "commandNo": 13004,
+      "toLocation": "霧之湖:湖畔",
+      "label": "前往 湖畔"
+    }
+  ]
+}

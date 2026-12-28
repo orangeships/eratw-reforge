@@ -1,0 +1,23 @@
+{
+  "id": "village-raiko",
+  "location": "人間之里:雷鼓的房間",
+  "displayName": "人間之里 雷鼓的房間",
+  "intro": "长屋中的一间房，隐约传来太鼓的节拍。",
+  "exits": [
+    {
+      "commandNo": 12084,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12111,
+      "toLocation": "人間之里:八橋的房間",
+      "label": "前往 八橋的房間"
+    },
+    {
+      "commandNo": 12113,
+      "toLocation": "人間之里:弁弁的房間",
+      "label": "前往 弁弁的房間"
+    }
+  ]
+}

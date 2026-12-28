@@ -1,0 +1,33 @@
+{
+  "id": "sanchou-811-room",
+  "location": "守矢神社:境内",
+  "displayName": "守矢神社 境内",
+  "intro": "守矢神社:境内。",
+  "exits": [
+    {
+      "commandNo": 80034,
+      "toLocation": "妖怪之山・山顶:守矢神社鳥居",
+      "label": "前往 守矢神社鳥居"
+    },
+    {
+      "commandNo": 80035,
+      "toLocation": "守矢神社:社務所",
+      "label": "前往 社務所"
+    },
+    {
+      "commandNo": 80036,
+      "toLocation": "守矢神社:湖畔",
+      "label": "前往 湖畔"
+    },
+    {
+      "commandNo": 80037,
+      "toLocation": "守矢神社:本殿",
+      "label": "前往 本殿"
+    },
+    {
+      "commandNo": 80038,
+      "toLocation": "守矢神社:土間",
+      "label": "前往 土間"
+    }
+  ]
+}

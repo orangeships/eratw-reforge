@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-tewi-room",
+  "location": "永遠亭:帝私室",
+  "displayName": "永遠亭 帝私室",
+  "intro": "因幡帝的私人房间，散落着各种恶作剧的道具。",
+  "exits": [
+    {
+      "commandNo": 14038,
+      "toLocation": "永遠亭:中廊下",
+      "label": "前往 中廊下"
+    },
+    {
+      "commandNo": 14039,
+      "toLocation": "永遠亭:鈴仙私室",
+      "label": "前往 鈴仙私室"
+    }
+  ]
+}

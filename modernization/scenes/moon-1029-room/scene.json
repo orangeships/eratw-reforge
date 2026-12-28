@@ -1,0 +1,18 @@
+{
+  "id": "moon-1029-room",
+  "location": "绵月亭:綿月亭・脱衣所",
+  "displayName": "绵月亭 綿月亭・脱衣所",
+  "intro": "绵月亭:綿月亭・脱衣所。",
+  "exits": [
+    {
+      "commandNo": 100065,
+      "toLocation": "绵月亭:一階回廊",
+      "label": "前往 一階回廊"
+    },
+    {
+      "commandNo": 100066,
+      "toLocation": "绵月亭:綿月亭・風呂",
+      "label": "前往 綿月亭・風呂"
+    }
+  ]
+}

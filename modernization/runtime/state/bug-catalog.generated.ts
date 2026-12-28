@@ -200,6 +200,11 @@ export const RAW_BUG_CATALOG: readonly RawBugDefinition[] = [
   {"num":351,"name":"王牌","rarity":7,"tribe":"","type":"黒","field":"魔","area":"月地底以外","conditions":[],"favorites":"魔界物质/","hp":3000,"atk":4500,"spd":1150,"size":0,"skl":"[诅咒攻撃][主宰]","description":"头顶王冠的黑桃J，在纸牌士兵社会中承担类似蚁后的地位。"},
 ];
 
+export const RAW_BATTLE_ONLY_BUGS: readonly RawBugDefinition[] = [
+  {"num":12,"name":"亚历山大凤蝶","rarity":0,"tribe":"[蝶][飛行]","type":"緑","field":"花草","area":"","conditions":["昼間"],"favorites":"蜜/","hp":9200,"atk":2500,"spd":1600,"size":29000,"skl":"[睡眠粉][蝴蝶效应]","description":"世界上最大的蝴蝶。它们和一些鸟一样大。"},
+  {"num":322,"name":"汤姆猫红甲虫","rarity":9,"tribe":"[人造昆虫]","type":"赤","field":"草土","area":"","conditions":[],"favorites":"","hp":10000,"atk":5000,"spd":2000,"size":0,"skl":"[大将][硬撑][红色极限黄金最大燃烧]","description":"哇哇哇哇哇哇的战斗！"},
+];
+
 export interface RawBugBait { itemId: number; name: string; types: string; quality: number; }
 export const RAW_BUG_BAITS: readonly RawBugBait[] = [
   {"itemId":0,"name":"跳蛋","types":"光物/","quality":3},

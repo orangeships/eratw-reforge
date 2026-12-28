@@ -1,3 +1,5 @@
+import { kojoMentions } from "./kojo-mentions.js";
+import { MeterTrack, useReducedMotion } from "./ascii/AsciiEffects.js";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   createFishingGameState,
@@ -66,8 +68,15 @@ function previewDensity(shadows: readonly FishingShadow[], x: number, y: number)
 }
 
 function Meter({ label, value, max, danger = false }: { label: string; value: number; max: number; danger?: boolean }) {
-  const filled = Math.round(Math.max(0, Math.min(1, value / Math.max(1, max))) * 12);
-  return <div className={`fishing-meter${danger ? " fishing-meter--danger" : ""}`}><span>{label}</span><span className="fishing-meter__glyphs" aria-hidden="true">[{"=".repeat(filled)}{".".repeat(12 - filled)}]</span><b>{Math.ceil(value)} / {Math.ceil(max)}</b></div>;
+  return (
+    <div className={`fishing-meter${danger ? " fishing-meter--danger" : ""}`}>
+      <span>{label}</span>
+      <span className="fishing-meter__glyphs">
+        <MeterTrack fill01={value / Math.max(1, max)} cells={16} />
+      </span>
+      <b>{Math.ceil(value)} / {Math.ceil(max)}</b>
+    </div>
+  );
 }
 
 export type FishingCatchVisualKind = "fish" | "wood" | "creature" | "talisman" | "material" | "curio";
@@ -134,7 +143,11 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
   }
   const [game, setGame] = useState(() => createFishingGameState(viewSession));
   const [kojoReveal, setKojoReveal] = useState(0);
+  const reduced = useReducedMotion();
+  const reel = useRef(false);
+  const [lean, setLean] = useState(0);
   const gameRef = useRef(game);
+  const scenery = { night: state.time.hourOfDay < 6 || state.time.hourOfDay >= 18, reduced };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const keysRef = useRef(new Set<string>());
   const pointerAimRef = useRef<{ x: number; y: number }>();
@@ -158,7 +171,8 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
     : (viewSession.partner > 0 ? viewSession.kojoLines ?? [] : []);
   const kojoLength = authoredKojo.reduce((sum, entry) => sum + entry.text.length, 0);
   const priorBest = viewSession.catch.fish ? state.fishingGear?.bestSizes[viewSession.catch.fish.id] ?? 0 : 0;
-  const newRecord = viewSession.catch.sizeCm !== undefined && viewSession.catch.sizeCm > priorBest;
+  const previousBest = useRef(priorBest);
+  const newRecord = lastSessionRef.current && viewSession.catch.sizeCm !== undefined && viewSession.catch.sizeCm > previousBest.current;
 
   const leave = useCallback((outcome: "landed" | "escaped" | "snapped" | "aborted", immediate = false) => {
     finishFishing(outcome, gameRef.current.lineHealth);
@@ -179,25 +193,31 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
     const down = (event: KeyboardEvent) => {
       keysRef.current.add(event.code);
       if (["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyA", "KeyD", "KeyW", "KeyS", "Escape"].includes(event.code)) event.preventDefault();
-      if (event.code === "Escape") leave("aborted", true);
+      if (event.code === "Escape") {
+        if (settlement) commitAndLeave();
+        else leave("aborted", true);
+      }
     };
     const up = (event: KeyboardEvent) => keysRef.current.delete(event.code);
+    const release = () => { keysRef.current.clear(); reel.current = false; clearPointerDrag(); };
+    window.addEventListener("blur", release);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
-  }, [leave]);
+    return () => { window.removeEventListener("blur", release); window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+  }, [leave, settlement, commitAndLeave]);
 
   useEffect(() => {
-    if (game.phase !== "landed" || kojoLength === 0) return;
+    if (kojoLength === 0 || !["landed", "escaped", "snapped"].includes(game.phase)) return;
+    if (reduced) { setKojoReveal(kojoLength); return; }
     const timer = window.setInterval(() => setKojoReveal((value) => {
       if (value >= kojoLength) { window.clearInterval(timer); return value; }
       return Math.min(kojoLength, value + 1);
     }), 24);
     return () => window.clearInterval(timer);
-  }, [game.phase, kojoLength]);
+  }, [game.phase, kojoLength, reduced]);
 
   useEffect(() => {
-    if (canvasRef.current) draw(canvasRef.current, gameRef.current, viewSession.catch.sizeCm ?? 18, viewSession.spotName);
+    if (canvasRef.current) draw(canvasRef.current, gameRef.current, viewSession.catch.sizeCm ?? 18, viewSession.spotName, scenery);
     if (settlement) return; // settled — physics already finished; only render the card.
     let raf = 0;
     let previous = performance.now();
@@ -209,7 +229,7 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
       const keyActionHeld = keys.has("Space") || keys.has("Enter");
       const keyAction = keyActionHeld && !previousKeyActionRef.current;
       previousKeyActionRef.current = keyActionHeld;
-      const pointerDirection = pointerDirectionRef.current;
+      const pointerDirection = pointerDirectionRef.current || (gameRef.current.phase === "fighting" ? lean : 0);
       const action = actionQueuedRef.current || keyAction;
       actionQueuedRef.current = false;
       const input: FishingGameInput = {
@@ -219,6 +239,7 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
         up: keys.has("ArrowUp") || keys.has("KeyW"),
         down: keys.has("ArrowDown") || keys.has("KeyS"),
         action,
+        reel: reel.current || keys.has("Space"),
         ...(gameRef.current.phase === "casting" && pointerAimRef.current ? { aimX: pointerAimRef.current.x, aimY: pointerAimRef.current.y } : {}),
       };
       const next = stepFishingGame(gameRef.current, viewSession, input, dt).state;
@@ -227,13 +248,13 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
         previousUi = time;
         setGame(next);
       }
-      if (canvasRef.current) draw(canvasRef.current, next, viewSession.catch.sizeCm ?? 18, viewSession.spotName);
+      if (canvasRef.current) draw(canvasRef.current, next, viewSession.catch.sizeCm ?? 18, viewSession.spotName, scenery);
       if (!["landed", "escaped", "snapped"].includes(next.phase)) raf = requestAnimationFrame(tick);
     };
-    if (canvasRef.current) draw(canvasRef.current, gameRef.current, viewSession.catch.sizeCm ?? 18, viewSession.spotName);
+    if (canvasRef.current) draw(canvasRef.current, gameRef.current, viewSession.catch.sizeCm ?? 18, viewSession.spotName, scenery);
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [viewSession, settlement]);
+  }, [viewSession, settlement, reduced, lean]);
 
   // A finished session has no animation loop. Redraw its presentation on resize
   // without stepping physics or submitting another settlement.
@@ -242,13 +263,13 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
     if (!canvas) return;
     const redraw = () => {
       const snapshot = settlement ? { ...gameRef.current, phase: settlement.outcome === "landed" ? "landed" as const : settlement.outcome === "snapped" ? "snapped" as const : "escaped" as const } : gameRef.current;
-      draw(canvas, snapshot, viewSession.catch.sizeCm ?? 18, viewSession.spotName);
+      draw(canvas, snapshot, viewSession.catch.sizeCm ?? 18, viewSession.spotName, scenery);
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(redraw);
     observer?.observe(canvas);
     window.addEventListener("resize", redraw);
     return () => { observer?.disconnect(); window.removeEventListener("resize", redraw); };
-  }, [viewSession.catch.sizeCm, viewSession.spotName, settlement]);
+  }, [viewSession.catch.sizeCm, viewSession.spotName, settlement, reduced]);
 
   // Settlement-only render (fishingGame already cleared): jump the phase to
   // the terminal outcome so the kojo branch shows without a physics loop.
@@ -296,6 +317,10 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
 
   const movePointerDrag = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const drag = pointerDragRef.current;
+    if (!drag && gameRef.current.phase === "casting" && event.pointerType === "mouse") {
+      updatePointer(event.clientX, event.clientY);
+      return;
+    }
     if (!drag || drag.pointerId !== event.pointerId) return;
     event.preventDefault();
     if (drag.phase === "casting") updatePointer(event.clientX, event.clientY);
@@ -325,7 +350,7 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
       : game.phase === "hook"
         ? "点击或空格扬竿"
         : game.phase === "fighting"
-          ? "A / D 或 ← / → 跟随鱼的冲刺方向"
+          ? "点按或拖竿跟随鱼向 · 顺势强收更快，张力到 80 前松手"
           : "点击画面返回";
 
   const revealedKojo = useMemo(() => {
@@ -340,7 +365,7 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
   const handleTerminalClick = () => {
     if (!terminal) return;
     // Step 1 — reveal the kojo text one line at a time (eraTW 一文字一文字).
-    if (game.phase === "landed" && kojoReveal < kojoLength) { setKojoReveal(kojoLength); return; }
+    if (kojoReveal < kojoLength) { setKojoReveal(kojoLength); return; }
     if (game.phase !== "landed" && game.phase !== "escaped" && game.phase !== "snapped") return;
     // Step 2 — first click settles the catch (items, progression, source, and time)
     // and captures the per-outcome kojo branch into `fishingSettlement`. The
@@ -355,11 +380,12 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
     commitAndLeave();
   };
 
+  const kojoText = revealedKojo.length > 0 && <div className="fishing-result-kojo">{revealedKojo.map((entry, index) => <p key={`${entry.charaNum}-${index}`} style={{ color: kojoColor(entry.charaNum) }}><b>{state.charas[entry.charaNum]?.callName ?? ""}</b>{kojoMentions(entry.visibleText, state, entry.charaNum)}</p>)}</div>;
   return <main className={`era-fishing fishing-screen fishing-screen--${game.phase}`} data-testid="fishing-game" onClick={handleTerminalClick}>
     <header className="fishing-hud fishing-hud--top">
       <div className="fishing-hud__location"><h1>&gt; [垂钓] {viewSession.spotName}</h1></div>
       <div className="fishing-hud__phase"><strong>[ {phaseTitle(game.phase)} ]</strong></div>
-      <button className="era-fishing__button" type="button" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); leave("aborted", true); }}>[ 中止 <kbd>Esc</kbd> ]</button>
+      <button className="era-fishing__button" type="button" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); settlement ? commitAndLeave() : leave("aborted", true); }}>[ {settlement ? "返回" : "中止"} ]</button>
     </header>
     <aside className="fishing-gear-readout">
       <span>鱼竿　{rod.name}</span><span>鱼线　{line.name}</span>
@@ -374,8 +400,24 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
       {game.phase === "fighting" ? <>
         <Meter label="鱼的体力" value={game.fishStamina} max={game.fishMaxStamina} />
         <Meter label="鱼线耐久" value={game.lineHealth} max={viewSession.lineDurability} danger={game.lineHealth < viewSession.lineDurability * .28} />
-        <div className={`fishing-direction ${game.rodDirection === game.fishDirection ? "is-aligned" : "is-missed"}`}><span>鱼在冲刺</span><strong>{game.fishDirection < 0 ? "← 向左" : "向右 →"}</strong></div>
-      </> : <div className="fishing-signal"><span>{game.phase === "casting" ? "寻找一处好落点" : game.phase === "hook" ? "现在扬竿！" : terminal ? "本次垂钓结束" : "浮漂轻晃，静候水下的动静"}</span></div>}
+        <div className={`fishing-direction ${game.rodDirection === game.fishDirection ? "is-aligned" : "is-missed"}`}><span>{game.rodDirection === game.fishDirection ? "跟上了" : "鱼在冲刺"}</span><strong>{game.fishDirection < 0 ? "← 向左" : "向右 →"}</strong></div>
+      </> : <div className="fishing-signal"><span aria-live="polite">{game.phase === "casting" ? "寻找一处好落点" : game.phase === "hook" ? "现在扬竿！" : terminal ? "本次垂钓结束" : "浮漂轻晃，静候水下的动静"}</span>
+        {!terminal && <button className="era-fishing__button" type="button" onClick={() => { actionQueuedRef.current = true; }}>
+          [ {game.phase === "casting" ? "抛竿" : game.phase === "hook" ? "扬竿" : "重新选点"} ]
+        </button>}</div>}
+      {game.phase === "fighting" && <div className="fishing-pull">
+        {([-1, 1] as const).map(side => <button type="button" key={side} aria-pressed={lean === side}
+          className="era-fishing__button" onClick={() => setLean(n => n === side ? 0 : side)}>
+          {side < 0 ? "← 左竿" : "右竿 →"}
+        </button>)}
+        <Meter label="张力" value={game.tension} max={100} danger={game.tension >= 80} />
+        <button type="button" className="era-fishing__button" onPointerDown={e => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          reel.current = true;
+        }} onLostPointerCapture={() => { reel.current = false; }} onPointerUp={() => { reel.current = false; }}
+          onPointerCancel={() => { reel.current = false; }}>[ {game.tension >= 80 ? "松开减压" : "按住强收"} ]</button>
+      </div>}
+      {game.phase === "hook" && <Meter label="扬竿时机" value={Math.max(0, 100 - game.phaseMs * 100 / viewSession.hookWindowMs)} max={100} />}
       <p>{instruction}</p>
     </section>
     {terminal && <div className={`fishing-result fishing-result--${game.phase}`}>
@@ -384,9 +426,10 @@ export default function FishingGameScreen({ state }: { state: GameState }) {
         {viewSession.catch.sizeCm !== undefined && <strong>{viewSession.catch.sizeCm} <small>厘米</small></strong>}
         {newRecord && <em>* 新纪录</em>}
         {description && <p className="fishing-catch-card__description">{description}</p>}
-        {revealedKojo.length > 0 && <div className="fishing-result-kojo">{revealedKojo.map((entry, index) => <p key={`${entry.charaNum}-${index}`} style={{ color: kojoColor(entry.charaNum) }}><b>{state.charas[entry.charaNum]?.callName ?? ""}</b>{entry.visibleText}</p>)}</div>}
-        <footer><button className="era-fishing__button" type="button" onClick={event => { event.stopPropagation(); handleTerminalClick(); }}>[ {kojoReveal < kojoLength ? "显示全部" : "收下钓获"} ]</button><span>也可点击画面继续</span></footer>
-      </article> : <article className="era-fishing__dialog fishing-failed-card"><small>本次垂钓结束</small><h2>┌ {game.phase === "snapped" ? "鱼线断裂" : "鱼逃走了"} ┐</h2><button className="era-fishing__button" type="button" onClick={event => { event.stopPropagation(); handleTerminalClick(); }}>[ 返回水岸 ]</button></article>}
+        {kojoText}
+        <footer><button className="era-fishing__button" type="button" onClick={event => { event.stopPropagation(); handleTerminalClick(); }}>[ {kojoReveal < kojoLength ? "显示全部" : settlement ? "返回水岸" : "收下钓获"} ]</button><span>也可点击画面继续</span></footer>
+      </article> : <article className="era-fishing__dialog fishing-failed-card"><small>本次垂钓结束</small><h2>┌ {game.phase === "snapped" ? "鱼线断裂" : "鱼逃走了"} ┐</h2>
+        <p>{game.phase === "snapped" ? "跟着冲刺方向控竿，张力接近 80 时松开强收。" : "等浮漂下沉出现「！」，趁时机条耗尽前扬竿。"}</p>{kojoText}<button className="era-fishing__button" type="button" onClick={event => { event.stopPropagation(); handleTerminalClick(); }}>[ {kojoReveal < kojoLength ? "显示全部" : "返回水岸"} ]</button></article>}
     </div>}
   </main>;
 }

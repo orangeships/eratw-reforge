@@ -17,9 +17,8 @@
  *
  * **What this port handles:**
  *   0 思考 / 1 玩耍 / 2 吃饭 / 3 零食 / 4 扫除 / 5 运动训练 / 6 读书 /
- *   7 做饭 / 8 音乐 / 9 采集 / 10 钓鱼 / 12 放松 / 13 喝酒 / 14 购物 /
- *   16 落穴 / 17 堆雪 / 18 被炉. Types 11/15/19 stay fail-closed until
- *   alchemy, sermon-chain, and nesting settlement become authoritative.
+ *   7 做饭 / 8 音乐 / 9 采集 / 10 钓鱼 / 11 实验 / 12 放松 / 13 喝酒 /
+ *   14 购物 / 15 说教 / 16 落穴 / 17 堆雪 / 18 被炉 / 19 抱卵.
  *
  * **DEFERRED (within each arm):**
  *   - 充填率 / 蜂蜜 / 時間補正 tier branches in PRINTFORMW prose (no display).
@@ -33,7 +32,11 @@
  */
 
 import type { CharaSlot, GameState } from "../state/game-state.js";
-import { applySourceCheck } from "../command/source-check.js";
+import { allowOriginalEffects } from "../state/original-effects.js";
+import { setTflag, TFLAG_ID } from "../state/tflag.js";
+import { canContinueFreeAction, EIKI_CHARA } from "./free-action.js";
+import { applySourceCheck, settleSourcePalam } from "../command/source-check.js";
+import { payBaseCosts } from "../command/source-downbase.js";
 import { usableInstruments } from "../command/handlers/perform-music.js";
 import { presentNpcs } from "../scene/presence.js";
 import { drunken } from "../state/alcohol.js";
@@ -103,25 +106,25 @@ export function companionTimeCoef(elapsed: number): number {
 // DOWNBASE helpers (ERB convention: positive = drain, 1000 = MAXBASE cap)
 // ---------------------------------------------------------------------------
 
-function drainMasterBase(
-  next: GameState,
-  key: keyof typeof BASE_ID,
-  amount: number,
-): void {
-  const cur = next.master.state.BASE[BASE_ID[key]] ?? 0;
-  next.master.state.BASE[BASE_ID[key]] = Math.max(0, cur - amount);
-}
+type CompanionCost = readonly [stamina: number, will: number];
 
-function drainTargetBase(
-  next: GameState,
-  target: number,
-  key: keyof typeof BASE_ID,
-  amount: number,
-): void {
-  const t = next.charas[target];
-  if (!t) return;
-  const cur = t.state.BASE[BASE_ID[key]] ?? 0;
-  t.state.BASE[BASE_ID[key]] = Math.max(0, cur - amount);
+/** SOURCE_EXTRA:483 tests will before DOWNBASE; SOURCE_DOWNBASE:588 uses
+ * the full cost for fatigue even when a bar runs out. Let SOURCE_CHECK
+ * reconcile the original debit. AI retains the existing capped cost. */
+function payCompanionCosts(
+  state: GameState, slot: CharaSlot, co: number, master: CompanionCost, target?: CompanionCost,
+) {
+  const original = allowOriginalEffects(state);
+  function pay(owner: CharaSlot, [stamina, will]: CompanionCost) {
+    const costs = payBaseCosts(owner, { [BASE_ID.体力]: stamina * co, [BASE_ID.気力]: will * co });
+    if (!original) {
+      for (const id of [BASE_ID.体力, BASE_ID.気力]) {
+        if (costs[id]) owner.state.BASE[id] = Math.max(0, owner.state.BASE[id]!);
+      }
+    }
+    return costs;
+  }
+  return { master: pay(state.master, master), target: target && pay(slot, target) };
 }
 
 // ---------------------------------------------------------------------------
@@ -147,15 +150,15 @@ function settleThink(
   const ablMasterSpeech = next.master.state.ABL[ABL_ID.話術技能] ?? 0;
   const failed = (t.state.CFLAG[CFLAG_ID.信頼度] ?? 0) < 275 - ablChin * 25;
   const trustSeed = failed ? 0 : 1;
-  drainMasterBase(next, "気力", (failed ? 40 : 20) * co);
-  drainTargetBase(next, target, "気力", (failed ? 40 : 20) * co);
+  const cost: CompanionCost = [0, failed ? 40 : 20];
+  const prepaid = payCompanionCosts(next, t, co, cost, cost);
   applySourceCheck(next, target, failed ? {
     [SOURCE_ID.歓楽]: (50 + (ablChin + ablMasterSpeech) * 25) * co,
     [SOURCE_ID.受動]: (30 + (ablJuujun + ablMasterSpeech) * 15) * co,
   } : {
     [SOURCE_ID.歓楽]: (100 + (ablChin + ablMasterSpeech) * 50) * co,
     [SOURCE_ID.受動]: (60 + (ablJuujun + ablMasterSpeech) * 30) * co,
-  }, 0, trustSeed);
+  }, 0, trustSeed, prepaid);
   next.master.state.EXP[EXP_ID.会話経験] = (next.master.state.EXP[EXP_ID.会話経験] ?? 0) + 1;
   return { trustSeed, outcome: failed ? "failed" : "understood" };
 }
@@ -173,10 +176,7 @@ function settlePlay(
 ): { trustSeed: number; outcome: "big" | "ok" | "miss" } {
   const t = next.charas[target];
   if (!t) return { trustSeed: 0, outcome: "ok" };
-  drainMasterBase(next, "体力", 40 * co);
-  drainMasterBase(next, "気力", 40 * co);
-  drainTargetBase(next, target, "体力", 20 * co);
-  drainTargetBase(next, target, "気力", 20 * co);
+  const prepaid = payCompanionCosts(next, t, co, [40, 40], [20, 20]);
   const favor = favorCoeff(t.state.CFLAG[CFLAG_ID.好感度] ?? 0);
   const ablChin = t.state.ABL[ABL_ID.親密] ?? 0;
   const ablJuujun = t.state.ABL[ABL_ID.従順] ?? 0;
@@ -210,7 +210,7 @@ function settlePlay(
       [SOURCE_ID.征服]: (100 + ablSadism * 100) * co,
     };
   }
-  applySourceCheck(next, target, source, 0, trustSeed);
+  applySourceCheck(next, target, source, 0, trustSeed, prepaid);
   return { trustSeed, outcome };
 }
 
@@ -295,10 +295,7 @@ function settleClean(
 ): { trustSeed: number } {
   const t = next.charas[target];
   if (!t) return { trustSeed: 0 };
-  drainMasterBase(next, "体力", 20 * co);
-  drainMasterBase(next, "気力", 40 * co);
-  drainTargetBase(next, target, "体力", 10 * co);
-  drainTargetBase(next, target, "気力", 20 * co);
+  const prepaid = payCompanionCosts(next, t, co, [20, 40], [10, 20]);
   const ablJuujun = t.state.ABL[ABL_ID.従順] ?? 0;
   const ablClean = next.master.state.ABL[ABL_ID.清扫技能] ?? 0;
   // YOGORE reduction: ERB `YOGORE = MAX(YOGORE - 100*経過時間/5, 0)`.
@@ -315,7 +312,7 @@ function settleClean(
   const source: Record<number, number> = {
     [SOURCE_ID.歓楽]: (100 + (ablJuujun + ablClean) * 50) * co,
   };
-  applySourceCheck(next, target, source, 0, 2);
+  applySourceCheck(next, target, source, 0, 2, prepaid);
   next.master.state.EXP[EXP_ID.清掃経験] = (next.master.state.EXP[EXP_ID.清掃経験] ?? 0) + 1;
   t.state.EXP[EXP_ID.清掃経験] = (t.state.EXP[EXP_ID.清掃経験] ?? 0) + 1;
   return { trustSeed: 2 };
@@ -332,10 +329,7 @@ function settleTrain(
 ): { trustSeed: number } {
   const t = next.charas[target];
   if (!t) return { trustSeed: 0 };
-  drainMasterBase(next, "体力", 40 * co);
-  drainMasterBase(next, "気力", 40 * co);
-  drainTargetBase(next, target, "体力", 20 * co);
-  drainTargetBase(next, target, "気力", 20 * co);
+  const prepaid = payCompanionCosts(next, t, co, [40, 40], [20, 20]);
   const ablChin = t.state.ABL[ABL_ID.親密] ?? 0;
   const ablJuujun = t.state.ABL[ABL_ID.従順] ?? 0;
   const ablSadism = t.state.ABL[ABL_ID.施虐属性] ?? 0;
@@ -346,7 +340,7 @@ function settleTrain(
     [SOURCE_ID.受動]: (100 + (ablJuujun + ablBattleM) * 50) * co,
     [SOURCE_ID.征服]: (100 + (ablSadism + ablBattleT) * 100) * co,
   };
-  applySourceCheck(next, target, source, 0, 2);
+  applySourceCheck(next, target, source, 0, 2, prepaid);
   next.master.state.EXP[EXP_ID.戦闘経験] = (next.master.state.EXP[EXP_ID.戦闘経験] ?? 0) + 1;
   return { trustSeed: 2 };
 }
@@ -371,13 +365,12 @@ function settleRead(
   // so "> 30 remaining" = "still mid-read" = failure.
   const tooEarly = remaining > 30;
   if (tooEarly) {
-    drainMasterBase(next, "気力", 40 * co);
+    const prepaid = payCompanionCosts(next, t, co, [0, 40]);
     const source: Record<number, number> = { [SOURCE_ID.反感]: 50 };
-    applySourceCheck(next, target, source, 0, 0);
+    applySourceCheck(next, target, source, 0, 0, prepaid);
     return { trustSeed: 0, outcome: "tooEarly" };
   }
-  drainMasterBase(next, "気力", 20 * co);
-  drainTargetBase(next, target, "気力", 20 * co);
+  const prepaid = payCompanionCosts(next, t, co, [0, 20], [0, 20]);
   const ablChin = t.state.ABL[ABL_ID.親密] ?? 0;
   const ablJuujun = t.state.ABL[ABL_ID.従順] ?? 0;
   const ablEdu = next.master.state.ABL[ABL_ID.教養] ?? 0;
@@ -385,7 +378,7 @@ function settleRead(
     [SOURCE_ID.歓楽]: (100 + (ablChin + ablEdu) * 50) * co,
     [SOURCE_ID.受動]: (100 + (ablJuujun + ablEdu) * 50) * co,
   };
-  applySourceCheck(next, target, source, 0, 1);
+  applySourceCheck(next, target, source, 0, 1, prepaid);
   next.master.state.EXP[EXP_ID.会話経験] = (next.master.state.EXP[EXP_ID.会話経験] ?? 0) + 1;
   next.master.state.EXP[EXP_ID.学習経験] = (next.master.state.EXP[EXP_ID.学習経験] ?? 0) + 1;
   return { trustSeed: 1, outcome: "read" };
@@ -402,10 +395,7 @@ function settleGather(
 ): { trustSeed: number } {
   const t = next.charas[target];
   if (!t) return { trustSeed: 0 };
-  drainMasterBase(next, "体力", 20 * co);
-  drainMasterBase(next, "気力", 40 * co);
-  drainTargetBase(next, target, "体力", 10 * co);
-  drainTargetBase(next, target, "気力", 20 * co);
+  const prepaid = payCompanionCosts(next, t, co, [20, 40], [10, 20]);
   const ablChin = t.state.ABL[ABL_ID.親密] ?? 0;
   const ablJuujun = t.state.ABL[ABL_ID.従順] ?? 0;
   // 採集Lv is a master talent, not an ABL. We read it as a 0/1 boolean
@@ -415,7 +405,7 @@ function settleGather(
     [SOURCE_ID.歓楽]: (150 + (ablChin + gatherTalent) * 50) * co,
     [SOURCE_ID.受動]: (100 + (ablJuujun + gatherTalent) * 50) * co,
   };
-  applySourceCheck(next, target, source, 0, 1);
+  applySourceCheck(next, target, source, 0, 1, prepaid);
   next.master.state.EXP[EXP_ID.採集経験] = (next.master.state.EXP[EXP_ID.採集経験] ?? 0) + 1;
   return { trustSeed: 1 };
 }
@@ -431,26 +421,21 @@ function settleMusic(
   const musicSkill = next.master.state.ABL[ABL_ID.音楽技能] ?? 0;
   const intimacy = t.state.ABL[ABL_ID.親密] ?? 0;
   if (usableInstruments(next).length === 0) {
-    drainMasterBase(next, "気力", 20 * co);
-    drainTargetBase(next, target, "体力", 10 * co);
-    drainTargetBase(next, target, "気力", 20 * co);
+    const prepaid = payCompanionCosts(next, t, co, [0, 20], [10, 20]);
     applySourceCheck(next, target, {
       [SOURCE_ID.歓楽]: (50 + (intimacy + musicSkill) * 10) * co,
-    });
+    }, 0, 0, prepaid);
     return { trustSeed: 0, outcome: "listen" };
   }
 
-  drainMasterBase(next, "体力", 40 * co);
-  drainMasterBase(next, "気力", 40 * co);
-  drainTargetBase(next, target, "体力", 20 * co);
-  drainTargetBase(next, target, "気力", 20 * co);
+  const prepaid = payCompanionCosts(next, t, co, [40, 40], [20, 20]);
   const roll = rng.int(10 + musicSkill);
   const outcome = roll === 0 ? "miss" : roll <= 9 ? "ok" : "big";
   const outcomeValue = outcome === "miss" ? -1 : outcome === "big" ? 1 : 0;
   const trustSeed = outcome === "miss" ? 0 : outcome === "big" ? 2 : 1;
   applySourceCheck(next, target, {
     [SOURCE_ID.歓楽]: ((150 + 50 * outcomeValue) + (intimacy + musicSkill) * (50 + 30 * outcomeValue)) * co,
-  }, 0, trustSeed);
+  }, 0, trustSeed, prepaid);
 
   // FREE_ACT_8 gives the same music SOURCE to every other responsive NPC
   // at the room. `SHIRAHU` is represented by the modern awake/sober/healthy
@@ -458,12 +443,14 @@ function settleMusic(
   for (const listener of presentNpcs(next, next.master.location)) {
     if (listener.charaNum === target) continue;
     if ((listener.state.CFLAG[CFLAG_ID.睡眠] ?? 0) !== 0) continue;
+    if ((listener.state.CFLAG[CFLAG_ID.陪睡中] ?? 0) !== 0) continue;
     if ((listener.state.CFLAG[CFLAG_ID.衰弱] ?? 0) !== 0) continue;
     if ((listener.state.TCVAR[TCVAR_ID.泥酔] ?? 0) !== 0) continue;
     const listenerIntimacy = listener.state.ABL[ABL_ID.親密] ?? 0;
-    applySourceCheck(next, listener.charaNum, {
+    // SOURCE.ERB:1246–1252 credits FAVOR / TRUST only to TARGET.
+    settleSourcePalam(next, listener, next.master, {
       [SOURCE_ID.歓楽]: ((150 + 50 * outcomeValue) + (listenerIntimacy + musicSkill) * (50 + 30 * outcomeValue)) * co,
-    }, 0, trustSeed);
+    }, { secondary: true });
   }
   next.master.state.EXP[EXP_ID.演奏経験] = (next.master.state.EXP[EXP_ID.演奏経験] ?? 0) + 1;
   return { trustSeed, outcome };
@@ -475,22 +462,17 @@ function settleFishing(next: GameState, target: number, co: number): { trustSeed
   const fishingLevel = next.master.state.TALENT[TALENT_ID.釣りLv] ?? 0;
   const hasRod = (next.items?.[37] ?? 0) > 0;
   if (!hasRod) {
-    drainMasterBase(next, "気力", 50 * co);
-    drainTargetBase(next, target, "体力", 10 * co);
-    drainTargetBase(next, target, "気力", 20 * co);
+    const prepaid = payCompanionCosts(next, t, co, [0, 50], [10, 20]);
     applySourceCheck(next, target, {
       [SOURCE_ID.歓楽]: (50 + ((t.state.ABL[ABL_ID.親密] ?? 0) + fishingLevel) * 25) * co,
-    });
+    }, 0, 0, prepaid);
     return { trustSeed: 0, hasRod };
   }
-  drainMasterBase(next, "体力", 20 * co);
-  drainMasterBase(next, "気力", 40 * co);
-  drainTargetBase(next, target, "体力", 10 * co);
-  drainTargetBase(next, target, "気力", 20 * co);
+  const prepaid = payCompanionCosts(next, t, co, [20, 40], [10, 20]);
   applySourceCheck(next, target, {
     [SOURCE_ID.歓楽]: (150 + ((t.state.ABL[ABL_ID.親密] ?? 0) + fishingLevel) * 50) * co,
     [SOURCE_ID.受動]: (100 + ((t.state.ABL[ABL_ID.従順] ?? 0) + fishingLevel) * 50) * co,
-  }, 0, 1);
+  }, 0, 1, prepaid);
   next.master.state.EXP[EXP_ID.釣り経験] = (next.master.state.EXP[EXP_ID.釣り経験] ?? 0) + 1;
   return { trustSeed: 1, hasRod };
 }
@@ -504,14 +486,13 @@ function settleDrink(
   const t = next.charas[target];
   if (!t) return { trustSeed: 0 };
   const tolerance = t.state.TALENT[TALENT_ID.酒耐性] ?? 0;
-  drainMasterBase(next, "体力", 20 * co);
-  drainMasterBase(next, "気力", 10 * co);
+  const prepaid = payCompanionCosts(next, t, co, [20, 10]);
   drunken(next, 0, Math.max(50 + tolerance, 51), rng);
   applySourceCheck(next, target, {
     [SOURCE_ID.歓楽]: (150 + ((t.state.ABL[ABL_ID.親密] ?? 0) + tolerance) * 50) * co,
     [SOURCE_ID.受動]: (100 + ((t.state.ABL[ABL_ID.従順] ?? 0) + tolerance) * 50) * co,
     [SOURCE_ID.征服]: (100 + ((t.state.ABL[ABL_ID.施虐属性] ?? 0) + tolerance) * 50) * co,
-  }, 0, 1);
+  }, 0, 1, prepaid);
   return { trustSeed: 1 };
 }
 
@@ -521,9 +502,47 @@ export function companionActionAvailable(state: GameState, target: number): bool
   const action = state.freeActions?.[target];
   const slot = state.charas[target];
   if (!action || !slot || !companionActionName(action.type, action.remainingMinutes, slot)) return false;
+  if (action.remainingMinutes <= 0) return false;
+  if (action.type === 11 || action.type === 15 || action.type === 19) {
+    return slot.location === state.master.location && canContinueFreeAction(state, slot, action);
+  }
   if (action.type !== 16) return true;
   const pitfall = state.freeActionMeta?.pitfall;
   return !!pitfall && pitfall.dayIndex === state.time.dayIndex && pitfall.location === slot.location && pitfall.records?.[target] !== undefined;
+}
+
+/** FREE_ACT_11. The NPC's ordinary completion XP belongs to WorldScheduler. */
+function settleExperiment(next: GameState, t: CharaSlot, co: number): void {
+  const skill = next.master.state.TALENT[TALENT_ID.調合Lv] ?? 0;
+  const prepaid = payCompanionCosts(next, t, co, [20, 40], [10, 20]);
+  applySourceCheck(next, t.charaNum, {
+    [SOURCE_ID.歓楽]: (150 + ((t.state.ABL[ABL_ID.親密] ?? 0) + skill) * 50) * co,
+    [SOURCE_ID.受動]: (100 + ((t.state.ABL[ABL_ID.従順] ?? 0) + skill) * 50) * co,
+  }, 0, 1, prepaid);
+  const exp = next.master.state.EXP;
+  exp[EXP_ID.調合経験] = (exp[EXP_ID.調合経験] ?? 0) + 1;
+}
+
+/** FREE_ACT_15. The speaker and the listener can be the same command target
+ * only when the player directly joins Eiki. Never award her twice. */
+function settleSermon(next: GameState, t: CharaSlot, co: number, noticed: boolean): void {
+  const speaker = next.charas[EIKI_CHARA]!;
+  const coefficient = favorCoeff(t.state.CFLAG[CFLAG_ID.好感度] ?? 0);
+  const prepaid = payCompanionCosts(next, t, co, [0, noticed ? 170 : 20], t.charaNum === EIKI_CHARA ? undefined : [0, 10]);
+  const speakerSource = {
+    [SOURCE_ID.歓楽]: (100 + ((speaker.state.ABL[ABL_ID.親密] ?? 0) + coefficient) * 40) * co,
+    [SOURCE_ID.征服]: (60 + (speaker.state.ABL[ABL_ID.施虐属性] ?? 0) * 60) * co,
+  };
+  const targetSource: Record<number, number> = noticed ? {} : {
+    [SOURCE_ID.歓楽]: (50 + ((t.state.ABL[ABL_ID.親密] ?? 0) + coefficient) * 30) * co,
+    [SOURCE_ID.征服]: (20 + (t.state.ABL[ABL_ID.施虐属性] ?? 0) * 50) * co,
+  };
+  if (t.charaNum !== EIKI_CHARA) {
+    const points = ((noticed ? 30 : 20) + ((t.state.ABL[ABL_ID.従順] ?? 0) + coefficient) * (noticed ? 50 : 20)) * co;
+    targetSource[SOURCE_ID.受動] = targetSource[SOURCE_ID.屈従] = points;
+  }
+  if (noticed && t.charaNum !== EIKI_CHARA) settleSourcePalam(next, speaker, next.master, speakerSource, { secondary: true });
+  applySourceCheck(next, t.charaNum, noticed && t.charaNum === EIKI_CHARA ? speakerSource : targetSource, 0, 0, prepaid);
 }
 
 function settlePitfall(next: GameState, target: number, co: number): { trustSeed: number; victim: boolean } | null {
@@ -555,14 +574,11 @@ function settleCook(
   const t = next.charas[target];
   if (!t) return { trustSeed: 0, outcome: "helped" };
   if (remaining <= 30) return settleMeal(next, target, remaining, co);
-  drainMasterBase(next, "体力", 20 * co);
-  drainMasterBase(next, "気力", 20 * co);
-  drainTargetBase(next, target, "体力", 10 * co);
-  drainTargetBase(next, target, "気力", 10 * co);
+  const prepaid = payCompanionCosts(next, t, co, [20, 20], [10, 10]);
   const source = {
     [SOURCE_ID.歓楽]: (100 + ((t.state.ABL[ABL_ID.従順] ?? 0) + (next.master.state.ABL[ABL_ID.料理技能] ?? 0)) * 50) * co,
   };
-  applySourceCheck(next, target, source, 0, 1);
+  applySourceCheck(next, target, source, 0, 1, prepaid);
   next.master.state.EXP[EXP_ID.料理経験] = (next.master.state.EXP[EXP_ID.料理経験] ?? 0) + 1;
   return { trustSeed: 1, outcome: "helped" };
 }
@@ -585,30 +601,24 @@ function settleRelax(next: GameState, target: number, co: number): { trustSeed: 
 function settleShop(next: GameState, target: number, co: number): { trustSeed: number } {
   const t = next.charas[target];
   if (!t) return { trustSeed: 0 };
-  drainMasterBase(next, "体力", 20 * co);
-  drainMasterBase(next, "気力", 20 * co);
-  drainTargetBase(next, target, "体力", 10 * co);
-  drainTargetBase(next, target, "気力", 10 * co);
+  const prepaid = payCompanionCosts(next, t, co, [20, 20], [10, 10]);
   const favor = favorCoeff(t.state.CFLAG[CFLAG_ID.好感度] ?? 0);
   applySourceCheck(next, target, {
     [SOURCE_ID.歓楽]: (200 + ((t.state.ABL[ABL_ID.従順] ?? 0) + favor) * 50) * co,
-  }, 0, 1);
+  }, 0, 1, prepaid);
   return { trustSeed: 1 };
 }
 
 function settleSnow(next: GameState, target: number, co: number): { trustSeed: number } {
   const t = next.charas[target];
   if (!t) return { trustSeed: 0 };
-  drainMasterBase(next, "体力", 40 * co);
-  drainMasterBase(next, "気力", 40 * co);
-  drainTargetBase(next, target, "体力", 20 * co);
-  drainTargetBase(next, target, "気力", 20 * co);
+  const prepaid = payCompanionCosts(next, t, co, [40, 40], [20, 20]);
   const favor = favorCoeff(t.state.CFLAG[CFLAG_ID.好感度] ?? 0);
   applySourceCheck(next, target, {
     [SOURCE_ID.歓楽]: (150 + ((t.state.ABL[ABL_ID.親密] ?? 0) + favor) * 50) * co,
     [SOURCE_ID.受動]: (100 + ((t.state.ABL[ABL_ID.従順] ?? 0) + favor) * 50) * co,
     [SOURCE_ID.征服]: (100 + (t.state.ABL[ABL_ID.施虐属性] ?? 0) * 100) * co,
-  }, 0, 1);
+  }, 0, 1, prepaid);
   return { trustSeed: 1 };
 }
 
@@ -656,6 +666,10 @@ export function runCompanionSettle(
   // the action's original total.
   const elapsed = companionElapsedMinutes(next, target);
   const co = companionTimeCoef(elapsed);
+  if ((fa.type === 11 || fa.type === 15 || fa.type === 19) && !companionActionAvailable(next, target)) {
+    return { text: "这项自由行动已经结束了。", ok: false, completed: false,
+      remainingAfter: fa.remainingMinutes, elapsedMinutes: 0, actionName: null };
+  }
 
   let text: string;
   let trustSeed: number;
@@ -744,6 +758,32 @@ export function runCompanionSettle(
       text = r.hasRod ? "在旁边一起钓起了鱼。" : "没有鱼竿，只好在旁边看着对方钓鱼。";
       break;
     }
+    case 11: {
+      if (allowOriginalEffects(next)) settleExperiment(next, t, co);
+      trustSeed = 1;
+      text = ["实验结束时，对方露出了满意的表情。", "你没能弄明白这套实验的原理。", "处理危险物品实在很累人。"][rng.int(3)]!;
+      break;
+    }
+    case 15: {
+      const noticed = rng.int(6) === 0;
+      setTflag(next, TFLAG_ID.SELECTCOM的分岐, noticed ? 1 : 0);
+      if (allowOriginalEffects(next)) settleSermon(next, t, co, noticed);
+      trustSeed = 0;
+      text = noticed ? "映姬注意到了旁听的你，连你也被说教了一通。"
+        : ["你也跟着听了起来，不知道什么时候才会结束。", "你悄悄松了口气，还好没轮到自己。", "你听得有些同情被说教的人了。"][rng.int(3)]!;
+      break;
+    }
+    case 19: {
+      if (allowOriginalEffects(next)) {
+        const amount = ((t.state.ABL[ABL_ID.親密] ?? 0) + 1) * co;
+        applySourceCheck(next, target, { [SOURCE_ID.歓楽]: amount * 15, [SOURCE_ID.情愛]: amount * 10 });
+        const flags = t.state.CFLAG;
+        flags[CFLAG_ID.胎児愛情値] = (flags[CFLAG_ID.胎児愛情値] ?? 0) + Math.max(1, Math.trunc(co / 2));
+      }
+      trustSeed = 0;
+      text = "你们小心地把蛋宝宝捂暖了。";
+      break;
+    }
     case 12:
     case 18: {
       const r = settleRelax(next, target, co);
@@ -811,6 +851,9 @@ export function runCompanionSettle(
   return {
     text: fa.type === 0
       ? `你询问了${targetName}正在思考的事情。${text}`
+      : fa.type === 15 ? text
+      : fa.type === 19 ? `你和${targetName}坐在一起。${text}`
+      : fa.type === 11 ? `你帮${targetName}做了实验。${text}`
       : `陪${targetName}${label}。${text}`,
     ok,
     completed,
@@ -845,12 +888,15 @@ const COMPANION_ACTION_NAMES: Readonly<Record<number, string>> = {
   8: "进行伴奏",
   9: "一起采集",
   10: "一起钓鱼",
+  11: "帮忙做实验",
   12: "一起放松",
   13: "陪同喝酒",
   14: "一起购物",
+  15: "去看看情况",
   16: "去看看情况",
   17: "一起堆雪",
   18: "在被炉里放松",
+  19: "一起温暖蛋宝宝",
 };
 
 /**

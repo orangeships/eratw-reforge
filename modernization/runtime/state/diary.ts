@@ -183,6 +183,9 @@ export function pickPageSetting(
   if (max <= 0 || pageNum <= 0) return { state, slot: 0 };
   const current = state.diaryPageSet?.[charaNum] ?? {};
   for (let slot = 1; slot <= max; slot++) {
+    if (current[slot] === pageNum) return { state, slot };
+  }
+  for (let slot = 1; slot <= max; slot++) {
     if (!current[slot]) {
       return {
         state: {
@@ -197,6 +200,41 @@ export function pickPageSetting(
     }
   }
   return { state, slot: 0 }; // all slots filled — no-op
+}
+
+export interface DiaryPageRef {
+  slot: number;
+  page: number;
+  unread: boolean;
+}
+
+/** CHARA_DIARY_COM indexes only status 1/3 pages. A nightly (2) page
+ * belongs to AFTERTRAIN. Old saves may have unlocked pages with no slot.
+ * Assign deterministic display indices to those without modifying the save. */
+export function readableDiaryPages(state: Readonly<GameState>, owner: number): DiaryPageRef[] {
+  const flags = state.diaryFlags?.[owner] ?? {};
+  const reserved = state.diaryPageSet?.[owner] ?? {};
+  const max = readMaxDiaryPage(state, owner);
+  const valid = (n: number) => Number.isSafeInteger(n) && n > 0 && (!max || n <= max);
+  const pages: DiaryPageRef[] = [];
+  const seen = new Set<number>();
+  const readable = (page: number) => valid(page) && !seen.has(page) && (flags[page] === 1 || flags[page] === 3);
+  for (const slot of Object.keys(reserved).map(Number).filter(valid).sort((a, b) => a - b)) {
+    const page = reserved[slot]!;
+    if (!readable(page)) continue;
+    pages.push({ page, slot, unread: flags[page] === 3 });
+    seen.add(page);
+  }
+  let slot = 1;
+  for (const page of Object.keys(flags).map(Number).sort((a, b) => a - b)) {
+    if (!readable(page)) continue;
+    while (reserved[slot]) slot++;
+    if (!valid(slot)) break;
+    pages.push({ page, slot, unread: flags[page] === 3 });
+    seen.add(page);
+    slot++;
+  }
+  return pages.sort((a, b) => a.slot - b.slot);
 }
 
 /**

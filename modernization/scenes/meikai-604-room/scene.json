@@ -1,0 +1,38 @@
+{
+  "id": "meikai-604-room",
+  "location": "彼岸:彼岸",
+  "displayName": "彼岸 彼岸",
+  "intro": "彼岸:彼岸。",
+  "exits": [
+    {
+      "commandNo": 60013,
+      "toLocation": "彼岸:賽の河原",
+      "label": "前往 賽の河原"
+    },
+    {
+      "commandNo": 60014,
+      "toLocation": "彼岸:積石塚",
+      "label": "前往 積石塚"
+    },
+    {
+      "commandNo": 60015,
+      "toLocation": "是非曲直厅:是非曲直庁大堂",
+      "label": "前往 是非曲直庁大堂"
+    },
+    {
+      "commandNo": 60016,
+      "toLocation": "白玉楼:冥界の門",
+      "label": "前往 冥界の門"
+    },
+    {
+      "commandNo": 60017,
+      "toLocation": "畜生界:異界の関所",
+      "label": "前往 異界の関所"
+    },
+    {
+      "commandNo": 60018,
+      "toLocation": "彼岸:地獄",
+      "label": "前往 地獄"
+    }
+  ]
+}

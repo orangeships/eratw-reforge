@@ -53,6 +53,8 @@ export type KojoPrintForm =
 
 /** A single line of dialogue text from a PRINT/PRINTFORM* line. */
 export interface KojoLine {
+  /** HPH_PRINT over a dynamic LOCALS buffer. Applied only after interpolation. */
+  hph?: true;
   /** Cleaned text with `%CALLNAME:*%` and friends already substituted
    *  by `substitute.ts`. The caller may still see `[UNKNOWN:...]`
    *  tokens for things the substitute module doesn't know. */
@@ -136,12 +138,15 @@ export type KojoStringValue =
  */
 export type StringTemplatePart =
   | { kind: "literal"; text: string }
+  | { kind: "string-conditional"; predicate: KojoPredicate; yes: readonly StringTemplatePart[]; no: readonly StringTemplatePart[] }
   /** `%CALLNAME:MASTER%` / `%CALLNAME:TARGET%` / `%CALLNAME:N%` / `%CALLNAME:[[name]]%`. */
   | { kind: "callname"; scope: string }
+  | { kind: "master-name"; observer: number }
   /** `%NAME:MASTER%` / `%NAME:TARGET%` / `%NAME:N%`. */
   | { kind: "name"; scope: string }
   /** `%LOCALS%` / `%LOCALS:N%` — reads the resolved real-string mirror. */
   | { kind: "locals"; index: number }
+  | { kind: "locals-at-result"; index: number }
   /** `%RESULTS%` / `%RESULTS:N%` — reads KojoVM/host string results. */
   | { kind: "results"; index: number }
   /** `%ARGS%` / `%ARGS:N%` — reads the KojoResolveContext `stringArgs`. */
@@ -149,7 +154,7 @@ export type StringTemplatePart =
   /** `%NAME(args)%` — generic upper-case function/format call. Resolved
    *  via `text-renderer.ts::evaluateCommonFormatter` (single-source for
    *  the formatter table). */
-  | { kind: "formatter"; name: string; args: readonly string[] };
+  | { kind: "formatter"; name: string; args: readonly string[]; source?: string };
 
 export type KojoValue =
   | { kind: "number"; value: number }
@@ -175,6 +180,8 @@ export type KojoValue =
   | { kind: "named_string_local"; name: string }
   /** A function-scoped numeric variable explicitly declared through #DIM. */
   | { kind: "named_local"; name: string }
+  | { kind: "eiki_diary"; field: number; numeric: boolean }
+  | { kind: "indirect_local"; index: KojoValue }
   | { kind: "named_array"; name: string; index: KojoValue }
   | { kind: "subject"; scope: "TARGET" | "MASTER" }
   | { kind: "subject_alias"; name: string }
@@ -198,6 +205,8 @@ export type KojoValue =
   | { kind: "string_literal"; value: string }
   /** The string-valued ARGS/ARGS:N binding used by authored check hooks. */
   | { kind: "string_arg"; index: number }
+  | { kind: "civil_time" }
+  | { kind: "linked-function"; node: KojoNode }
   | { kind: "state"; field: "money" | "main_map" | "casino_chips" }
   | { kind: "room_owner" }
   | { kind: "line-count" }
@@ -266,7 +275,10 @@ export type KojoValue =
   | {
       kind: "authored_state_helper";
       name: "stellaris_falldown_k98" | "k78_excessive_stature_gap" | "k78_basic_condition_in_mating" |
-        "k111_fukigen" | "k111_junko_kurashi" | "moon_watch_point" | "k17_grt" |
+        "k111_fukigen" | "k111_junko_kurashi" | "moon_watch_point" | "k17_grt" | "k17_grt_ex" | "k17_rt_fg" | "k17_anger" |
+        "k17_percent" | "k17_lower_rand" | "k17_max_rand" | "k17_range_rand" | "k17_friend" | "k17_friend_here" |
+        "k17_friend_room" | "k17_targets_id" | "k17_posnum" | "k17_check_stop" | "k17_random_event" |
+        "k17_lucky" | "k17_abl_rank" |
         "k70_suzunaan" | "get_map_replacement";
       args: KojoValue[];
     }
@@ -283,6 +295,8 @@ export type KojoValue =
       groups: Array<{ spec: string; condition: KojoPredicate }>;
     }
   | { kind: "palam_level"; level: number }
+  | { kind: "level_threshold"; table: "EXP" | "PALAM"; index: KojoValue }
+  | { kind: "level_of"; table: "EXP" | "PALAM"; amount: KojoValue; cap: KojoValue }
   | { kind: "rand"; max: number }
   | { kind: "get_bit"; value: KojoValue; bit: KojoValue }
   | { kind: "map_id"; value: KojoValue }
@@ -337,6 +351,13 @@ export type KojoValue =
   | { kind: "at_home"; subject: KojoValue }
   | { kind: "date_now"; mapId: KojoValue }
   | { kind: "target_count" }
+  | { kind: "alice_read_index" }
+  | { kind: "suika_setting"; key: "MOMO_LOOPS_MARK_OF_SUIKA" | "MOMO_UPDATE_MARK_OF_SUIKA" }
+  | { kind: "npc_affinity"; from: number; to: number | "LOCAL" }
+  | { kind: "room_target"; index: KojoValue }
+  | { kind: "cstr"; subject: KojoValue; key: string }
+  | { kind: "gift_field"; subject: KojoValue; record: "todayIdx" | "latestIdx" | "favoriteIdx";
+      field: "count" | "score" | "day" | "area" | "adject" | "main" }
   /** Upstream CHARANUM, normalized to the highest valid character id. */
   | { kind: "chara_count" }
   | {
@@ -364,6 +385,7 @@ export interface KojoEffectTarget {
   ns: "CFLAG" | "TFLAG" | "TCVAR" | "EXP" | "MARK" | "ABL" | "TALENT" | "BASE" | "MAXBASE" | "DOWNBASE" | "PALAM" | "FLAG" | "MONEY" | "ITEM" | "JUEL" | "EX" | "EQUIP" | "STAIN" | "TEQUIP" | "CUP" | "CDOWN" | "SOURCE" | "NOWEX" | "TIME" | "DIARY" | "MAX_DIARY_PAGE" | "PAGESET";
   scope: KojoVarScope;
   id: number;
+  dynamicId?: KojoValue;
 }
 
 export interface KojoStringEffectTarget {
@@ -373,6 +395,7 @@ export interface KojoStringEffectTarget {
 }
 
 export type KojoEffect =
+  | { kind: "personal-success"; helper: "mokou" | "koishi" | "koishi-scene"; line: number }
   | { kind: "set"; target: KojoEffectTarget; value: KojoValue; line: number }
   | { kind: "add"; target: KojoEffectTarget; value: KojoValue; line: number }
   | { kind: "or"; target: KojoEffectTarget; value: KojoValue; line: number }
@@ -382,8 +405,17 @@ export type KojoEffect =
   | { kind: "mod"; target: KojoEffectTarget; value: KojoValue; line: number }
   | { kind: "set-bit"; target: KojoEffectTarget; bit: KojoValue; line: number }
   | { kind: "clear-bit"; target: KojoEffectTarget; bit: KojoValue; line: number }
-  | { kind: "display-name"; observer: number; subject: number; value: string | KojoStringValue; line: number }
+  | { kind: "display-name"; observer: number; subject: number; append?: true; value: string | KojoStringValue; line: number }
   | { kind: "string-set"; target: KojoStringEffectTarget; value: KojoStringValue; line: number }
+  | { kind: "kagerou-visit"; accepted: boolean; line: number }
+  | { kind: "kagerou-retrieve"; line: number }
+  | { kind: "eiki-collection"; action: "hold" | "lecture" | "deliver"; line: number }
+  | { kind: "orin-collection"; line: number }
+  | { kind: "alice-read-reset"; line: number }
+  | { kind: "suika-setting"; key: "MOMO_LOOPS_MARK_OF_SUIKA" | "MOMO_UPDATE_MARK_OF_SUIKA"; value: KojoValue; line: number }
+  | { kind: "npc-affinity"; from: number; to: number | "LOCAL"; value: number; line: number }
+  | { kind: "alice-voice"; args: readonly KojoValue[]; line: number }
+  | { kind: "eiki-diary"; page: number; manual: boolean; line: number }
   | { kind: "fish-ledger"; field: "count" | "record"; fishId: KojoValue; op: "set" | "add"; value: KojoValue; line: number };
 
 /** A predicate guarding an IF arm. Faithful subset of the boolean
@@ -515,11 +547,13 @@ export interface KojoArm {
  *                `BREAK`/`CONTINUE` control nodes.
  */
 export type KojoNode =
+  | { type: "call"; name: string; line: number; bindings: import("../../runtime/kojo/types.js").KojoCallBinding[]; body: KojoNode }
   | { type: "lines"; lines: KojoLine[] }
-  | { type: "seq"; children: KojoNode[] }
+  | { type: "seq"; children: KojoNode[]; labels?: Record<string, number>; frame?: { numbers: string[]; strings: string[]; revision?: string } }
+  | { type: "goto"; label: string; line: number }
   | { type: "if"; arms: KojoArm[] }
   | { type: "rand"; cases: KojoNode[] }
-  | { type: "select"; selector: KojoValue; cases: KojoSelectCase[]; defaultCase: KojoNode | null; line: number }
+  | { type: "select"; selector: KojoValue; stringSelector?: boolean; cases: KojoSelectCase[]; defaultCase: KojoNode | null; line: number }
   | { type: "choice"; options: KojoChoiceOption[]; line: number }
   | { type: "input"; inputMode: "number" | "string"; values?: readonly (number | string)[]; options: KojoInputOption[]; line: number }
   | { type: "for"; target: KojoLocalTarget; start: KojoValue; end: KojoValue; step: KojoValue; body: KojoNode; line: number }
@@ -527,9 +561,9 @@ export type KojoNode =
   | { type: "while"; predicate: KojoPredicate; body: KojoNode; line: number; doWhile?: boolean }
   | { type: "break" }
   | { type: "continue" }
-  | { type: "local-set"; target: KojoLocalTarget; op: "set" | "add" | "divide"; value: KojoValue; line: number }
+  | { type: "local-set"; target: KojoLocalTarget; clearArray?: true; op: "set" | "add" | "divide"; value: KojoValue; line: number }
   | { type: "result-set"; index: number; op: "set" | "add"; value: KojoValue; line: number }
-  | { type: "return"; value: KojoValue; line: number }
+  | { type: "return"; value: KojoValue; extra?: KojoValue[]; line: number }
   /** Static lowering of the upstream CHARA_DIARY_PAGESETTING helper. */
   | { type: "diary-page-setting"; chara: KojoValue; page: KojoValue; line: number }
   | { type: "effect"; effect: KojoEffect }
@@ -541,12 +575,16 @@ export type KojoLocalTarget =
   | { kind: "named"; name: string }
   | { kind: "named-index"; name: string; index: KojoValue }
   | { kind: "string-slot"; index: number }
+  | { kind: "string-result"; index: number }
   | { kind: "named-string"; name: string };
 
 /** One selectable option of a `choice` node. `value` = the `PRINTBUTTON`
  *  value string that its `CASE "value"` branches on; `label` is shown to
  *  the player; `body` is the branch emitted when picked. */
 export interface KojoChoiceOption {
+  /** ASK_M evaluates the availability expression once in the caller. */
+  enabledWhen?: KojoValue;
+  disabled?: boolean;
   label: string;
   value: string;
   body: KojoNode;

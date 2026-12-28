@@ -22,6 +22,7 @@ import {
 import { getTflag, TFLAG_ID } from "../../state/tflag.js";
 import { isOtokoGirai, liftedConsentJudgement } from "../../state/attitude.js";
 import { relationOf } from "../../world/relation.js";
+import { activeGarden, isIncenseValid } from "../../state/incense.js";
 
 export interface EndureOptions {
   /** The upstream SELECTCOM value active at the reverse-entry probe. */
@@ -79,20 +80,8 @@ function consentJudgement(
 function isHeat(state: Readonly<GameState>, target: CharaSlot): boolean {
   return (
     value(target.state.TCVAR, TCVAR_ID.催情薬) !== 0 ||
-    value(target.state.TCVAR, TCVAR_ID.発情) !== 0
+    value(target.state.TCVAR, TCVAR_ID.発情) !== 0 || activeGarden(state, target)
   );
-}
-
-function isIncenseValid(
-  state: Readonly<GameState>,
-  target: CharaSlot,
-): boolean {
-  if (target.charaNum === state.master.charaNum) return false;
-  if (target.location !== state.master.location) return false;
-  if (getTflag(state, TFLAG_ID.仙香玉兎) <= 0) return false;
-  if (present(target.state.TALENT, TALENT_ID.人形)) return false;
-  if (present(target.state.TALENT, TALENT_ID.薬毒耐性)) return false;
-  return true;
 }
 
 function isShirahu(state: Readonly<GameState>, target: CharaSlot): boolean {
@@ -349,7 +338,7 @@ export function computeMultipleReverseScore(
       if (otherId === targetId) continue;
       const other = state.charas[otherId];
       if (!other || value(other.state.CFLAG, CFLAG_ID.同室) !== 1) continue;
-      const relation = relationOf(targetId, otherId);
+      const relation = relationOf(targetId, otherId, state);
       compatibility += relation === 0 ? 100 : relation;
     }
     compatibility = Math.trunc(compatibility / (targetIds.length - 1));

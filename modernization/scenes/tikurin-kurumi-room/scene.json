@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-kurumi-room",
+  "location": "夢幻館:胡桃私室",
+  "displayName": "夢幻館 胡桃私室",
+  "intro": "胡桃的私人房间，散落着少女的小物件。",
+  "exits": [
+    {
+      "commandNo": 14134,
+      "toLocation": "夢幻館:玄関",
+      "label": "前往 玄関"
+    }
+  ]
+}

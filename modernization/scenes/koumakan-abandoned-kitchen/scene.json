@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-abandoned-kitchen",
+  "location": "廃洋館:廃洋館・廚房",
+  "displayName": "廃洋館 廃洋館・廚房",
+  "intro": "废洋馆的厨房，锈迹斑斑的炉灶和厨具。",
+  "exits": [
+    {
+      "commandNo": 13079,
+      "toLocation": "廃洋館:廃洋館・大廳",
+      "label": "前往 廃洋館・大廳"
+    }
+  ]
+}

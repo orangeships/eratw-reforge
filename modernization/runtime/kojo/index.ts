@@ -39,8 +39,11 @@ export type {
 export {
   resolveKojoNode,
   resolveKojoNodeDetailed,
+  resolveEventNode,
   resolveKojoFunctionDetailed,
   resolveKojoNodeWithChoices,
+  resolveMinigameKojoNode,
+  resolveDanmakuKojoNode,
   hasActionableKojoNode,
 } from "./static-router.js";
 export { applyKojoEffects } from "./effects.js";
@@ -60,7 +63,7 @@ export {
   type RebellionMarkLevel,
 } from "./mark-kojo.js";
 export { palamKojoKey } from "./palam-kojo.js";
-export { iraiKojoSelectorKeys, mergeIraiKojoResolutions } from "./irai-kojo.js";
+export { iraiKojoSelectorKeys, mergeIraiKojoResolutions, resolveIraiNodeDetailed } from "./irai-kojo.js";
 export { isKojoAiFallbackEligible } from "./ai-fallback.js";
 export {
   createNativeDialogueRouter,

@@ -12,7 +12,7 @@ import {
   type PortraitVariantPack,
 } from "./portrait-expression.js";
 import { portraitKindOf, type PortraitKind } from "../../../modernization/runtime/state/portrait-kind.js";
-import { portraitVariantOf } from "../../../modernization/runtime/state/portrait-variant.js";
+import { effectivePortraitCharaNum, portraitVariantOf } from "../../../modernization/runtime/state/portrait-variant.js";
 import type { GameState } from "../../../modernization/runtime/state/game-state.js";
 
 /**
@@ -43,7 +43,7 @@ export function currentOutfitToken(
   charaNum: number,
   ctx: OutfitContext = buildOutfitContext(state, charaNum),
 ): string | undefined {
-  const table = BY_CHARA.get(charaNum);
+  const table = BY_CHARA.get(effectivePortraitCharaNum(state, charaNum));
   if (!table) return undefined;
   return outfitTokenOf(table, ctx);
 }
@@ -82,11 +82,12 @@ export function portraitWithOutfit(
   dimension: PortraitImageSource | undefined,
   naked: boolean,
   kind?: PortraitKind,
+  variant = portraitVariantOf(state, charaNum),
 ): PortraitImageSource | undefined {
-  if (!source || !dimension) return dimension;
-  const token = currentOutfitToken(state, charaNum);
+  if (!source || !dimension || !BY_CHARA.has(effectivePortraitCharaNum(state, charaNum))) return dimension;
+  const token = currentOutfitToken(state, charaNum, buildOutfitContext(state, charaNum, kind, variant));
   if (!token) return dimension;
-  const pack = activePack(source, portraitVariantOf(state, charaNum));
+  const pack = activePack(source, variant);
   const outfit = portraitForOutfitInPack(
     source,
     pack,

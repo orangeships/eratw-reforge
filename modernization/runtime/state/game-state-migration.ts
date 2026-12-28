@@ -1,7 +1,22 @@
+import { normalizeChildActivity } from "./child-activity.js";
+import { readDateConfession } from "./date-confession.js";
+import { validKojoProgress } from "./kojo-progress.js";
+import { validAffinityPair } from "../world/relation.js";
+import { lifeOutcomes, type LifeOutcome } from "../world/life-history.js";
+import { syncCommissionTargets } from "./commission.js";
+import { pendingShrineBanquet, scheduleFlags, venueRoomId } from "../world/banquet.js";
 import { normalizeMemoryArchive } from "../agent/memory-archive.js";
+import { normalizeWorldMemoryQueue } from "../agent/world-memory.js";
+import { normalizePrivateAccess, normalizePrivateDoorVisit } from "../world/private-door-state.js";
+import { normalizeLifePlay } from "../play/persistence.js";
 import { backfillStoryBackgrounds } from "../story/background.js";
 import { normalizeNarrativeHooks } from "../story/dialogue-hook.js";
 import { normalizeStorylets } from "../story/storylet-runtime.js";
+import { restorePersonalPlans } from "../world/personal-plans.js";
+import { normalizeSceneTraces } from "../world/scene-traces.js";
+import { bugDefFor, MUSHI_MAX_CAGE, type CaughtBug } from "./bug-catching.js";
+import { huntingCritter, huntingSpot, isHuntingTrapItem, HUNTING_TRAP_TYPES, type HuntingTrap } from "./hunting.js";
+import { coopSpecies, coopFeed, COOP_CAPACITY, type CoopAnimal } from "./chicken-coop.js";
 import {
   cloneGameState,
   emptyCharaSlotState,
@@ -49,6 +64,8 @@ import {
   type WorkRuntimeEntry,
   type WorkRuntimeState,
 } from "./game-state.js";
+import { initializeShrineSupplies } from "../world/shrine-supplies.js";
+import { restoreNpcItems } from "./npc-items.js";
 import type { StoryProgram } from "../story/types.js";
 import { normalizeParkedStoryProgram, reconcileNarrativeState } from "../story/reconciliation.js";
 import { recoverPrematurelyMissedNarrativeWindows } from "../story/legacy-window-recovery.js";
@@ -56,7 +73,9 @@ import type { StoryProgramV2 } from "../story/types.js";
 import { isStoryProgram } from "../story/validator.js";
 import { normalizeNarrativeEvents, normalizeNarrativeSituationSession, normalizeStoryArcs, normalizeStoryTemplateFavorites } from "../story/persistence.js";
 import { isObservationEvent } from "../../schemas/validator.js";
-import type { BattleInput, DanmakuBattleSession } from "./danmaku-game.js";
+import { isRealtimeDanmakuTarget, patternForTarget, type BattleInput, type DanmakuBattleSession } from "./danmaku-game.js";
+import { isDanmakuPhase } from "./danmaku-progress.js";
+import { danmakuAssist, isDanmakuTimeAssist, isGipsLevel, type DanmakuLoadout } from "./danmaku-loadout.js";
 import type { FishingGameSession } from "./fishing-game.js";
 import { defaultFishingGear, FISHING_LINES, FISHING_RODS, type FishingGearState, type FishingLineId, type FishingRodId } from "./fishing.js";
 import {
@@ -74,6 +93,7 @@ import {
 } from "./stone-contest-physics.js";
 import {
   clearTflag,
+  getTflag,
   setTflag,
   TFLAG_ID,
   tflagLifecycle,
@@ -107,6 +127,8 @@ import {
 import {
   isAcceptedExperience,
   pruneAcceptedExperiences,
+  reportedObservationPayload,
+  validateObservationAncestry,
   type AcceptedExperience,
 } from "../experience.js";
 import { ensureRinnosuke } from "../world/dynamic-characters.js";
@@ -124,7 +146,12 @@ function normalizeAcceptedExperiences(value: unknown): AcceptedExperience[] {
     for (const sourceId of candidate.sourceIds) sourceIds.add(sourceId);
     accepted.push(candidate);
   }
-  return pruneAcceptedExperiences(accepted);
+  const checked = accepted.filter(candidate => validateObservationAncestry(accepted, candidate, true).length === 0);
+  const rejected = new Set(accepted.filter(candidate => !checked.includes(candidate)).map(candidate => candidate.id));
+  return pruneAcceptedExperiences(checked.filter(candidate => {
+    const report = reportedObservationPayload(candidate);
+    return !report || !rejected.has(report.parentId);
+  }));
 }
 
 /**
@@ -155,7 +182,21 @@ import { normalizeRelationshipLedger } from "../ai-state/relationship.js";
 // entries remain historical records and never schedule another diary.
 // Version 43 adds published story-interaction evidence and optional Arc progress.
 // Older saves start without inferred dialogue outcomes or reconstructed evidence.
-export const GAME_STATE_SCHEMA_VERSION = 43;
+// Version 44 adds optional room traces. Old saves have no generated scenery.
+// Version 45 preserves independent NPC catches without changing the player's cage.
+// Version 46 adds optional dialogue commitments and their bounded outcome history.
+// Version 47 distinguishes an announced personal meeting from the player's confirmed agreement.
+// Version 48 preserves scoped observations and provenance for bounded NPC reports.
+// Version 49 adds the persistent hunting traps and capture ledger.
+// Version 50 retains accepted world evidence until its per-character archive is committed.
+// Version 51 preserves captive animals, queued feed and egg stocks.
+// Version 52 persists optional private-door gameplay, credentials and resumable door visits.
+// Version 54 preserves bounded private activity windows and their interruption receipts.
+// Version 57 preserves the permanent frozen-earth fragment's recovery remainder and an explicitly forced weather region.
+// Version 60 stores each NPC’s consumables and gathered materials separately.
+// Version 61 seeds Hakurei residents once and preserves individual supply dates.
+// Version 62 retains an unanswered return-trip confession without staged effects.
+export const GAME_STATE_SCHEMA_VERSION = 62;
 
 const LEGACY_HAKUREI_HOME = "神社:自室";
 const DEFAULT_HAKUREI_HOME = "神社:倉庫";
@@ -288,6 +329,22 @@ function normalizeSlot(
   };
 }
 
+function normalizeKojoAffinities(input: unknown): GameState["kojoAffinities"] {
+  if (!isRecord(input)) return undefined;
+  const result: NonNullable<GameState["kojoAffinities"]> = {};
+  for (const [key, row] of Object.entries(input)) {
+    const from = Number(key);
+    if (String(from) !== key || !isRecord(row)) continue;
+    for (const [peer, value] of Object.entries(row)) {
+      const to = Number(peer);
+      if (String(to) !== peer || !validAffinityPair(from, to) ||
+          typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 200) continue;
+      (result[from] ??= {})[to] = value;
+    }
+  }
+  return Object.keys(result).length ? result : undefined;
+}
+
 function normalizeKojoMemory(value: unknown): Record<number, KojoMemory> {
   if (!isRecord(value)) return {};
   const out: Record<number, KojoMemory> = {};
@@ -306,7 +363,13 @@ function normalizeKojoMemory(value: unknown): Record<number, KojoMemory> {
         if (seen) once[key] = true;
       }
     }
-    out[charaNum] = { firstTime, once };
+    const memory: KojoMemory = { firstTime, once };
+    if (isRecord(rawMemory.progress)) {
+      for (const [key, v] of Object.entries(rawMemory.progress)) {
+        if (validKojoProgress(charaNum, key, v)) (memory.progress ??= {})[key] = v;
+      }
+    }
+    out[charaNum] = memory;
   }
   return out;
 }
@@ -372,13 +435,18 @@ function normalizeDailyEventSession(value: unknown): DailyEventSession | undefin
     "ev20-head-visit": ["visit-choice"],
     "ev5-oppai": ["oppai-choice", "oppai-futanari-choice", "oppai-target", "oppai-correction"],
     "ev23-visit-sales": ["sales-appearance", "sales-listen", "sales-offer", "sales-bargain", "sales-use", "sales-return", "sales-intimate", "sales-intimate-payment"],
+    "daily-life": ["life-choice"],
+    "kagerou-visit": ["visit-dialogue"],
     "daily-kojo": ["kojo-choice"],
   };
   if (typeof value.kind !== "string" || !phaseByKind[value.kind]?.includes(String(value.phase)) ||
     typeof value.eventDay !== "number" || !Number.isFinite(value.eventDay) ||
     typeof value.sleepSeed !== "number" || !Number.isFinite(value.sleepSeed)) return undefined;
   const kind = value.kind as DailyEventSession["kind"];
-  const eventId = kind === "ev20-head-visit" ? 20
+  if (kind === "daily-life" && ![8, 10, 12, 13, 22].includes(Number(value.eventId))) return undefined;
+  if (kind === "kagerou-visit" && value.eventId !== 28 && value.eventId !== 29) return undefined;
+  const eventId = kind === "daily-life" || kind === "kagerou-visit" ? Number(value.eventId) as DailyEventSession["eventId"]
+    : kind === "ev20-head-visit" ? 20
     : kind === "ev5-oppai" ? 5
       : kind === "ev23-visit-sales" ? 23
         : kind === "daily-kojo" && (value.eventId === 2 || value.eventId === 4) ? value.eventId
@@ -393,7 +461,13 @@ function normalizeDailyEventSession(value: unknown): DailyEventSession | undefin
     eventId,
     eventDay: Math.trunc(value.eventDay),
     sleepSeed: Math.trunc(value.sleepSeed),
+    ...(typeof value.originalNight === "boolean" ? { originalNight: value.originalNight } : {}),
+    ...(typeof value.dailyEventDraw === "number" && (value.dailyEventDraw | 0) === value.dailyEventDraw
+      ? { dailyEventDraw: value.dailyEventDraw } : {}),
     phase,
+    ...(Array.isArray(value.drawOrder) && value.drawOrder.length === 40 && new Set(value.drawOrder).size === 40
+      && value.drawOrder.every((n) => Number.isInteger(n) && n >= 0 && n < 40)
+      ? { drawOrder: [...value.drawOrder] } : {}),
     ...(data && Object.keys(data).length > 0 ? { data } : {}),
     ...(prompt ? { prompt } : {}),
   };
@@ -538,7 +612,7 @@ function normalizeLockedDoorPause(
 
 function normalizeWalkSession(
   value: unknown,
-  charas: Readonly<Record<number, CharaSlot>>,
+  state: Readonly<GameState>,
 ): WalkSession | null | undefined {
   if (value === null || value === undefined) return value === null ? null : undefined;
   if (!isRecord(value) || !Array.isArray(value.remaining) || value.remaining.length > MAX_WALK_REMAINING_ROOMS) {
@@ -552,11 +626,15 @@ function normalizeWalkSession(
     return undefined;
   }
 
-  const encounter = normalizeWalkEncounter(value.encounter, charas);
-  const lockedDoor = normalizeLockedDoorPause(value.lockedDoor, charas);
+  const encounter = normalizeWalkEncounter(value.encounter, state.charas);
+  const lockedDoor = normalizeLockedDoorPause(value.lockedDoor, state.charas);
+  const privateDoor = normalizePrivateDoorVisit(value.privateDoor, state);
   const hasEncounterInput = value.encounter !== null && value.encounter !== undefined;
   const hasLockedDoorInput = value.lockedDoor !== null && value.lockedDoor !== undefined;
-  if (hasEncounterInput === hasLockedDoorInput || (hasEncounterInput && !encounter) || (hasLockedDoorInput && !lockedDoor)) {
+  const hasPrivateDoorInput = value.privateDoor !== null && value.privateDoor !== undefined;
+  if (Number(hasEncounterInput) + Number(hasLockedDoorInput) + Number(hasPrivateDoorInput) !== 1
+    || (hasEncounterInput && !encounter) || (hasLockedDoorInput && !lockedDoor)
+    || (hasPrivateDoorInput && (!privateDoor || privateDoor.location !== dest || privateDoor.from !== prevLocation || remaining.length !== 0))) {
     return undefined;
   }
   return {
@@ -564,12 +642,16 @@ function normalizeWalkSession(
     dest,
     stepsTaken,
     prevLocation,
-    ...(encounter ? { encounter } : { lockedDoor: lockedDoor! }),
+    ...(encounter ? { encounter } : privateDoor ? { privateDoor } : { lockedDoor: lockedDoor! }),
   };
 }
 
 function isTrainingMode(value: unknown): value is TrainingMode {
   return value === "h" || value === "partner-led" || value === "time-stop";
+}
+
+function isTrainingEndReason(value: unknown): value is TrainingSummary["reason"] {
+  return value === "exit-command" || value === "target-changed" || value === "manual" || value === "exhaustion";
 }
 
 function normalizeTrainingCommandRecord(
@@ -665,7 +747,7 @@ function normalizeTrainingSummary(value: unknown, state: Readonly<GameState>): T
   if (value === null || value === undefined) return value === null ? null : undefined;
   if (
     !isRecord(value) || !isTrainingMode(value.mode) ||
-    value.reason !== "exit-command" && value.reason !== "target-changed" && value.reason !== "manual"
+    !isTrainingEndReason(value.reason)
   ) return undefined;
   const target = nonnegativeInteger(value.target);
   const startedAtTick = nonnegativeInteger(value.startedAtTick);
@@ -788,10 +870,7 @@ function normalizeHSettlementReceipt(value: unknown): HSettlementReceipt | undef
     }
     if (typeof value.session.exited !== "boolean" || typeof value.session.started !== "boolean") return undefined;
     const reason = value.session.exitReason;
-    if (
-      reason !== null &&
-      reason !== "exit-command" && reason !== "target-changed" && reason !== "manual"
-    ) return undefined;
+    if (reason !== null && !isTrainingEndReason(reason)) return undefined;
     session = {
       target,
       mode: value.session.mode,
@@ -933,7 +1012,7 @@ function normalizeMobGirlMemorySession(
 
 function normalizeOutingChoiceSession(value: unknown, warnings: string[] = []): OutingChoiceSession | null {
   if (!isRecord(value)) { warnings.push("discarded invalid outing-choice session"); return null; }
-  const validEvents = [2, 3, 5, 6, 7] as const;
+  const validEvents = [1, 2, 3, 5, 6, 7] as const;
   const eventId = value.eventId;
   if (typeof eventId !== "number" || !(validEvents as readonly number[]).includes(eventId)) {
     warnings.push("discarded outing-choice session with invalid eventId");
@@ -950,8 +1029,15 @@ function normalizeOutingChoiceSession(value: unknown, warnings: string[] = []): 
     warnings.push("discarded outing-choice session with malformed prompt");
     return null;
   }
+  if (eventId === 1 && (!Number.isInteger(value.rngSeed) || !Array.isArray(value.duelMoves)
+    || value.duelMoves.length > 4 || !value.duelMoves.every((move, i) =>
+      Number.isInteger(move) && [1, 2, 3].includes(move - i * 10)))) {
+    warnings.push("discarded invalid duel session");
+    return null;
+  }
   return {
     kind: "outing-choice",
+    ...(eventId === 1 ? { duelMoves: value.duelMoves as number[] } : {}),
     eventId: eventId as OutingChoiceSession["eventId"],
     channel,
     startedAtTick,
@@ -964,7 +1050,7 @@ function normalizeOutingChoiceSession(value: unknown, warnings: string[] = []): 
 
 function normalizeOutingChoiceResultSession(value: unknown, warnings: string[] = []): OutingChoiceResultSession | null {
   if (!isRecord(value)) { warnings.push("discarded invalid outing-choice-result session"); return null; }
-  const validEvents = [2, 3, 5, 6, 7] as const;
+  const validEvents = [1, 2, 3, 5, 6, 7] as const;
   if (typeof value.eventId !== "number" || !(validEvents as readonly number[]).includes(value.eventId)) {
     warnings.push("discarded outing-choice-result session with invalid eventId");
     return null;
@@ -1143,6 +1229,9 @@ function normalizeWorldEvents(value: unknown, warnings: string[]): WorldEventIns
       forcedEndTick: Math.trunc(finiteNumber(item.forcedEndTick, 0)),
       phase: item.phase as BanquetEventInstance["phase"], participants: nums(item.participants),
       hosts: nums(item.hosts), guests: nums(item.guests), excluded: nums(item.excluded),
+      ...(item.templateId === 1 && Array.isArray(item.additionalInvitees) && {
+        additionalInvitees: [...new Set(nums(item.additionalInvitees).filter(id => id > 0 && id < 1000))],
+      }),
       workRemaining: numberRecord(item.workRemaining), cleanupRemaining: numberRecord(item.cleanupRemaining),
       initialScale: Math.max(0, Math.trunc(finiteNumber(item.initialScale, 0))),
       finalScale: Math.max(0, Math.trunc(finiteNumber(item.finalScale, 0))),
@@ -1223,18 +1312,9 @@ function reprojectDateMirrors(state: GameState): void {
 }
 
 function reprojectBanquetMirrors(state: GameState): void {
-  const venueRoomId = (venue: string): number => venue.includes("中央広場") ? 202 : venue.includes("小料理屋") ? 218 : venue.includes("走廊") ? 409 : venue.includes("庭") ? 11 : venue.includes("境内") ? 2 : venue.includes("本殿の裏") ? 20 : venue.includes("分社") ? 21 : venue.includes("居間") ? 9 : 0;
   const active = (state.worldEvents ?? []).find((event): event is BanquetEventInstance => event.kind === "banquet" && !["resolved", "cancelled"].includes(event.phase));
   if (active) {
-    state.flagStore[30] = active.templateId;
-    state.flagStore[31] = active.initialScale;
-    state.flagStore[32] = venueRoomId(active.venue);
-    state.flagStore[33] = active.scheduledStartTick % 1440;
-    state.flagStore[34] = Math.floor(active.scheduledStartTick / 1440);
-    state.flagStore[35] = active.participants.length;
-    state.flagStore[36] = 0;
-    state.flagStore[38] = Math.floor(active.forcedEndTick / 1440);
-    state.flagStore[39] = active.forcedEndTick % 1440;
+    scheduleFlags(state, active);
   } else {
     for (const id of [30, 31, 32, 33, 34, 35, 36, 38, 39]) state.flagStore[id] = 0;
   }
@@ -1290,6 +1370,9 @@ function reprojectBanquetMirrors(state: GameState): void {
       const slot = state.charas[id];
       if (!slot) continue;
       const host = instance.hosts.includes(id);
+      if (slot.state.CFLAG[CFLAG_ID.同行] || slot.state.CFLAG[CFLAG_ID.职种] === JOB_ID.酔いつぶれる) continue;
+      if (!prep && !cleanup && instance.workRemaining[id] === 0 && slot.state.CFLAG[CFLAG_ID.职种] !== JOB_ID.宴会参加) continue;
+      if (cleanup && !host && slot.state.CFLAG[CFLAG_ID.职种] !== JOB_ID.宴会参加) continue;
       if (prep && !host) {
         clearStaleProjection(slot);
         continue;
@@ -1301,14 +1384,19 @@ function reprojectBanquetMirrors(state: GameState): void {
         clearStaleProjection(slot, false);
         continue;
       }
+      const wasPreparing = slot.state.CFLAG[CFLAG_ID.职种] === JOB_ID.宴会準備;
       const sleeping = (slot.state.CFLAG[CFLAG_ID.睡眠] ?? 0) !== 0;
       if (sleeping && !prep && !cleanup) clearStaleProjection(slot);
       slot.state.CFLAG[CFLAG_ID.宴会参加] = sleeping ? 0 : host ? 2 : 1;
       slot.state.CFLAG[CFLAG_ID.职种] = cleanup ? JOB_ID.宴会片づけ : prep ? JOB_ID.宴会準備 : JOB_ID.宴会参加;
       slot.state.CFLAG[CFLAG_ID.职场] = venueRoomId(instance.venue);
       slot.state.CFLAG[CFLAG_ID.行动] = 5;
-      slot.state.BASE[BASE_ID.仕事量] = cleanup ? (instance.cleanupRemaining[id] ?? 0) : prep ? (instance.workRemaining[id] ?? 0) : (instance.workRemaining[id] ?? 0);
-      slot.state.MAXBASE[BASE_ID.仕事量] = cleanup ? Math.max(...Object.values(instance.cleanupRemaining), 0) : Math.max(...Object.values(instance.workRemaining), 0);
+      const prepWork = Math.min(Math.floor(instance.initialScale / 3), 2400);
+      const remaining = cleanup ? (instance.cleanupRemaining[id] ?? 0)
+        : prep ? (wasPreparing ? Math.min(slot.state.BASE[BASE_ID.仕事量] ?? prepWork, prepWork) : prepWork) : (instance.workRemaining[id] ?? 0);
+      slot.state.BASE[BASE_ID.仕事量] = remaining;
+      slot.state.MAXBASE[BASE_ID.仕事量] = cleanup ? Math.min(Math.floor(instance.initialScale / 6), 1200)
+        : prep ? prepWork : Math.max(slot.state.MAXBASE[BASE_ID.仕事量] ?? 0, remaining);
       instance.originLocations ??= {};
       instance.originRoomIds ??= {};
       if (!(id in instance.originLocations)) instance.originLocations[id] = slot.location;
@@ -1482,6 +1570,18 @@ function normalizeCommissionState(value: unknown): CommissionState | undefined {
       }
       if (typeof rawSlot.itemId === "number" && Number.isFinite(rawSlot.itemId)) slot.itemId = Math.trunc(rawSlot.itemId);
       if (typeof rawSlot.itemQty === "number" && Number.isFinite(rawSlot.itemQty)) slot.itemQty = Math.max(0, Math.trunc(rawSlot.itemQty));
+      // Old saves mislabeled bamboo shoots (629) as wood (610). Repair the
+      // requirement, never convert a player's inventory.
+      if (slot.kind === "common" && slot.localId === 14 && slot.itemId === 629) slot.itemId = 610;
+      if (slot.kind === "common" && slot.localId === 17 && typeof rawSlot.tasteRequest === "string") {
+        slot.tasteRequest = rawSlot.tasteRequest;
+      }
+      const request = rawSlot.dishRequest;
+      if (slot.kind === "common" && slot.localId === 18 && isRecord(request) &&
+          typeof request.name === "string" && request.name && Number.isInteger(request.no) && typeof request.isSp === "boolean") {
+        slot.dishRequest = { no: Number(request.no), name: request.name, isSp: request.isSp };
+      }
+      if (slot.kind === "common" && [17, 18].includes(slot.localId) && rawSlot.bonus === true) slot.bonus = true;
       slots.push(slot);
     }
   }
@@ -1700,7 +1800,9 @@ function normalizeChildren(value: unknown, charas: Readonly<Record<number, Chara
       const birthdayDay = Math.trunc(finiteNumber(raw.birthdayDay, -1));
       if (id <= 0 || seen.has(id) || father < 0 || (father !== 0 && !charas[father]) || (sex !== 1 && sex !== 2) || birthdayDay < 0 || typeof raw.name !== "string" || raw.name.length === 0) continue;
       seen.add(id);
-      children.push({ id, mother, father, sex, name: raw.name, birthdayDay, love: Math.trunc(finiteNumber(raw.love, 0)), independent: raw.independent === true });
+      const activity = normalizeChildActivity(raw.activity);
+      children.push({ id, mother, father, sex, name: raw.name, birthdayDay, love: Math.trunc(finiteNumber(raw.love, 0)),
+        independent: raw.independent === true, ...(activity && { activity }) });
     }
     if (children.length > 0) out[mother] = children.sort((a, b) => a.id - b.id);
   }
@@ -1715,7 +1817,7 @@ function normalizeWorkRuntime(value: unknown, dayIndex: number): WorkRuntimeStat
   for (const rawEntry of value.entries) {
     if (!isRecord(rawEntry) || typeof rawEntry.entryKey !== "string" ||
         typeof rawEntry.location !== "string" ||
-        !["ready", "active", "completed"].includes(String(rawEntry.status))) continue;
+        !["ready", "active", "paused", "completed"].includes(String(rawEntry.status))) continue;
     const numbers = ["charaNum", "jobType", "startMin", "endMin", "workRoomId", "workload", "wage", "noHelp", "giftId"] as const;
     if (!numbers.every((key) => typeof rawEntry[key] === "number" && Number.isFinite(rawEntry[key]))) continue;
     const noHelp = Math.trunc(rawEntry.noHelp as number);
@@ -1741,18 +1843,54 @@ function normalizeWorkRuntime(value: unknown, dayIndex: number): WorkRuntimeStat
 function normalizeBattleInput(value: unknown): BattleInput | null {
   if (!isRecord(value)) return null;
   if (!["up", "down", "left", "right", "focus"].every((key) => typeof value[key] === "boolean")) return null;
-  return { up: value.up as boolean, down: value.down as boolean, left: value.left as boolean, right: value.right as boolean, focus: value.focus as boolean };
+  return { up: value.up as boolean, down: value.down as boolean, left: value.left as boolean, right: value.right as boolean, focus: value.focus as boolean, ...(value.burst === true ? { burst: true } : {}) };
+}
+
+function normalizeDanmakuProgress(value: unknown): NonNullable<GameState["danmakuBestPhase"]> {
+  const best: NonNullable<GameState["danmakuBestPhase"]> = {};
+  if (isRecord(value)) {
+    for (const [key, phase] of Object.entries(value)) {
+      if (String(Number(key)) === key && isRealtimeDanmakuTarget(Number(key)) && isDanmakuPhase(phase)) {
+        best[Number(key)] = phase;
+      }
+    }
+  }
+  return best;
 }
 
 function normalizeDanmakuBattle(value: unknown): DanmakuBattleSession | null {
   if (!isRecord(value) || !isRecord(value.config)) return null;
   const config = value.config;
   if ((value.commandNo !== 411 && value.commandNo !== 480) || (config.mode !== "training" && config.mode !== "duel")) return null;
-  if (!["training", "aunn", "suika"].includes(String(config.pattern)) || typeof config.targetName !== "string") return null;
+  if ((value.commandNo === 411) !== (config.mode === "training") || typeof config.targetName !== "string") return null;
   const target = Math.trunc(finiteNumber(config.target, NaN));
   const seed = Math.trunc(finiteNumber(config.seed, NaN));
   const startedAtTick = Math.trunc(finiteNumber(value.startedAtTick, NaN));
-  if (![target, seed, startedAtTick].every(Number.isFinite)) return null;
+  if (![target, seed, startedAtTick].every(Number.isFinite) || target < 0) return null;
+  if (config.mode === "duel" && !isRealtimeDanmakuTarget(target)) return null;
+  // Prior saves always used the generic course, even with a shrine partner.
+  const legacyTraining = config.mode === "training" && config.attackPower === undefined && config.pattern === "training";
+  const pattern = legacyTraining ? "training" : patternForTarget(target, config.mode);
+  if (pattern !== config.pattern) return null;
+  const { attackPower, trainingPhase } = config;
+  if (attackPower !== undefined && (typeof attackPower !== "number" || !Number.isInteger(attackPower) || attackPower < 6 || attackPower > 16)) return null;
+  const targeted = config.mode === "training" && pattern !== "training";
+  if (targeted ? !isDanmakuPhase(trainingPhase) : trainingPhase !== undefined) return null;
+  let loadout: DanmakuLoadout | undefined;
+  if (config.loadout !== undefined) {
+    if (config.mode !== "duel" || attackPower === undefined || !isRecord(config.loadout)) return null;
+    const { gipsLevel, assistItem } = config.loadout;
+    if (!isGipsLevel(gipsLevel)) return null;
+    if (assistItem !== undefined && (typeof assistItem !== "number" || !danmakuAssist(assistItem))) return null;
+    loadout = { gipsLevel, ...(assistItem !== undefined ? { assistItem } : {}) };
+  }
+  const { assistTsp, assistOpponentAbility } = config;
+  const isTimeAssist = isDanmakuTimeAssist(loadout?.assistItem);
+  if (isTimeAssist) {
+    if (typeof assistTsp !== "number" || !Number.isSafeInteger(assistTsp) || assistTsp < 0 ||
+      typeof assistOpponentAbility !== "number" || !Number.isSafeInteger(assistOpponentAbility) || assistOpponentAbility < 0) return null;
+  } else if (assistTsp !== undefined || assistOpponentAbility !== undefined) return null;
+  if (config.bombBoost !== undefined && (typeof config.bombBoost !== "boolean" || config.mode !== "duel")) return null;
   const inputFrames = Array.isArray(value.inputFrames) ? value.inputFrames.map(normalizeBattleInput).filter((input): input is BattleInput => input !== null) : [];
   const kojoLines = Array.isArray(value.kojoLines)
     ? value.kojoLines
@@ -1760,7 +1898,18 @@ function normalizeDanmakuBattle(value: unknown): DanmakuBattleSession | null {
         .map((line) => ({ text: line.text as string }))
         .filter((line) => line.text.trim().length > 0)
     : [];
-  return { id: typeof value.id === "string" ? value.id : `battle-${seed}`, commandNo: value.commandNo, config: { mode: config.mode, target, targetName: config.targetName, pattern: config.pattern as DanmakuBattleSession["config"]["pattern"], seed }, startedAtTick, inputFrames, ...(kojoLines.length > 0 ? { kojoLines } : {}) };
+  return {
+    id: typeof value.id === "string" ? value.id : `battle-${seed}`, commandNo: value.commandNo,
+    config: {
+      mode: config.mode, target, targetName: config.targetName, pattern, seed,
+      ...(attackPower !== undefined ? { attackPower } : {}),
+      ...(isDanmakuPhase(trainingPhase) ? { trainingPhase } : {}),
+      ...(loadout ? { loadout } : {}),
+      ...(isTimeAssist ? { assistTsp: assistTsp as number, assistOpponentAbility: assistOpponentAbility as number } : {}),
+      ...(config.bombBoost !== undefined ? { bombBoost: config.bombBoost } : {}),
+    },
+    startedAtTick, inputFrames, ...(kojoLines.length > 0 ? { kojoLines } : {}),
+  };
 }
 
 function normalizeFishingGear(value: unknown, legacyRod: boolean): FishingGearState {
@@ -2371,6 +2520,17 @@ export function migrateGameState(
     : base.dailyEventLastRunDay;
   next.dailyEventFlags = numberRecord(raw.dailyEventFlags);
   next.dailyEventValues = numberRecord(raw.dailyEventValues);
+  const visit = raw.animalVisit;
+  next.animalVisit = isRecord(visit) && (visit.species === "狐狸" || visit.species === "狸猫")
+    && typeof visit.day === "number" && Number.isSafeInteger(visit.day) && visit.day >= 0
+    ? { species: visit.species, day: visit.day } : undefined;
+  next.lifeHistory = Array.isArray(raw.lifeHistory) ? raw.lifeHistory.slice(-12).flatMap((entry) => {
+    if (!isRecord(entry) || typeof entry.outcome !== "string" || !Object.hasOwn(lifeOutcomes, entry.outcome)
+      || typeof entry.day !== "number" || !Number.isSafeInteger(entry.day) || entry.day < 0) return [];
+    const partner = typeof entry.partner === "number" && Number.isSafeInteger(entry.partner) && entry.partner > 0
+      ? entry.partner : undefined;
+    return [{ day: entry.day, outcome: entry.outcome as LifeOutcome, ...(partner ? { partner } : {}) }];
+  }) : [];
   const normalizedDailyEventSession = normalizeDailyEventSession(raw.dailyEventSession);
   next.dailyEventSession = normalizedDailyEventSession ?? null;
   if (raw.dailyEventSession != null && !normalizedDailyEventSession) {
@@ -2460,6 +2620,7 @@ export function migrateGameState(
   // Slice-G accidentally wrote an untyped marker. It was never authoritative.
   delete (next as GameState & { dailyearnEventDay?: number }).dailyearnEventDay;
   next.danmakuBattle = normalizeDanmakuBattle(raw.danmakuBattle);
+  next.danmakuBestPhase = normalizeDanmakuProgress(raw.danmakuBestPhase);
   next.fishingGear = normalizeFishingGear(raw.fishingGear, (isRecord(raw.items) ? finiteNumber(raw.items[37], 0) : 0) > 0);
   next.fishingGame = normalizeFishingGame(raw.fishingGame);
   next.freeActions = normalizeFreeActions(raw.freeActions) ?? base.freeActions;
@@ -2502,6 +2663,15 @@ export function migrateGameState(
     repairLegacyTequipWrites(charas[charaNum]!, sourceVersion, warnings);
   }
   next.charas = charas;
+  delete next.morningReply;
+  const reply = raw.morningReply;
+  if (isRecord(reply) && reply.day === next.time.dayIndex && typeof reply.target === "number" && next.charas[reply.target]
+    && (reply.scene === "rise" || reply.scene === "prank" || reply.scene === "wake")
+    && (reply.result === undefined || reply.result === "rest"
+      || (reply.scene === "prank" ? reply.result === "laugh" : reply.result === "thanks"))) {
+    next.morningReply = { target: reply.target, day: reply.day, scene: reply.scene,
+      ...(reply.result ? { result: reply.result as "laugh" | "thanks" | "rest" } : {}) };
+  }
   for (const slot of Object.values(next.charas)) {
     const lover = slot.state.TALENT[TALENT_ID.恋人] ?? 0;
     if (lover !== 0 && lover !== 1) {
@@ -2562,17 +2732,39 @@ export function migrateGameState(
   // save cannot retain stale FLAG 30/31/32/33/34/35/36 mirrors.
   reprojectBanquetMirrors(next);
 
-  const normalizedWalkSession = normalizeWalkSession(raw.walkSession, next.charas);
+  // Older 1/103 slots had no IRAI_SUB. Bind only to a currently pending
+  // shrine banquet, never move a saved delivery to a later party.
+  if (next.commissions) syncCommissionTargets(next);
+  const upcoming = pendingShrineBanquet(next);
+  const deliveryId = 1 * 1000 + 103;
+  if (upcoming && next.commissions && next.charas[1]?.state.CFLAG[CFLAG_ID.依頼内容] === deliveryId) {
+    const delivery = next.commissions.slots.find((entry) => entry.iraiId === deliveryId) ?? next.commissions.offers[1];
+    if (delivery && delivery.sub === undefined) delivery.sub = upcoming.scheduledStartTick;
+  }
+
+  next.privateAccess = normalizePrivateAccess(raw.privateAccess, next);
+  next.lifePlay = normalizeLifePlay(raw.lifePlay, next);
+  if (isRecord(raw.lifePlay) && raw.lifePlay.episode && !next.lifePlay?.episode) {
+    warnings.push("discarded invalid local play episode");
+  }
+  const normalizedWalkSession = normalizeWalkSession(raw.walkSession, next);
   next.walkSession = normalizedWalkSession ?? null;
   if (raw.walkSession != null && !normalizedWalkSession) {
     warnings.push("discarded invalid walk session");
   }
 
-  const normalizedTraining = normalizeTrainingSession(raw.training, next);
+  const savedTflags = numberRecord(raw.tflagStore);
+  const lastWake = getTflag({ ...next, tflagStore: savedTflags }, TFLAG_ID.あなた起床);
+  const training = normalizeTrainingSession(raw.training, next);
+  // A late session can legitimately cross midnight. Only a forced sleep or a
+  // recorded wake after entry proves the old session cannot still be active.
+  const interrupted = training && (next.sleepSession?.forced ||
+    (Number.isSafeInteger(lastWake) && lastWake > training.startedAtTick && lastWake <= next.time.tickValue));
+  const normalizedTraining = interrupted ? null : training;
   next.training = normalizedTraining ?? null;
   const discardedTraining = raw.training != null && !normalizedTraining;
   if (discardedTraining) {
-    warnings.push("discarded invalid training session");
+    warnings.push(interrupted ? "discarded training session interrupted by sleep" : "discarded invalid training session");
     // A malformed continuation cannot safely retain the H-mode mirror that
     // would make the next ordinary command adopt it as a fresh session.
     next.master.state.CFLAG[CFLAG_ID.诶嘿嘿] = 0;
@@ -2613,7 +2805,7 @@ export function migrateGameState(
   const sourceTurnContext = isRecord(raw.turnContext) ? raw.turnContext : {};
   const persistentTflags: Record<number, number> = {};
   let discardedTurnTflags = Object.keys(numberRecord(sourceTurnContext.tflags)).length;
-  for (const [rawId, value] of Object.entries(numberRecord(raw.tflagStore))) {
+  for (const [rawId, value] of Object.entries(savedTflags)) {
     const id = Number(rawId);
     if (tflagLifecycle(id) === "turn") {
       discardedTurnTflags += 1;
@@ -2653,6 +2845,25 @@ export function migrateGameState(
     0,
     Math.trunc(finiteNumber(raw.casinoChips, base.casinoChips ?? 0)),
   );
+  const recovery = isRecord(raw.permafrostRecovery) ? raw.permafrostRecovery : undefined;
+  next.permafrostRecovery = recovery ? {
+    minutes: Math.max(0, Math.min(9, Math.trunc(finiteNumber(recovery.minutes, 0)))),
+    thousandths: Math.max(0, Math.min(999, Math.trunc(finiteNumber(recovery.thousandths, 0)))),
+  } : undefined;
+  const wardrobe = isRecord(raw.playerWardrobe) ? raw.playerWardrobe : undefined;
+  if (wardrobe && [800, 801, 802].includes(finiteNumber(wardrobe.selectedItem, -1)) && isRecord(wardrobe.oldEquip)) {
+    next.playerWardrobe = {
+      selectedItem: finiteNumber(wardrobe.selectedItem, 0),
+      oldSet: wardrobe.oldSet === null ? null : Math.max(0, Math.trunc(finiteNumber(wardrobe.oldSet, 0))),
+      oldEquip: numberRecord(wardrobe.oldEquip),
+    };
+  } else delete next.playerWardrobe;
+  if (isRecord(next.weather)) {
+    const forcedRegion = next.weather.forcedRegionId;
+    if (next.weather.banquetClearDay !== next.time.dayIndex || !next.weather.forbiddenChangeWeather)
+      delete next.weather.banquetClearDay;
+    if (typeof forcedRegion !== "number" || !Number.isInteger(forcedRegion) || forcedRegion < 0 || forcedRegion > 9) delete next.weather.forcedRegionId;
+  }
   next.moriyaOmikujiBox = normalizeMoriyaOmikujiBox(raw.moriyaOmikujiBox);
   next.childSexPreg = nestedNumberRecord(raw.childSexPreg);
   next.children = normalizeChildren(raw.children, next.charas);
@@ -2662,8 +2873,10 @@ export function migrateGameState(
     : base.readOnlyMetadata;
 
   next.items = numberRecord(raw.items);
-  next.bugCage = Array.isArray(raw.bugCage)
-    ? raw.bugCage.filter((entry): entry is import("./bug-catching.js").CaughtBug => (
+  restoreNpcItems(next, raw.npcItems);
+  initializeShrineSupplies(next, raw.npcSupplyDays, sourceVersion < 61);
+  const readCage = (value: unknown) => Array.isArray(value)
+    ? value.filter((entry): entry is CaughtBug => (
         isRecord(entry) &&
         typeof entry.id === "string" &&
         typeof entry.bugNum === "number" &&
@@ -2672,8 +2885,20 @@ export function migrateGameState(
         typeof entry.xType === "boolean" &&
         typeof entry.caughtDay === "number" &&
         typeof entry.location === "string"
-      )).slice(0, 8)
+      )).slice(0, MUSHI_MAX_CAGE)
     : [];
+  next.bugCage = readCage(raw.bugCage);
+  delete next.npcBugCages;
+  if (sourceVersion >= 45 && isRecord(raw.npcBugCages)) {
+    for (const [key, value] of Object.entries(raw.npcBugCages)) {
+      const actor = Number(key);
+      if (!Number.isSafeInteger(actor) || actor <= 0 || !next.charas[actor] || String(actor) !== key) continue;
+      const cage = readCage(value).filter(entry => entry.id.startsWith(`npc-${actor}-`) && bugDefFor(entry.bugNum)
+        && Number.isInteger(entry.rank) && entry.rank >= 0 && entry.rank <= 99
+        && Number.isInteger(entry.caughtDay) && entry.caughtDay >= 0 && entry.caughtDay <= next.time.dayIndex);
+      if (cage.length) (next.npcBugCages ??= {})[actor] = cage;
+    }
+  }
   next.bugCollection = isRecord(raw.bugCollection)
     ? Object.fromEntries(Object.entries(raw.bugCollection)
         .filter(([rawNum, value]) => Number.isFinite(Number(rawNum)) && Boolean(value))
@@ -2691,11 +2916,65 @@ export function migrateGameState(
     (raw.bugTrap.caughtPower === undefined || typeof raw.bugTrap.caughtPower === "number")
     ? raw.bugTrap as unknown as import("./bug-catching.js").BugTrap
     : undefined;
+  next.huntingTraps = [];
+  for (const value of Array.isArray(raw.huntingTraps) ? raw.huntingTraps : []) {
+    if (next.huntingTraps.length >= 3 || !isRecord(value) || typeof value.location !== "string" || !huntingSpot(value.location)) continue;
+    if (next.huntingTraps.some(trap => trap.location === value.location)) continue;
+    const type = finiteNumber(value.type, -1);
+    if (!isHuntingTrapItem(type)) continue;
+    const placedDay = finiteNumber(value.placedDay, -1);
+    const progressedDay = finiteNumber(value.progressedDay, placedDay);
+    const durability = finiteNumber(value.durability, -1);
+    const alertness = finiteNumber(value.alertness, -1);
+    const density = finiteNumber(value.density, -1);
+    if (![placedDay, progressedDay, durability, alertness, density].every(Number.isSafeInteger) ||
+        placedDay < 0 || progressedDay < placedDay || progressedDay > next.time.dayIndex ||
+        durability < 0 || durability > HUNTING_TRAP_TYPES[type].durability || alertness < 0 || alertness > 75 || density < 0 || density > 1000) continue;
+    const trap: HuntingTrap = { location: value.location, type, placedDay, progressedDay, durability, alertness, density };
+    const caughtId = finiteNumber(value.caughtId, -1);
+    const caughtDay = finiteNumber(value.caughtDay, -1);
+    if (huntingCritter(caughtId) && Number.isSafeInteger(caughtDay) && caughtDay >= placedDay && caughtDay <= progressedDay) {
+      trap.caughtId = caughtId;
+      trap.caughtDay = caughtDay;
+    }
+    next.huntingTraps.push(trap);
+  }
+  next.huntingCaptures = Object.fromEntries(Object.entries(numberRecord(raw.huntingCaptures))
+    .filter(([id, count]) => huntingCritter(Number(id)) && Number.isSafeInteger(count) && count > 0));
+  delete next.chickenCoop;
+  if (isRecord(raw.chickenCoop)) {
+    const coop = raw.chickenCoop;
+    const cages = Array.from({ length: COOP_CAPACITY }, (_, index): CoopAnimal | null => {
+      const value = Array.isArray(coop.cages) ? coop.cages[index] : null;
+      if (!isRecord(value)) return null;
+      const critterId = finiteNumber(value.critterId, -1);
+      const species = coopSpecies(critterId);
+      if (!species) return null;
+      const days = Math.trunc(finiteNumber(value.daysToEgg, species.daysToEgg));
+      return {
+        critterId, daysToEgg: Math.min(species.daysToEgg, Math.max(1, days)),
+        eggs: Math.min(5, Math.max(0, Math.trunc(finiteNumber(value.eggs, 0)))),
+        affection: Math.max(0, Math.trunc(finiteNumber(value.affection, 0))),
+      };
+    });
+    const feedItemId = finiteNumber(coop.feedItemId, -1);
+    next.chickenCoop = {
+      cages, dung: Math.max(0, Math.trunc(finiteNumber(coop.dung, 0))),
+      lastProgressDay: Math.min(next.time.dayIndex, Math.max(0, Math.trunc(finiteNumber(coop.lastProgressDay, next.time.dayIndex)))),
+      ...(coopFeed(feedItemId) ? { feedItemId } : {}),
+    };
+  }
   next.itemSales = numberRecord(raw.itemSales);
   next.yogore = stringNumberRecord(raw.yogore);
   next.selectedKojoVariants = normalizeSelectedVariants(raw.selectedKojoVariants);
   next.disabledKojo = normalizeDisabledKojo(raw.disabledKojo);
+  if (sourceVersion >= 62 && next.dateSession && isRecord(raw.dateSession) && raw.dateSession.confession != null) {
+    const prompt = readDateConfession(raw.dateSession.confession, next);
+    if (prompt) next.dateSession.confession = prompt;
+    else warnings.push("discarded invalid date confession");
+  }
   next.kojoMemory = normalizeKojoMemory(raw.kojoMemory);
+  next.kojoAffinities = normalizeKojoAffinities(raw.kojoAffinities);
   next.displayNames = (isRecord(raw.displayNames)
     ? Object.fromEntries(Object.entries(raw.displayNames).flatMap(([observer, names]) => {
         if (!Number.isFinite(Number(observer)) || !isRecord(names)) return [];
@@ -2732,6 +3011,21 @@ export function migrateGameState(
   // invent movements or encounters from earlier in the day.
   ensureCurrentAgentLedgerDay(next);
   next.acceptedExperiences = normalizeAcceptedExperiences(raw.acceptedExperiences);
+  const rawPendingEvidence = isRecord(raw.agentRuntime) && Array.isArray(raw.agentRuntime.pendingWorldEvidence)
+    ? raw.agentRuntime.pendingWorldEvidence : undefined;
+  const pendingIds = new Set((rawPendingEvidence ?? []).flatMap(entry => isRecord(entry) && typeof entry.id === "string" ? [entry.id] : []));
+  const seedWorldEvidence = sourceVersion < 50 || rawPendingEvidence === undefined;
+  // Existing saves can recover only their surviving accepted observations. The
+  // latest schema also checks queued provenance against the surviving hot ring.
+  next.agentRuntime.pendingWorldEvidence = normalizeWorldMemoryQueue(
+    [...next.acceptedExperiences, ...(rawPendingEvidence ?? [])], next.time.tickValue,
+  ).filter(entry => seedWorldEvidence || pendingIds.has(entry.id));
+  const plans = sourceVersion >= 46 ? restorePersonalPlans(raw.personalPlans, next, sourceVersion >= 47) : undefined;
+  if (plans) next.personalPlans = plans;
+  else delete next.personalPlans;
+  const traces = sourceVersion >= 44 ? normalizeSceneTraces(raw.sceneTraces, next) : undefined;
+  if (traces) next.sceneTraces = traces;
+  else delete next.sceneTraces;
   if (sourceVersion < 34) warnings.push(...recoverPrematurelyMissedNarrativeWindows(next));
   // Schema 39 binds only surviving evidence for old Arcs; lost player input cannot be invented.
   backfillStoryBackgrounds(next);

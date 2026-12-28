@@ -2,6 +2,7 @@
 import type { ObservationEvent } from "../../schemas/types.js";
 import type { ChildRecord, CharaSlot, GameState } from "../state/game-state.js";
 import { bodyFillRate } from "../state/body-fill-rate.js";
+import { ITEM_ID, itemCount } from "../state/items.js";
 import { ABL_ID, BASE_ID, CFLAG_ID, EX_ID, EXP_ID, FLAG_ID, TALENT_ID } from "../state/settlement.js";
 import type { Rng } from "../command/rng.js";
 
@@ -50,7 +51,10 @@ function birth(state: GameState, mother: CharaSlot, now: () => number, settlemen
   state.children ??= {};
   const list = state.children[mother.charaNum] ?? (state.children[mother.charaNum] = []);
   const id = list.length + 1; const forced = state.flagStore[FLAG_ID.兒童の性別]; const sex: 1 | 2 = forced === 1 || forced === 2 ? forced : ((state.time.dayIndex + id) % 2 ? 1 : 2);
-  const child: ChildRecord = { id, mother: mother.charaNum, father: fatherNum, sex, name: `${sex === 1 ? "女儿" : "儿子"}${id}`, birthdayDay: settlementDay, love: ms.CFLAG[CFLAG_ID.胎児愛情値] ?? 0, independent: false };
+  // BIRTH.ERB grants the all-clear parenting book's affection bonus to each
+  // new child if the pregnancy was recognized. The keepsake is not consumed.
+  const parentingBonus = !ms.CFLAG[CFLAG_ID.無自覚妊娠] && itemCount(state, ITEM_ID.私達だけが知る哀嘆) === 1 ? 150 : 0;
+  const child: ChildRecord = { id, mother: mother.charaNum, father: fatherNum, sex, name: `${sex === 1 ? "女儿" : "儿子"}${id}`, birthdayDay: settlementDay, love: (ms.CFLAG[CFLAG_ID.胎児愛情値] ?? 0) + parentingBonus, independent: false };
   list.push(child); ms.CFLAG[CFLAG_ID.兒童人数] = (ms.CFLAG[CFLAG_ID.兒童人数] ?? 0) + 1; ms.CFLAG[CFLAG_ID.育児人数] = (ms.CFLAG[CFLAG_ID.育児人数] ?? 0) + 1; ms.CFLAG[CFLAG_ID.出産経過日] = 1; ms.CFLAG[CFLAG_ID.誰の子] = 0; ms.CFLAG[CFLAG_ID.妊娠経過日数] = 0; ms.CFLAG[CFLAG_ID.無自覚妊娠] = 0; ms.CFLAG[CFLAG_ID.妊娠自覚状態] = 0; ms.CFLAG[CFLAG_ID.身に覚え_母] = 0; ms.CFLAG[CFLAG_ID.産休中] = 0; ms.CFLAG[CFLAG_ID.胎児愛情値] = 0; ms.TALENT[TALENT_ID.妊娠] = 0; ms.TALENT[TALENT_ID.育児中] = id;
   ms.EXP[EXP_ID.出産経験] = (ms.EXP[EXP_ID.出産経験] ?? 0) + 1;
   ms.EXP[EXP_ID.愛情経験] = (ms.EXP[EXP_ID.愛情経験] ?? 0) + 10;

@@ -92,7 +92,8 @@ export async function loadSceneAsset(sceneDir: string): Promise<SceneAsset> {
   return parseSceneAsset(raw);
 }
 
-/** Load every scene under `scenesRoot`, sorted by directory name. */
+/** Only directories with a scene.json describe locations. Shared drawing
+ * sources, the title and banquet artwork also live under scenesRoot. */
 export async function loadAllScenes(scenesRoot: string): Promise<SceneAsset[]> {
   const entries = await fs.readdir(scenesRoot, { withFileTypes: true });
   const dirs = entries
@@ -101,7 +102,9 @@ export async function loadAllScenes(scenesRoot: string): Promise<SceneAsset[]> {
     .sort();
   const assets: SceneAsset[] = [];
   for (const dir of dirs) {
-    assets.push(await loadSceneAsset(path.join(scenesRoot, dir)));
+    const sceneDir = path.join(scenesRoot, dir);
+    if (!(await fs.readdir(sceneDir)).includes("scene.json")) continue;
+    assets.push(await loadSceneAsset(sceneDir));
   }
   return assets;
 }

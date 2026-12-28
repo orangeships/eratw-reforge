@@ -77,7 +77,10 @@ export function createKojoWorkerClient(
       const timer = setTimeout(stopWorker, timeoutMs);
       pending.set(id, { resolve, reject, timer, filePath: request.location.filePath, startedAt: performance.now() });
       try {
-        worker!.postMessage({ id, sourceUrl: sourceUrl(request.location.filePath), request });
+        const linkedUrls = request.location.callLinks && Object.fromEntries(
+          Object.keys(request.location.callLinks).map(path => [path, sourceUrl(path)]),
+        );
+        worker!.postMessage({ id, sourceUrl: sourceUrl(request.location.filePath), linkedUrls, request });
       } catch (error) {
         pending.delete(id);
         clearTimeout(timer);

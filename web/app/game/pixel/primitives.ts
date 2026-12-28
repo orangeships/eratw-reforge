@@ -16,3 +16,4 @@ export function pixelEllipse(ctx: CanvasRenderingContext2D, x: number, y: number
     }
   }
 }
+

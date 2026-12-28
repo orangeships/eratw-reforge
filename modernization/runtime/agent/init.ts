@@ -67,6 +67,7 @@ export function createAgentRuntimeState(): AgentRuntimeState {
     decisionSeq: 0,
     materialization: createAgentMaterializationState(),
     dailyLedger: createAgentDailyLedger(),
+    pendingWorldEvidence: [],
   };
 }
 
@@ -93,6 +94,7 @@ export function clearAiGeneratedState(state: GameState): GameState {
   }
   next.agentRuntime = fresh;
   next.acceptedExperiences = [];
+  delete next.sceneTraces;
   next.storyProgram = null;
   next.narrativeEvents = [];
   next.storyArcs = [];

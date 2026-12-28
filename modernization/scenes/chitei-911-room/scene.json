@@ -1,0 +1,13 @@
+{
+  "id": "chitei-911-room",
+  "location": "地灵殿:阿空私室",
+  "displayName": "地灵殿 阿空私室",
+  "intro": "地灵殿:阿空私室。",
+  "exits": [
+    {
+      "commandNo": 90005,
+      "toLocation": "地灵殿:一階廊下",
+      "label": "前往 一階廊下"
+    }
+  ]
+}

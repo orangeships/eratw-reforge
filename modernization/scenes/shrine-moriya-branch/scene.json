@@ -1,0 +1,1 @@
+{"id":"shrine-moriya-branch","location":"神社:守矢神社分社","displayName":"博麗神社 守矢神社分社","intro":"境内中的守矢分社。早苗、神奈子与诹访子来到神社区域时会在这里出现。","exits":[{"commandNo":10771,"toLocation":"神社:境内","label":"前往 境内"}],"backgroundImage": "scenes/shrine-moriya-branch.webp"}

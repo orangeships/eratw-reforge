@@ -1,0 +1,10 @@
+{
+  "id": "shrine-inchling-room",
+  "location": "神社:小人的虫籠",
+  "displayName": "博麗神社 小人的虫籠",
+  "intro": "为小人族准备的小巧住处。针妙丸的碗与小槌被仔细收在一旁。",
+  "exits": [
+    { "commandNo": 10755, "toLocation": "神社:居間", "label": "前往 居間" },
+    { "commandNo": 10756, "toLocation": "神社:走廊", "label": "前往 走廊" }
+  ]
+}

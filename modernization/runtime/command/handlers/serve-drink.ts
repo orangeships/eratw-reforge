@@ -34,15 +34,15 @@
  * **DEFERRED (handler layer; mechanism deferrals in alcohol.ts header):**
  *   - `TFLAG:100` / `GLOBAL_COMABLE` reachability gates — catalog reach.
  *   - `BATHCHECK` / `デート相手` / `AT_HOME`+`親密<3` — need ROOMDATA/dating.
- *   - `PREVCOM == SELECTCOM` 反感=100 (no PREVCOM tracking).
  *   - `M_TFLAG:时间因子类型 = TimeFactor_话术` — no consumer.
- *   - `TFLAG:信頼度管理` — set in `computeDrinkSources`, no consumer wired.
  */
 import type { GameState } from "../../state/game-state.js";
 import type { CommandContext, HandlerEntry } from "../types.js";
 import type { PromptAnswer, PromptSpec } from "../prompt.js";
 import { pickOne } from "../prompt.js";
 import { cloneGameState } from "../../state/game-state.js";
+import { resolvePersonalDecision } from "../personal-success.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
 import { applySourceCheck } from "../source-check.js";
 import { itemCount, removeItem } from "../../state/items.js";
 import {
@@ -52,6 +52,7 @@ import {
   FLAG_ID,
   SOURCE_ID,
   TALENT_ID,
+  TCVAR_ID,
   advanceTimeTicks,
   getMasterCflag,
 } from "../../state/settlement.js";
@@ -239,6 +240,16 @@ export const serveDrinkHandlerEntry: HandlerEntry = {
       };
     }
     // ERB 38-85: 下戸 can choose to give up or try to persuade the target.
+    const decision = resolvePersonalDecision(ctx, target, next);
+    if (decision && decision.code < 0) {
+      setTflag(next, TFLAG_ID.SELECTCOM的分岐, -5);
+      return {
+        state: next, outcome: "noop" as const, kojoHandled: true, commandKojoResolution: decision.resolution,
+        events: decision.events.length ? decision.events : [{
+          kind: "NARRATION" as const, timestamp: ctx.now(), text: "对方谢绝了这杯酒。",
+        }],
+      };
+    }
     const tol = tSlot.state.TALENT[TALENT_ID.酒耐性] ?? 0;
     const wontDrink = tSlot.state.CFLAG[CFLAG_ID.不會喝酒] ?? 0;
     let persuasionText = "";
@@ -290,6 +301,9 @@ export const serveDrinkHandlerEntry: HandlerEntry = {
       }
     }
 
+    // K70's SUCCESS hook remembers the pre-drink face for the next
+    // sentence only. Do not persist this scratch value or adjust alcohol.
+    const beforeDrink = next.charas[target]!.state.BASE[BASE_ID.酒気] ?? 0;
     // --- serve path (ERB 87-99) ---
     // TRYCALLFORM EFFECT_酒データ{酒ID}(TARGET) (ERB 87).
     applyAlcoholEffect(next, target, itemId);
@@ -309,13 +323,15 @@ export const serveDrinkHandlerEntry: HandlerEntry = {
     // CALL COM332_1 (ERB 95) — internally DRUNKEN(TARGET) (ERB 109) + SOURCE.
     drunken(next, target, itemId, ctx.rng);
     const drunkenness = syncDrunkenness(next, target);
-    const { sources, taste, favorBias } = computeDrinkSources(
+    const { sources, taste, favorBias, trust } = computeDrinkSources(
       next,
       target,
       itemId,
       ctx.rng,
     );
-    applySourceCheck(next, target, sources, favorBias);
+    const original = allowOriginalEffects(next);
+    if (original) setTflag(next, TFLAG_ID.信頼度管理, trust);
+    applySourceCheck(next, target, sources, original ? 0 : favorBias);
 
     // TIME += 30 (ERB 97) + CFLAG:MASTER:同行 += 30 (同行 convention).
     // Preserve the pre-tick master companion value before the clock's
@@ -340,10 +356,17 @@ export const serveDrinkHandlerEntry: HandlerEntry = {
         ? "对方喝得酩酊大醉的样子。"
         : "对方酒醒了。",
     }));
-    const kojo = collectCommandKojo({ ...ctx, state: next }, target, 332);
+    const slot = next.charas[target]!;
+    const dialogueState = target !== 70 ? next : {
+      ...next, charas: { ...next.charas, [target]: { ...slot, state: {
+        ...slot.state, TCVAR: { ...slot.state.TCVAR, [TCVAR_ID.K70_饮酒前酒气]: beforeDrink },
+      } } },
+    };
+    const kojo = collectCommandKojo({ ...ctx, state: dialogueState }, target, 332);
     return {
       state: kojo.effects.length > 0 ? applyKojoEffects(next, kojo.effects) : next,
       events: [
+        ...(decision?.events ?? []),
         ...(persuasionText ? [{ kind: "NARRATION" as const, timestamp: ctx.now(), text: persuasionText }] : []),
         { kind: "NARRATION" as const, timestamp: ctx.now(), text },
         ...drunkEvents,

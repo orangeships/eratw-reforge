@@ -1,0 +1,13 @@
+{
+  "id": "reiten-yudou",
+  "location": "霊廟:湯殿",
+  "displayName": "霊廟 湯殿",
+  "intro": "神霊廟的公共澡堂，湯氣蒸騰。",
+  "exits": [
+    {
+      "commandNo": 11076,
+      "toLocation": "霊廟:霊廟広場",
+      "label": "前往 霊廟広場"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "village-kashikiri",
+  "location": "人間之里:貸切浴場",
+  "displayName": "人間之里 貸切浴場",
+  "intro": "銭湯深处的包租浴场，可独享一池清水。",
+  "exits": [
+    {
+      "commandNo": 12122,
+      "toLocation": "人間之里:銭湯",
+      "label": "前往 銭湯"
+    }
+  ]
+}

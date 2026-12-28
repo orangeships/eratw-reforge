@@ -1,0 +1,9 @@
+{
+  "id": "shrine-plaza",
+  "location": "神社:大广场",
+  "displayName": "博麗神社 大广场",
+  "intro": "参道旁的开阔广场，适合训练与集会。",
+  "exits": [
+    { "commandNo": 10836, "toLocation": "神社:参道", "label": "返回 参道" }
+  ]
+}

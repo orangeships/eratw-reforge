@@ -90,3 +90,20 @@
   .era-fishing .fishing-hud--top { padding-bottom: .2em; }
   .era-fishing .fishing-hud--bottom { padding-top: .2em; }
 }
+
+.era-fishing .fishing-water { border: 0; }
+.era-fishing .fishing-signal, .era-fishing .fishing-pull { display:flex; align-items:center; justify-content:center; gap:1.5ch; grid-column:1/-1; }
+.era-fishing .fishing-pull .fishing-meter { width:min(40ch,60%); }
+.era-fishing .fishing-hud--bottom .era-fishing__button { color:var(--era-gold,#ffd085); touch-action:none; user-select:none; }
+.era-fishing .fishing-pull button:active { color:var(--era-cyan); }
+.era-fishing .fishing-hud--bottom > p { color:var(--era-muted,#aaa); }
+.era-fishing .fishing-result-kojo { overflow-y:auto; max-height:32dvh; }
+.era-fishing.fishing-screen--hook .fishing-meter { grid-column:1/-1; }
+@media(max-height:500px) { .era-fishing .fishing-hud--bottom { gap:.1em 1ch; } }
+
+.era-fishing .fishing-pull button { white-space:nowrap; padding-inline:.5ch; }
+.era-fishing .fishing-pull button[aria-pressed=true] { color:var(--era-cyan,#87daca); text-decoration:underline; text-underline-offset:.35em; }
+@media(max-width:650px) {
+  .era-fishing .fishing-pull { gap:.4ch; }
+  .era-fishing .fishing-pull .fishing-meter { width:auto; flex:1; min-width:0; }
+}

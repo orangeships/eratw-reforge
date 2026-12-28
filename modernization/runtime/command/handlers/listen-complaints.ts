@@ -53,6 +53,8 @@ import {
   advanceTimeTicks,
   getMasterBase,
 } from "../../state/settlement.js";
+import { TFLAG_ID, setTflag } from "../../state/tflag.js";
+import { personalDecision } from "../personal-success.js";
 import { clearAnger } from "../../state/mood.js";
 import { applySourceCheck } from "../source-check.js";
 
@@ -124,13 +126,16 @@ export const listenComplaintsHandlerEntry: HandlerEntry = {
     if (drunk) l -= 15; // ERB 16
 
     // ----- Outcome roll (ERB CASE 0, lines 21-28) -----
-    const r = ctx.rng.int(l); // RAND:L → [0, L)
+    const forced = personalDecision(next);
+    const r = forced < 0 ? 0 : ctx.rng.int(l);
     let tf193: number;
-    if (r < 20) tf193 = 1;
+    if (forced === 1) tf193 = r < 50 ? 2 : 3;
+    else if (r < 20) tf193 = 1;
     else if (r <= 50) tf193 = 2;
     else tf193 = 3;
     // ERB 46-47: drunk shifts into the 4/5/6 arms.
     if (drunk) tf193 += 3;
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, tf193);
 
     // ----- Settlement by TFLAG:193 (ERB 49-78) -----
     const sources: Record<number, number> = { [SOURCE_ID.歓楽]: 400 };

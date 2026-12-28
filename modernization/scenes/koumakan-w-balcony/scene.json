@@ -1,0 +1,23 @@
+{
+  "id": "koumakan-w-balcony",
+  "location": "紅魔館:西陽台",
+  "displayName": "紅魔館 西陽台",
+  "intro": "红魔馆西侧的阳台，傍晚时分的夕阳最为美丽。",
+  "exits": [
+    {
+      "commandNo": 13017,
+      "toLocation": "紅魔館:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 13029,
+      "toLocation": "紅魔館:大廳",
+      "label": "前往 大廳"
+    },
+    {
+      "commandNo": 13049,
+      "toLocation": "紅魔館:會客廳",
+      "label": "前往 會客廳"
+    }
+  ]
+}

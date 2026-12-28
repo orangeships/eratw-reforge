@@ -14,7 +14,7 @@
 import type { ObservationEvent } from "../../schemas/types.js";
 import type { CharaSlot, GameState } from "../state/game-state.js";
 import { clothingIdByName } from "../state/clothing-catalog.js";
-import { CFLAG_ID, EQUIP_SLOT, TALENT_ID, TEQUIP_ID } from "../state/settlement.js";
+import { CFLAG_ID, EQUIP_SLOT, TALENT_ID, TEQUIP_ID } from "../state/settlement-ids.js";
 import { festivalNow, SEASON_WINTER, seasonOf } from "./calendar.js";
 
 export const RABBIT_DAY_NAME = "兔子之日";

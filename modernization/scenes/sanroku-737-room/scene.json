@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-737-room",
+  "location": "妖怪之山・山麓:招财猫的家",
+  "displayName": "妖怪之山・山麓 招财猫的家",
+  "intro": "妖怪之山・山麓:招财猫的家。",
+  "exits": [
+    {
+      "commandNo": 70040,
+      "toLocation": "妖怪之山・山麓:猫之里",
+      "label": "前往 猫之里"
+    }
+  ]
+}

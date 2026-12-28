@@ -1,0 +1,13 @@
+{
+  "id": "village-room243",
+  "location": "人間之里:空的部屋(243)",
+  "displayName": "人間之里 空的部屋(243)",
+  "intro": "长屋中一间空房，暂无人居住。",
+  "exits": [
+    {
+      "commandNo": 12110,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    }
+  ]
+}

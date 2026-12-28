@@ -1,0 +1,13 @@
+{
+  "id": "chitei-938-room",
+  "location": "旧都:鬼的聚集場所",
+  "displayName": "旧都 鬼的聚集場所",
+  "intro": "旧都:鬼的聚集場所。",
+  "exits": [
+    {
+      "commandNo": 90078,
+      "toLocation": "旧都:後街",
+      "label": "前往 後街"
+    }
+  ]
+}

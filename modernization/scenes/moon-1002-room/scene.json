@@ -1,0 +1,33 @@
+{
+  "id": "moon-1002-room",
+  "location": "月之世界:月之都",
+  "displayName": "月之世界 月之都",
+  "intro": "月之世界:月之都。",
+  "exits": [
+    {
+      "commandNo": 100003,
+      "toLocation": "月之世界",
+      "label": "前往 槐安通路"
+    },
+    {
+      "commandNo": 100004,
+      "toLocation": "月之世界:玉兎街",
+      "label": "前往 玉兎街"
+    },
+    {
+      "commandNo": 100005,
+      "toLocation": "月之世界:探女宅・居間",
+      "label": "前往 探女宅・居間"
+    },
+    {
+      "commandNo": 100006,
+      "toLocation": "月之世界:闲置的房子",
+      "label": "前往 闲置的房子"
+    },
+    {
+      "commandNo": 100007,
+      "toLocation": "绵月亭:綿月亭・門",
+      "label": "前往 綿月亭・門"
+    }
+  ]
+}

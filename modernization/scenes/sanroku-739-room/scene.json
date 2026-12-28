@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-739-room",
+  "location": "妖怪之山・山麓:秘天崖",
+  "displayName": "妖怪之山・山麓 秘天崖",
+  "intro": "妖怪之山・山麓:秘天崖。",
+  "exits": [
+    {
+      "commandNo": 70084,
+      "toLocation": "妖怪之山・山麓:森の深奥",
+      "label": "前往 森の深奥"
+    }
+  ]
+}

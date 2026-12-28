@@ -85,6 +85,7 @@ export function weatherForecast1Day(state: GameState, rng: Rng): void {
   if (w.yearWeatherControl <= 0) weatherForecast1Year(state, rng);
 
   w.forbiddenChangeWeather = 0;
+  delete w.banquetClearDay;
   w.canStratus = 0;
   w.atmosphericInstability = 0;
   clearCumulus(w);

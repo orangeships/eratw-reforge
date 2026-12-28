@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-746-room",
+  "location": "圣域:姥芽大宅",
+  "displayName": "圣域 姥芽大宅",
+  "intro": "圣域:姥芽大宅。",
+  "exits": [
+    {
+      "commandNo": 70099,
+      "toLocation": "圣域:圣域深道",
+      "label": "前往 圣域深道"
+    }
+  ]
+}

@@ -64,14 +64,19 @@ import type { ObservationEvent } from "../../schemas/types.js";
 import type { DialogueRouter } from "../kojo/types.js";
 import { resolveEventKojoAndApply } from "../kojo/effects.js";
 import type { Rng } from "../command/types.js";
-import { ABL_ID, CFLAG_ID, FLAG_ID, TALENT_ID, advanceTimeTicks } from "../state/settlement.js";
+import { ABL_ID, BASE_ID, CFLAG_ID, FLAG_ID, TALENT_ID, advanceTimeTicks, setMasterBase } from "../state/settlement.js";
 import { computeAttitude } from "../state/attitude.js";
 import { setSlotLocation } from "./room-id-location.js";
 import { followCompanions } from "../state/companion-follow.js";
+import { hasPoolWalkingBurden } from "../state/pool.js";
 import { bathCheck, inToilet } from "./location-predicates.js";
 import { roomEnterKindsFor } from "./room-events.js";
 import { checkHehai, type Kehai } from "./detection.js";
-import { mapCanMove } from "./map-can-move.js";
+import { mapCanMove, mapCanApproachRoom } from "./map-can-move.js";
+import { isRoomExit } from "./room-edges.js";
+import { needsPrivateDoor } from "./private-door-state.js";
+import { approachPrivateDoor, resolvePrivateDoor, type PrivateDoorAction } from "./private-door.js";
+import { reprojectSchedules } from "./scheduler.js";
 import { lockedRoomOwner, lockedRoomMessage } from "./room-lock.js";
 import { attemptSneakIn } from "./sneak-in.js";
 import { pitfallArrivalEvents } from "./free-activity-events.js";
@@ -84,7 +89,11 @@ export type StopWalkingMode = 0 | 1 | 2;
 
 /** The player's choice at a mid-walk encounter (`ASK_M`, COMF400.ERB:514) OR at
  *  a locked door (`ASK_YN` 潜入/算了, COMF400.ERB:614 → `@潜入房間`). */
-export type WalkChoice = "ignore" | "greet" | "stop" | "sneak" | "giveup";
+export type WalkChoice = "ignore" | "greet" | "stop" | "sneak" | "giveup"
+  | "pass-outdoor" | "pass-indoor" | "continue" | "engage" | PrivateDoorAction;
+
+export type WalkChoiceToken = NonNullable<NonNullable<GameState["walkSession"]>["encounter"]>
+  | { doorVisitId: string; revision: number };
 
 /** Readable room name (strip the "区域:" prefix), as the UI shows it. */
 function roomName(loc: string): string {
@@ -151,7 +160,13 @@ export function skipMoveSteps(intermediateRooms: string[]): number {
   return intermediateRooms.length + 1;
 }
 
+/** Uninterrupted travel estimate, also used to settle the actual steps taken. */
+export function walkMinutes(steps: number, state?: Readonly<GameState>): number {
+  return (state && hasPoolWalkingBurden(state) ? 4 : 2) * steps;
+}
+
 export interface WalkStepResult {
+  doorSpeech?: import("./private-door.js").DoorSpeech;
   /** Narration produced this call (pass-throughs / dialogue / arrival). */
   events: ObservationEvent[];
   /** True when the walk concluded (arrived or stopped) this call. When false,
@@ -171,6 +186,7 @@ export interface WalkStepResult {
 export interface WalkKojoDeps {
   dialogueRouter?: DialogueRouter;
   rng?: Rng;
+  automaticEncounters?: boolean;
 }
 
 type ActiveWalkEncounter = NonNullable<NonNullable<GameState["walkSession"]>["encounter"]>;
@@ -428,7 +444,27 @@ function concludeWalk(
   events: ObservationEvent[],
   kojo?: WalkKojoDeps,
 ): boolean {
-  const minutes = 2 * keika;
+  if (runDestEvent && needsPrivateDoor(state, dest)) {
+    // The last edge has not been crossed. Settle only the actual approach
+    // and open the resident-owned door session at the adjacent location.
+    const minutes = walkMinutes(Math.max(0, keika - 1), state);
+    const oldTick = state.time.tickValue;
+    setSlotLocation(state.master, prevLocation);
+    if (state.flagStore[FLAG_ID.時間停止]) setMasterBase(state, BASE_ID.TSP, Math.max(0, (state.master.state.BASE[BASE_ID.TSP] ?? 0) - minutes * 3));
+    else events.push(...advanceTimeTicks(state, minutes));
+    followCompanions(state, minutes, Math.max(0, keika - 1));
+    if (minutes > 0) events.push(...reprojectSchedules(state, oldTick, state.time.tickValue, now, kojo));
+    const visit = approachPrivateDoor(state, dest, hasPoolWalkingBurden(state) ? 4 : 2);
+    if (visit) {
+      state.walkSession!.stepsTaken = keika - 1;
+      events.push(narr(now, visit.feedback));
+      return true;
+    }
+    state.walkSession = null;
+    events.push(narr(now, "眼前的路已无法继续通行。"));
+    return false;
+  }
+  const minutes = walkMinutes(keika);
   // COMF400 pays the walk time at the $STOP label regardless of the event
   // outcome (bounce / sneak-pause), so pay it up front.
   advanceTimeTicks(state, minutes);
@@ -473,7 +509,7 @@ function concludeWalk(
   }
   // Synchronize only after the master's final location is known. The previous
   // ordering synced followers to prevLocation and then left them behind.
-  followCompanions(state, minutes);
+  followCompanions(state, minutes, keika);
   state.walkSession = null;
   events.push(narr(now, `移动到了${roomName(finalLoc)}。`));
   return false; // concluded
@@ -509,7 +545,9 @@ function walkRemaining(
     }
     const kehai = checkHehai(npc, state);
     const name = npc.callName ?? `#${npc.charaNum}`;
-    events.push(narr(now, `经过${roomName(room)}时遇上了${name}${ENCOUNTER_VERB[kehai]}`));
+    if (mode === 2 || !kojo?.automaticEncounters) {
+      events.push(narr(now, `经过${roomName(room)}时遇上了${name}${ENCOUNTER_VERB[kehai]}`));
+    }
     if (mode === 2) {
       // 立ち止まらない — walk through, no dialogue (COMF400.ERB:509-510).
       continue;
@@ -552,12 +590,18 @@ export function startSkipMove(
   const events: ObservationEvent[] = [];
   if (rooms.length === 0) return { events, done: true };
   const dest = rooms[rooms.length - 1]!;
+  if (state.privateAccess?.enabled) {
+    if (state.training || state.sleepSession || state.master.state.CFLAG[CFLAG_ID.睡眠]) return { events: [narr(now, "当前无法移动。")], done: true };
+    if (state.walkSession?.privateDoor) return { events: [narr(now, "请先决定是否继续访问。")], done: false };
+    const error = privateRouteError(state, state.master.location, rooms);
+    if (error) return { events: [narr(now, error)], done: true };
+  }
   // `@MAP_CAN_MOVE_0` destination entry gate — the colored-map walk must honor
   // the same room-entry permission the SceneView exit handler does
   // (`room-move.ts`). Without this the player could path-walk into rooms barred
   // to them (e.g. 針妙丸's 小人の虫籠 needs 小人体型, 三妖精之家 needs 妖精/恋慕/
   // 教養). The refusal message mirrors `@MAP_CANNOT_WORD_0`; no move, no time.
-  const gate = mapCanMove(state, dest, state.master);
+  const gate: ReturnType<typeof mapCanMove> = state.privateAccess?.enabled ? { can: true, reason: 0 } : mapCanMove(state, dest, state.master);
   if (!gate.can) {
     const message =
       gate.message ??
@@ -573,6 +617,21 @@ export function startSkipMove(
   // 直前位置 — room just before the dest (bounce target), or the start when direct.
   const prevLocation = rooms.length >= 2 ? rooms[rooms.length - 2]! : state.master.location;
   return walkRemaining(state, intermediate, dest, 0, prevLocation, mode, now, events, kojo);
+}
+
+function privateRouteError(state: GameState, from: string, rooms: readonly string[]): string | undefined {
+  let current = from;
+  for (let i = 0; i < rooms.length; i++) {
+    const room = rooms[i]!;
+    if (!isRoomExit(current, room)) return "这条路线不相通。";
+    const final = i === rooms.length - 1;
+    if (!final && needsPrivateDoor(state, room)) return "路线经过别人的私室，需要先到门前。";
+    const master = { ...state.master, location: current };
+    const view = { ...state, master };
+    const gate = final ? mapCanApproachRoom(view, room) : mapCanMove(view, room, master);
+    if (!gate.can) return gate.message ?? "这条路无法通过。";
+    current = room;
+  }
 }
 
 /**
@@ -594,6 +653,12 @@ export function resolveWalkEncounter(
   const ws = state.walkSession;
   if (!ws) return { events: [], done: true };
   const events: ObservationEvent[] = [];
+
+  if (ws.privateDoor) {
+    if (!choice.startsWith("door-")) return { events, done: false };
+    return resolvePrivateDoor(state, choice as PrivateDoorAction, now, kojo);
+  }
+  if (choice.startsWith("door-")) return { events, done: false };
 
   // Locked-door pause (潜入/算了, COMF400.ERB:614 → @潜入房間).
   if (ws.lockedDoor) {
@@ -624,25 +689,41 @@ export function resolveWalkEncounter(
   }
   const enc = ws.encounter;
 
-  if (choice === "stop") {
+  if (choice === "stop" || choice === "engage") {
     // EVENT 4 sub-code 1. Mid-walk stop: no $STOP destination event (the
     // upstream RESULT=next-relay quirk is deferred — see header), so
     // `runDestEvent = false`.
     events.push(narr(now, `停下脚步，陪在了${enc.name}身边。`));
-    events.push(...encounterKojoEvents(state, enc, 1, now, kojo));
+    if (choice === "stop") events.push(...encounterKojoEvents(state, enc, 1, now, kojo));
     concludeWalk(state, enc.location, ws.stepsTaken, ws.prevLocation, false, now, events, kojo);
     return { events, done: true };
   }
 
-  if (choice === "greet") {
+  if (choice === "pass-outdoor" || choice === "pass-indoor") {
+    events.push(narr(now, walkPassageText(enc.name, choice)));
+  } else if (choice === "greet") {
     // EVENT 4 sub-code 2.
     events.push(narr(now, `向${enc.name}打了声招呼，继续赶路。`));
     events.push(...encounterKojoEvents(state, enc, 2, now, kojo));
-  } else {
+  } else if (choice === "ignore") {
     // ignore — EVENT 4 sub-code 3.
     events.push(narr(now, `没有理会${enc.name}，径直走了过去。`));
     events.push(...encounterKojoEvents(state, enc, 3, now, kojo));
   }
   // Continue from the rooms recorded after the encounter.
-  return walkRemaining(state, ws.remaining, ws.dest, ws.stepsTaken, ws.prevLocation, mode, now, events, kojo);
+  if (state.privateAccess?.enabled) {
+    const error = privateRouteError(state, enc.location, [...ws.remaining, ws.dest]);
+    if (error) {
+      events.push(narr(now, error));
+      concludeWalk(state, enc.location, ws.stepsTaken, ws.prevLocation, false, now, events, kojo);
+      return { events, done: true };
+    }
+  }
+  const automaticEncounters = choice === "pass-outdoor" || choice === "pass-indoor" || choice === "continue";
+  return walkRemaining(state, ws.remaining, ws.dest, ws.stepsTaken, ws.prevLocation, mode, now, events,
+    automaticEncounters ? { ...kojo, automaticEncounters } : kojo);
+}
+
+export function walkPassageText(name: string, choice: "pass-outdoor" | "pass-indoor"): string {
+  return choice === "pass-outdoor" ? `远远看到了${name}。` : `与${name}擦肩而过。`;
 }

@@ -1,0 +1,15 @@
+﻿{
+  "id": "shrine-reimu-room",
+  "location": "神社:霊夢私室",
+  "displayName": "博麗神社 霊夢の私室",
+  "intro": "灵梦的私人房间。被褥整齐叠在角落。",
+  "exits": [
+    {
+      "commandNo": 10749,
+      "toLocation": "神社:居間",
+      "label": "前往 居間"
+    },
+    { "commandNo": 10762, "toLocation": "神社:壁櫥間", "label": "前往 壁櫥間" }
+  ],
+  "backgroundImage": "scenes/shrine-reimu-room.webp"
+}

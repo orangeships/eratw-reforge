@@ -30,30 +30,16 @@
  *
  * TARGET downbase (body, ERB 102): 気力 += 10 per target (always applied).
  *
- * **Drug-specific TARGET downbase is DEFERRED.**
- * The ERB writes `DOWNBASE:TARGET:気力 += 150` and `DOWNBASE:TARGET:体力 += 150`
- * for drug types 41 (媚薬), 42 (利尿剤), 250 (催情薬), and 47 (新鲜精液),
- * gated on `TFLAG:131` read inside `COM331_1`. `TFLAG` is not accessible
- * through the `ComfCtx` type — adding it requires a schema change.
- *
- * Similarly deferred: TCVAR drug markers (140 媚薬, 141 利尿剤, TBD 催情薬,
- * 148 睡眠薬強度, 150 睡眠薬お茶使用, TBD 新鲜精液), EXP:精飲経験++ (EXP id 15),
- * TALENT:調合知識 (55) detection-probability gating.
- *
- * **DEFERRED to later phases (documented, off in a clean state):**
- *   - Multi-target loop (`FOR LOCAL, 1, GET_TARGETNUM() + 1`) — the factory
- *     handles a single target; the outer loop is a Phase 7 orchestrator concern.
- *   - `TFLAG:信頼度管理` trust-management flag arith.
- *   - KOJO messages (`KOJO_MESSAGE_SEND`).
- *   - Talent-based drink-refusal logic (TALENT:汚臭耐性 61, TALENT:調合知識 55).
- *   - `TCVAR:睡眠薬強度 >= 2` sleep-drug refusal check.
- *   - `SELECTCASE TFLAG:192` CASE 1/-1/-2 arms (forced success/failure).
- *   - `M_TFLAG:时间因子类型 = TimeFactor_调合`.
- *   - `TFLAG:131 = 0` cleanup.
- *   - `TCVAR:300` cooldown gating in `COM_ABLE331`.
+ * 4.980: SUCCESS, detection, refusal, and trust are checked before SOURCE.
+ * The modern prepared-tea action keeps its explicit single recipient.
+ * Serving a prepared cup never silently includes other bystanders.
  *   - FAVOR_CALC, TRUST_CALC, TALENT/MARK/DLC personality modifiers.
  */
 
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { payBaseCosts } from "../../source-downbase.js";
+import { applyOneMinuteHCommandTimeCorrection } from "../../source-check.js";
+import { personalDecision } from "../../personal-success.js";
 import type { HandlerEntry } from "../../types.js";
 import {
   ABL_ID,
@@ -61,6 +47,8 @@ import {
   EXP_ID,
   SOURCE_ID,
   TCVAR_ID,
+  TALENT_ID,
+  applyCommandTimeCost,
 } from "../../../state/settlement.js";
 import { getTflag, setTflag, TFLAG_ID } from "../../../state/tflag.js";
 import { makeComfHandler } from "../make-comf-handler.js";
@@ -88,6 +76,22 @@ const TCVAR_OCHA_TIME = 300;
 
 export const comf331Def: ComfDef = {
   commandNo: 331,
+  resolveOutcome(ctx, next) {
+    const t = next.charas[ctx.target]?.state;
+    if (!t || !allowOriginalEffects(next)) return;
+    const roll = ctx.rng.int(100);
+    const forced = personalDecision(next);
+    const drug = getTflag(next, TFLAG_ID.下药选择);
+    const sleepy = drug === 252 && (t.TCVAR[TCVAR_ID.睡眠薬強度] ?? 0) >= 2;
+    if (sleepy && forced >= 0) t.TCVAR[TCVAR_ID.睡眠薬茶使用] = 0;
+    const tolerance = t.TALENT[TALENT_ID.汚臭耐性] ?? 0;
+    const chance = (next.master.state.TALENT[TALENT_ID.調合知識] ? 5 : 3) - (tolerance < 0 ? 3 : 0);
+    if (forced < 0 || sleepy ||
+        (!forced && tolerance <= 0 && (chance <= 0 || !ctx.rng.int(chance)))) {
+      return { outcome: -1, tflags: { [TFLAG_ID.信頼度管理]: 0 }, returnEarly: "noop" };
+    }
+    return { outcome: roll <= 9 ? 1 : 0, tflags: { [TFLAG_ID.信頼度管理]: roll <= 9 ? 5 : 3 } };
+  },
   label: "お茶を淹れる（薬入り）",
   // @COM_ABLE331 (Slice 7): the unconditional modelable gates — target not
   // sleeping, not co-sleeping, master 気力>0, not time-stopped.
@@ -171,6 +175,9 @@ export const comf331Def: ComfDef = {
   body: (c) => {
     // ERB 102: DOWNBASE:気力 += 10 (always per target)
     c.t.state.BASE[BASE_ID.気力] = (c.t.state.BASE[BASE_ID.気力] ?? 0) - 10;
+    if (allowOriginalEffects(c.next) && [41, 42, 47, 250].includes(getTflag(c.ctx.state, TFLAG_ID.下药选择))) {
+      payBaseCosts(c.t, { [BASE_ID.気力]: 150, [BASE_ID.体力]: 150 });
+    }
 
     // ERB 181: TCVAR:300 = 1440 * DAY + TIME (tea timestamp marker).
     // = tickValue (absolute minute); old `1440*dayIndex + tickValue` doubled
@@ -204,6 +211,17 @@ export const comf331HandlerEntry: HandlerEntry = {
   handler: (ctx) => {
     const drug = getTflag(ctx.state, TFLAG_ID.下药选择);
     const result = comf331RawHandlerEntry.handler(ctx);
+    if (result.outcome === "noop" && getTflag(result.state, TFLAG_ID.SELECTCOM的分岐) === -1 &&
+        allowOriginalEffects(result.state)) {
+      // COM331:83-96 still spends the preparation time and clears TFLAG:131.
+      payBaseCosts(result.state.master, { [BASE_ID.気力]: 100, [BASE_ID.体力]: 50 });
+      setTflag(result.state, TFLAG_ID.下药选择, 0);
+      const cost = applyOneMinuteHCommandTimeCorrection(result.state, ctx.commandNo, ctx.target, 30);
+      const dayEnd = applyCommandTimeCost(result.state, cost);
+      return { state: result.state, outcome: "ok" as const, events: [
+        { kind: "NARRATION" as const, timestamp: ctx.now(), text: "对方没有喝这杯茶。" }, ...dayEnd,
+      ] };
+    }
     if (result.outcome !== "ok") return result;
     const target = result.state.charas[ctx.target];
     if (!target) return result;
@@ -221,7 +239,7 @@ export const comf331HandlerEntry: HandlerEntry = {
       target.state.TCVAR[TCVAR_ID.新鲜精液] = 210;
       target.state.EXP[EXP_ID.精飲経験] = (target.state.EXP[EXP_ID.精飲経験] ?? 0) + 1;
     }
-    if ([41, 42, 47, 250].includes(drug)) {
+    if (!allowOriginalEffects(result.state) && [41, 42, 47, 250].includes(drug)) {
       target.state.BASE[BASE_ID.体力] = (target.state.BASE[BASE_ID.体力] ?? 0) - 150;
       target.state.BASE[BASE_ID.気力] = (target.state.BASE[BASE_ID.気力] ?? 0) - 150;
     }

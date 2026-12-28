@@ -351,7 +351,7 @@ export function compileNarrativeDirectorRequest(
   if (participants.length < 2) return null;
 
   let anchor: NarrativeDirectorRequestV1["anchor"] = "free";
-  let phaseGoal = "根据玩家意图与当前世界提出故事局势，只生成当前幕；题材、标题和矛盾由具体内容决定，不预设调查、节日或结局。";
+  let phaseGoal = "根据玩家意图与当前世界提出故事局势，只生成当前幕；题材、标题和人物之间的交流由具体内容决定，不预设调查、节日或结局。";
   let arcId: string | undefined;
   let promisedLocationIds: string[] | undefined;
   let windowStartTick = now + 30;
@@ -359,6 +359,9 @@ export function compileNarrativeDirectorRequest(
   const activeArc = (!options.manual ? (workingState.storyArcs ?? []) : [])
     .filter((arc) => arc.status === "active" && now <= arc.deadlineTick)
     .filter((arc) => options.pinArcId === undefined || arc.id === options.pinArcId)
+    // Do not double-book tomorrow's meeting or write through an assessment.
+    .filter(arc => arc.templateId !== "free-story" || (!arc.maintenance?.interaction?.pending
+      && !workingState.narrativeEvents?.some(e => e.arcId === arc.id && ["scheduled", "ready", "active"].includes(e.status))))
     .sort((left, right) => left.deadlineTick - right.deadlineTick || left.id.localeCompare(right.id))[0];
   if (options.pinArcId !== undefined && !activeArc) return null;
   const activeArcHasNpc = activeArc?.participantRoles.some((entry) => entry.characterId > 0) ?? false;
@@ -560,15 +563,23 @@ export function selectNarrativeSituation(
   // The protagonist (0) is in every situation, so only an NPC overlap says
   // anything about continuing the same line with the same people.
   const usedCast = new Set(arcs.flatMap((arc) => arc.participantRoles.map((role) => role.characterId)).filter((id) => id > 0));
+  // Break a run of disputes in new stories when there is another good
+  // direction. Never reject the only opportunity or rewrite an ongoing Arc.
+  const dispute = /争执|争吵|吵架|口角|之争|争论|争夺|对峙|各执一词|互不相让/u;
+  const recentDispute = (state.narrativeEvents ?? []).slice(-3).some(event => dispute.test(event.title));
   const scored = legal.map((situation) => {
     const continuesOpenLine = arcs.some((arc) => arc.status === "active"
       && arc.participantRoles.some((role) => role.characterId > 0 && situation.participantIds.includes(role.characterId)));
-    const reachableNow = situation.locationIds.includes(state.master.location);
+    const repeatedDispute = !continuesOpenLine && recentDispute
+      && dispute.test(situation.premise + " " + situation.tension);
+    const reachableNow = situation.locationIds[0] === state.master.location;
+    const sharedActivity = situation.participantIds.filter(id => id > 0).length >= 2;
     const justUsed = situation.participantIds.every((id) => id === 0 || usedCast.has(id))
       && situation.locationIds.every((locationId) => usedLocations.has(locationId));
     return {
       situation,
-      score: (continuesOpenLine ? 8 : 0) + (reachableNow ? 4 : 0) + (justUsed ? -3 : 0),
+      score: (continuesOpenLine ? 8 : 0) + (sharedActivity ? 2 : 0) + (reachableNow ? 1 : 0) + (justUsed ? -3 : 0)
+        - (repeatedDispute ? 4 : 0),
     };
   }).sort((left, right) => right.score - left.score || left.situation.id.localeCompare(right.situation.id));
   return { selected: scored[0]!.situation, diagnostics };

@@ -1,0 +1,48 @@
+{
+  "id": "tikurin-mid-corridor",
+  "location": "永遠亭:中廊下",
+  "displayName": "永遠亭 中廊下",
+  "intro": "永远亭内侧的中廊，两旁是各位居民的房间。",
+  "exits": [
+    {
+      "commandNo": 14023,
+      "toLocation": "永遠亭:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 14024,
+      "toLocation": "永遠亭:帝私室",
+      "label": "前往 帝私室"
+    },
+    {
+      "commandNo": 14025,
+      "toLocation": "永遠亭:鈴仙私室",
+      "label": "前往 鈴仙私室"
+    },
+    {
+      "commandNo": 14026,
+      "toLocation": "永遠亭:空的部屋",
+      "label": "前往 空的部屋"
+    },
+    {
+      "commandNo": 14027,
+      "toLocation": "永遠亭:永琳私室",
+      "label": "前往 永琳私室"
+    },
+    {
+      "commandNo": 14028,
+      "toLocation": "永遠亭:輝夜私室",
+      "label": "前往 輝夜私室"
+    },
+    {
+      "commandNo": 14029,
+      "toLocation": "永遠亭:大廳",
+      "label": "前往 大廳"
+    },
+    {
+      "commandNo": 14030,
+      "toLocation": "永遠亭:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

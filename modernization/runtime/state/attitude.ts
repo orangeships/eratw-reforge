@@ -30,18 +30,13 @@
  *   settlement.ts so handlers can `import` without crossing the forbidden
  *   names list in `web/app/**`.
  *
- * **Defer policy** (uniform, documented):
- *   - TCVAR:発情 / 催情薬 / 媚薬 / 仙香玉兎: treated as 0 (apothecary path).
- *   - 討厭男人 / HETEROSEX: OTOKOGIRAI()'s 同性+性別嗜好≠-1 arm treats
- *     対象 as +20/-30 on 合意判定 (line 69-76). We treat 討厭男人 as 0
- *     and HETEROSEX as defer (no early gate).
- *   - 討厭男人 / HETEROSEX remain deferred. Trust, MARK, forced-creampie,
- *     hypnosis, cowardice, sleep, and rage are authoritative live inputs.
- *
- * Faithful: matches ATTITUDE.ERB formula with defer=0 substitutions.
- * Every defer is bracketed to a single line in the diff.
+ * New ATTITUDE adjustments use a live world to respect the AI switch.
+ * Pure flag-only callers retain their existing score.
  */
 
+import { allowOriginalEffects } from "./original-effects.js";
+import { incompatiblePreference, sharedPreferenceSkills } from "./original-bond.js";
+import { isGardenValid, isIncenseValid } from "./incense.js";
 import type { CharaSlot, GameState } from "./game-state.js";
 import {
   ABL_ID,
@@ -51,8 +46,9 @@ import {
   MARK_ID,
   PALAM_ID,
   TALENT_ID,
-  palamLevel,
-} from "./settlement.js";
+  TCVAR_ID,
+} from "./settlement-ids.js";
+import { palamLevel } from "./settlement-math.js";
 
 export type AttitudeWorldState = Pick<Readonly<GameState>, "flagStore">;
 
@@ -82,15 +78,7 @@ export function isOtokoGirai(
   slot: CharaSlot,
   masterSlot: CharaSlot,
 ): boolean {
-  const preference = slot.state.TALENT[TALENT_ID.性別嗜好] ?? 0;
-  if (preference === -1) return false;
-  if ((slot.state.TALENT[TALENT_ID.恋慕] ?? 0) !== 0) return false;
-  if ((slot.state.TALENT[TALENT_ID.愛欲] ?? 0) !== 0) return false;
-  const masterGender = masterSlot.state.TALENT[TALENT_ID.性別] ?? 0;
-  return (
-    ((preference & 1) !== 0 && (masterGender & 1) === 0) ||
-    ((preference & 2) !== 0 && (masterGender & 2) === 0)
-  );
+  return incompatiblePreference(slot, masterSlot) !== 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +92,7 @@ export function isOtokoGirai(
  * (goodwill-vs-resistance) uses this same number directly.
  *
  * All inputs are ERA `?? 0` defaults — unset slots count as zero. The
- * defer list is enumerated at the top of the file.
+ * caller must supply the world for room effects and the AI switch.
  *
  * **No 発情 / 催情薬 / 媚薬 / 仙香玉兎 deductions** — those subtract from
  * the 好意判定値 inside 抱き寄せ (ATTITUDE.ERB:152-158), not from the raw
@@ -170,16 +158,23 @@ export function computeConsentJudgement(
     0,
   ) * 30;
 
-  // 8. 薬 / TCVAR (ATTITUDE.ERB:53-57) — DEFERRED.
-
-  // 9. 弱み握り / 媚香 (ATTITUDE.ERB:58-62) — IsGardenValid / IsInsenceValid
-  //    defer. We model only 弱み握り (CFLAG 10) → +40 (ATTITUDE.ERB:58).
+  // ATTITUDE.ERB:53–76. Each pair of mutually exclusive bonuses stacks
+  // with the other pair, while the existing blackmail bonus stays separate.
+  const original = state && "master" in state && "charas" in state && "time" in state
+    ? state as Readonly<GameState> : undefined;
+  const offline = original && allowOriginalEffects(original);
+  if (offline) {
+    if (c.TCVAR[TCVAR_ID.発情]) score += 50;
+    else if (c.TCVAR[TCVAR_ID.催情薬] || c.TCVAR[TCVAR_ID.媚薬]) score += 30;
+    if (isGardenValid(original, slot)) score += 40;
+    else if (isIncenseValid(original, slot)) score += 30;
+  }
   if ((c.CFLAG[CFLAG_ID.弱み握り] ?? 0) > 0) score += 40;
-
-  // 10. 討厭男人 + 同性 (ATTITUDE.ERB:64-76). HETEROSEX remains deferred,
-  // but OTOKOGIRAI is a local, deterministic gender gate and must lower the
-  // consent score even when no full HETEROSEX model is active.
   if (isOtokoGirai(slot, masterSlot)) score -= 70;
+  if (offline && c.TALENT[TALENT_ID.性別嗜好] !== -1 && sharedPreferenceSkills(slot, masterSlot)) {
+    if (score < 150) score += 20;
+    else if (score > 200) score -= 30;
+  }
 
   // 11. 風騷 (ATTITUDE.ERB:77)
   if ((c.TALENT[TALENT_ID.風騷] ?? 0) > 0) score += 400;

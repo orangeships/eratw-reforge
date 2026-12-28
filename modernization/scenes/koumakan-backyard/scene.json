@@ -1,0 +1,33 @@
+{
+  "id": "koumakan-backyard",
+  "location": "紅魔館:後院",
+  "displayName": "紅魔館 後院",
+  "intro": "红魔馆后院，菜园内种满了魔物食材用的草药。",
+  "exits": [
+    {
+      "commandNo": 13015,
+      "toLocation": "紅魔館:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 13020,
+      "toLocation": "紅魔館:守衛小屋",
+      "label": "前往 守衛小屋"
+    },
+    {
+      "commandNo": 13022,
+      "toLocation": "紅魔館:空的小屋",
+      "label": "前往 空的小屋"
+    },
+    {
+      "commandNo": 13024,
+      "toLocation": "紅魔館:仓库",
+      "label": "前往 仓库"
+    },
+    {
+      "commandNo": 13025,
+      "toLocation": "紅魔館:厨房",
+      "label": "前往 厨房"
+    }
+  ]
+}

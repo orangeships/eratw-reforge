@@ -1,0 +1,13 @@
+{
+  "id": "chitei-910-room",
+  "location": "地灵殿:食料庫",
+  "displayName": "地灵殿 食料庫",
+  "intro": "地灵殿:食料庫。",
+  "exits": [
+    {
+      "commandNo": 90021,
+      "toLocation": "地灵殿:厨房",
+      "label": "前往 厨房"
+    }
+  ]
+}

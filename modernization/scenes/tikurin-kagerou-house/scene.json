@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-kagerou-house",
+  "location": "迷途竹林:影狼的家",
+  "displayName": "迷途竹林 影狼的家",
+  "intro": "今泣月夜的居所，屋里透着野性的气息。",
+  "exits": [
+    {
+      "commandNo": 14080,
+      "toLocation": "迷途竹林:斜角的竹林",
+      "label": "前往 斜角的竹林"
+    }
+  ]
+}

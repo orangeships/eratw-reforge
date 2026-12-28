@@ -1,0 +1,28 @@
+{
+  "id": "reiten-living",
+  "location": "命蓮寺:居間",
+  "displayName": "命蓮寺 居間",
+  "intro": "溫暖的居間，炬燵上桌，主人與房客在此閒話。",
+  "exits": [
+    {
+      "commandNo": 11028,
+      "toLocation": "命蓮寺:土間",
+      "label": "前往 土間"
+    },
+    {
+      "commandNo": 11031,
+      "toLocation": "命蓮寺:女苑私室",
+      "label": "前往 女苑私室"
+    },
+    {
+      "commandNo": 11033,
+      "toLocation": "命蓮寺:廚房",
+      "label": "前往 廚房"
+    },
+    {
+      "commandNo": 11035,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    }
+  ]
+}

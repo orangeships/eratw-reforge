@@ -1,0 +1,33 @@
+{
+  "id": "koumakan-basement-hall",
+  "location": "紅魔館:地下走廊",
+  "displayName": "紅魔館 地下走廊",
+  "intro": "通往地下室的长廊，阴冷而阴暗。",
+  "exits": [
+    {
+      "commandNo": 13041,
+      "toLocation": "紅魔館:大廳",
+      "label": "前往 大廳"
+    },
+    {
+      "commandNo": 13064,
+      "toLocation": "紅魔館:倉庫",
+      "label": "前往 倉庫"
+    },
+    {
+      "commandNo": 13066,
+      "toLocation": "紅魔館:使用人部屋",
+      "label": "前往 使用人部屋"
+    },
+    {
+      "commandNo": 13068,
+      "toLocation": "紅魔館:地下室",
+      "label": "前往 地下室"
+    },
+    {
+      "commandNo": 13070,
+      "toLocation": "紅魔館:脱衣所",
+      "label": "前往 脱衣所"
+    }
+  ]
+}

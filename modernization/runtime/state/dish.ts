@@ -27,8 +27,7 @@
  * **DEFERRED (documented; off in the eat-only slice):**
  *   - `MAGIC_DLC_料理相关` entire branch — the big taste→提升値/CHANGE_MAXBASE/
  *     BUFF_BASE ladder (ERB 395-609). Non-DLC path is the MVP.
- *   - `BUFF_BASE` (薬膳/強精 non-DLC calls) — buff system not ported; the
- *     回復率 adds are kept, the BUFF_BASE calls dropped.
+ *   - Non-DLC 薬膳 and 強精 use the same temporary BUFF ledger as events.
  *   - DISHDATA 170-dish import + `DISH_TASTE_FROM_CHARA` + `DISH_COOKING`
  *     + `COOKING_UI` — B7-cook (413/498).
  *   - 仕込み drug TCVAR (媚薬/利尿剤/催情薬/睡眠薬/新鲜精液 → TCVAR = 下药强度
@@ -36,13 +35,7 @@
  *   - 鮮度 (DISH_LIMIT) ambient decay — stored, decays on Phase 8 time tick.
  *     (Upstream `@REVIEW_DISH` adds 劣化×3 / 过季×6 unconditionally, which this
  *     port does too; neither reads DISH_LIMIT at meal time.)
- *   - `KOJO_MESSAGE_SEND` / `TFLAG:192` 口上 evaluation override — the authored
- *     kojo can force 大成功/成功/失敗 (700/500/400) or abort the whole command
- *     (`-2`). We have no channel for an authored kojo or the AI to return an
- *     outcome, so the pre-loop 評価値=0 always falls through to `reviewDish`.
- *     That is the correct *fallback* arm, but it is NOT equivalent to upstream:
- *     a character who would have refused the dish still eats it.
- *   - TFLAG:授乳コマンド — set in ERB, no consumer in our slice.
+ *   - Personal SUCCESS may pre-set an evaluation in serveMealGroup before eating.
  *   - 約會経験 / 约会临时标记 — no dating subsystem.
  *
  * Race arms in `reviewDish` are COMPLETE: `CHECK_CHARA` reads the race TALENTs
@@ -50,6 +43,8 @@
  * 人类 190) and 半人类 is derived from them; 魔法使 is 追加種族 == 2.
  */
 
+import { buffBase } from "./buff.js";
+import { allowOriginalEffects } from "./original-effects.js";
 import type { CharaSlot, Dish, GameState } from "./game-state.js";
 import {
   ABL_ID,
@@ -60,9 +55,9 @@ import {
   SOURCE_ID,
   TALENT_ID,
   TCVAR_ID,
-  recoverPermil,
-  times,
-} from "./settlement.js";
+} from "./settlement-ids.js";
+import { times } from "./settlement-math.js";
+import { resetDishTheftPrevention, recoverPermil } from "./base-recovery.js";
 import { TFLAG_ID, setTflag } from "./tflag.js";
 import { charaDataOf } from "./chara-data.js";
 import { SEASON_SUMMER, SEASON_WINTER } from "../world/calendar.js";
@@ -108,11 +103,13 @@ export function getDish(state: GameState): Dish | null {
 
 /** Set the current dish (mutates `state`). */
 export function setDish(state: GameState, dish: Dish | null): void {
+  if (state.dish !== dish) resetDishTheftPrevention(state);
   state.dish = dish;
 }
 
 /** Clear the current dish (料理リセット). */
 export function clearDish(state: GameState): void {
+  resetDishTheftPrevention(state);
   state.dish = null;
 }
 
@@ -226,10 +223,8 @@ export function riseFullness(
 ): void {
   const slot = charaNum === 0 ? state.master : state.charas[charaNum];
   if (!slot) return;
-  let m = manpuku;
-  // 大胃王 ×0.7 (ERB 887-888). TALENT not in our enum → looked up by a
-  // dedicated id; deferred (a clean chara has it off → no-op).
-  // (When 大胃王 is imported, add: if (talent(slot, 大胃王)) m = times(m, 0.7);)
+  const m = allowOriginalEffects(state) && slot.state.TALENT[TALENT_ID.大胃王]
+    ? Math.trunc(manpuku * 7 / 10) : manpuku;
   const clockId = type === "甜点" ? TCVAR_ID.甜点空腹時刻 : TCVAR_ID.空腹時刻;
   slot.state.TCVAR[clockId] = state.time.tickValue + m;
 }
@@ -241,7 +236,7 @@ export function riseFullness(
 /**
  * Mood nudge: with probability `prob`/100, shift `TALENT:心情` by `tendency`
  * (`tendency 0` → random ±1), then clamp to [-1, 1]. `感情缺乏` halves
- * `prob` (deferred — talent not imported → no-op). Mutates `slot` in place.
+ * `prob` on the original path. Mutates `slot` in place.
  *
  * `rng.int(100)` models `RAND:100`; `rng.int(2)` models `RAND:2`.
  */
@@ -250,9 +245,10 @@ export function kigenChange(
   prob: number,
   tendency: number,
   rng: DishRng,
+  state?: Readonly<GameState>,
 ): void {
-  let p = prob;
-  // SIF TALENT:ARG:感情缺乏 → 確率 /= 2 (deferred: 感情缺乏 not imported).
+  const p = state && allowOriginalEffects(state) && slot.state.TALENT[TALENT_ID.感情缺乏]
+    ? Math.trunc(prob / 2) : prob;
   if (rng.int(100) >= p) return;
   const cur = slot.state.TALENT[TALENT_ID.心情] ?? 0;
   let next: number;
@@ -385,7 +381,9 @@ export function reviewDish(
     (tasteGood * dish.basepoint * 2) / (tasteGood + tasteBad),
   );
   // + TCVAR:料理评价补正 * MAGIC_DLC_料理相关 (non-DLC → 0).
-  slot.state.TCVAR[TCVAR_ID.前回料理評価値] = slot.state.TCVAR[TCVAR_ID.料理評価値] ?? 0;
+  // REVIEW_DISH:848 remembers this review. AI retains the earlier snapshot convention.
+  slot.state.TCVAR[TCVAR_ID.前回料理評価値] = allowOriginalEffects(state)
+    ? value : slot.state.TCVAR[TCVAR_ID.料理評価値] ?? 0;
   slot.state.TCVAR[TCVAR_ID.料理評価値] = value;
   return value;
 }
@@ -417,6 +415,12 @@ export function mealTrustSeed(state: GameState, charaNum: number): number {
 // ---------------------------------------------------------------------------
 // `@吃飯(ARG)` — non-DLC recovery path (ERB 342-748)
 // ---------------------------------------------------------------------------
+
+/** COM414:632/647. Apply once, before computing recovery against MAXBASE. */
+function mealBuff(slot: CharaSlot, stat: number): void {
+  const delta = Math.min(200, Math.trunc((slot.state.MAXBASE[stat] ?? 0) / 10));
+  if (delta > 0) buffBase(slot, stat, delta);
+}
 
 /** Base recovery (‰) + 満腹度 by DISH_TYPE (ERB 378-394). */
 function dishTypeBase(type: Dish["type"]): {
@@ -476,12 +480,12 @@ export function eatMeal(
   if (hasTaste(taste, "薬効")) willR += 100;
   if (hasTaste(taste, "薬膳")) {
     willR += 100;
-    // CALL BUFF_BASE(気力, MIN(MAXBASE:気力*10/100, 200)) — buff system defer.
+    if (allowOriginalEffects(state)) mealBuff(slot, BASE_ID.気力);
   }
   if (hasTaste(taste, "精力")) energyR += 100;
   if (hasTaste(taste, "強精")) {
     energyR += 100;
-    // CALL BUFF_BASE(精力, MIN(MAXBASE:精力*10/100, 200)) — buff system defer.
+    if (allowOriginalEffects(state)) mealBuff(slot, BASE_ID.精力);
   }
   if (hasTaste(taste, "奇跡")) setTflag(state, TFLAG_ID.幸運補正, 5);
   if (hasTaste(taste, "幸運")) setTflag(state, TFLAG_ID.幸運補正, 3);
@@ -502,7 +506,7 @@ export function eatMeal(
   // --- non-MASTER: REVIEW_DISH + 仕込み + 評価値補正 (ERB 677-713) ---
   let evaluatedValue = 0;
   if (!isMaster) {
-    // REVIEW_DISH runs when 評価値 is 0 (no kojo pre-set) — true for our slice.
+    // A personal score replaces REVIEW_DISH, never adds a second review.
     const evalSet = slot.state.TCVAR[TCVAR_ID.料理評価値] ?? 0;
     if (!evalSet) {
       evaluatedValue = reviewDish(state, charaNum, rng);
@@ -695,8 +699,8 @@ export function computeMealSources(
     sources[SOURCE_ID.露出] = 1000;
   }
 
-  // 大胃王 ×1.5 歓楽 (ERB 267-268) — TALENT not imported → no-op for clean chara.
-  // (When wired: if (talent(slot, 大胃王)) sources[歓楽] = times(..., 1.5);)
+  if (allowOriginalEffects(state) && slot.state.TALENT[TALENT_ID.大胃王])
+    sources[SOURCE_ID.歓楽] = times(sources[SOURCE_ID.歓楽]!, 1.5);
   // BONUS ×1.5 歓楽/受動/征服 (ERB 269-273).
   if (bonus) {
     sources[SOURCE_ID.歓楽] = times(sources[SOURCE_ID.歓楽]!, 1.5);
@@ -710,13 +714,13 @@ export function computeMealSources(
   let tflag193: number;
   const mood = slot.state.TALENT[TALENT_ID.心情] ?? 0;
   if (evalValue >= 750) {
-    kigenChange(slot, mood < 0 ? 100 : 50, 1, rng);
+    kigenChange(slot, mood < 0 ? 100 : 50, 1, rng, state);
     tflag193 = 1;
   } else if (evalValue >= 400) {
-    kigenChange(slot, 30, 1, rng);
+    kigenChange(slot, 30, 1, rng, state);
     tflag193 = 0;
   } else {
-    if (mood >= 0) kigenChange(slot, 100, -1, rng);
+    if (mood >= 0) kigenChange(slot, 100, -1, rng, state);
     tflag193 = -1;
   }
 

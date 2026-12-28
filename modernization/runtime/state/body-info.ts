@@ -18,6 +18,7 @@
  * green > aqua > plain; cream = flavor prose; purple = hint prose.
  */
 
+import { CSTR_ID } from "./kojo-strings.js";
 import type { CharaSlot, GameState } from "./game-state.js";
 import { ABL_ID, BASE_ID, CFLAG_ID, EXP_ID, TALENT_ID } from "./settlement.js";
 
@@ -113,8 +114,10 @@ function sectionM(state: GameState, slot: CharaSlot, masterName: string): BodySe
   // 初吻履历
   const kissless = t(TALENT_ID.キス未経験);
   const firstKiss = state.firstKissHistory?.[slot.charaNum];
+  const authoredKiss = state.kojoStrings?.cstr?.[slot.charaNum]?.[CSTR_ID.初吻喪失履歴];
   if (kissless > 0) lines.push(line("初吻履历：还保有初吻", "yellow"));
   else if (kissless < 0) lines.push(line("初吻履历：还保有初吻（虽然是这样认为的、但其实……）", "pink"));
+  else if (authoredKiss) lines.push(line("初吻履历：" + authoredKiss, "pink"));
   else if (firstKiss) {
     const partner = firstKiss.partner.kind === "anonymous"
       ? firstKiss.partner.label

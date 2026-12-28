@@ -1,0 +1,28 @@
+{
+  "id": "meikai-628-room",
+  "location": "白玉楼:居間",
+  "displayName": "白玉楼 居間",
+  "intro": "白玉楼:居間。",
+  "exits": [
+    {
+      "commandNo": 60064,
+      "toLocation": "白玉楼:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 60065,
+      "toLocation": "白玉楼:廚房",
+      "label": "前往 廚房"
+    },
+    {
+      "commandNo": 60066,
+      "toLocation": "白玉楼:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 60067,
+      "toLocation": "白玉楼:幽幽子私室",
+      "label": "前往 幽幽子私室"
+    }
+  ]
+}

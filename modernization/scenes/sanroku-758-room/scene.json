@@ -1,0 +1,18 @@
+{
+  "id": "sanroku-758-room",
+  "location": "浅间净秽山:化石深道",
+  "displayName": "浅间净秽山 化石深道",
+  "intro": "浅间净秽山:化石深道。",
+  "exits": [
+    {
+      "commandNo": 70129,
+      "toLocation": "浅间净秽山:化石丛林荒地",
+      "label": "前往 化石丛林荒地"
+    },
+    {
+      "commandNo": 70130,
+      "toLocation": "浅间净秽山:磐永神社本殿",
+      "label": "前往 磐永神社本殿"
+    }
+  ]
+}

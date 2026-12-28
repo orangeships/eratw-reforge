@@ -1,0 +1,33 @@
+{
+  "id": "moon-1004-room",
+  "location": "月之世界:広場",
+  "displayName": "月之世界 広場",
+  "intro": "月之世界:広場。",
+  "exits": [
+    {
+      "commandNo": 100015,
+      "toLocation": "月之世界:吃飯処",
+      "label": "前往 吃飯処"
+    },
+    {
+      "commandNo": 100016,
+      "toLocation": "月之世界:甘味処",
+      "label": "前往 甘味処"
+    },
+    {
+      "commandNo": 100017,
+      "toLocation": "月之世界:酒屋",
+      "label": "前往 酒屋"
+    },
+    {
+      "commandNo": 100018,
+      "toLocation": "月之世界:八百屋",
+      "label": "前往 八百屋"
+    },
+    {
+      "commandNo": 100019,
+      "toLocation": "月之世界:玉兎街",
+      "label": "前往 玉兎街"
+    }
+  ]
+}

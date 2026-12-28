@@ -216,6 +216,8 @@ export function endDate(state: GameState, options: { returnHome?: boolean; resol
   // clearing the date mirrors.
   if (partner) restoreDateOutfit(state, session.partner);
   if (partner) partner.state.CFLAG[CFLAG_ID.同行] = 0;
+  if (state.flagStore[FLAG_ID.守矢神簽約会的対象] === session.partner)
+    state.flagStore[FLAG_ID.守矢神簽約会的対象] = 0;
   state.master.state.CFLAG[CFLAG_ID.同行] = 0;
   state.dateSession = null;
   const plan = (state.worldEvents ?? []).find(

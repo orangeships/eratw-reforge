@@ -14,12 +14,15 @@ import type { ObservationEvent } from "../../../schemas/types.js";
 import type { CommissionSlot, GameState } from "../../state/game-state.js";
 import { cloneGameState } from "../../state/game-state.js";
 import { getYogore } from "../../state/yogore.js";
-import { GATHERING_SPOT_1_ITEMS } from "../../state/gathering.js";
+import { adviceFor, huntBlock } from "../../state/commission-challenges.js";
+import { applyKojoEffectsInPlace } from "../../kojo/effects.js";
 import {
   COMMISSION_PROGRESS,
-  ITEM_CHEAP_INGREDIENT,
-  ITEM_HIGH_INGREDIENT,
+  commissionItemName,
+  validCommissionSlot,
   acceptCommission,
+  banquetAlcoholChoices,
+  isBanquetDelivery,
   canAcceptCommission,
   clearCommissionSlot,
   commissionActName,
@@ -32,13 +35,16 @@ import {
   findCommissionDef,
   findSlotByClient,
   reportCommission,
+  responsiveCommissionTarget,
   searchActiveCommissionSlot,
   setCommissionProgress,
   setCommissionExecutionResult,
   iraiIdToClient,
   type CommissionScene,
 } from "../../state/commission.js";
+import { alcoholName, drinkableAlcoholIds } from "../../state/alcohol.js";
 import { itemCount } from "../../state/items.js";
+import { collectCommissionScore, musicScoreMessage } from "../../state/music-scores.js";
 import { canAfford, formatMoney, pay } from "../../state/money.js";
 import { CFLAG_ID, FLAG_ID, advanceTimeTicks } from "../../state/settlement.js";
 import { mergeIraiKojoResolutions } from "../../kojo/irai-kojo.js";
@@ -56,25 +62,15 @@ function block(message: string): CheckResult {
   return { ok: false, reason: { kind: "precondition", message } };
 }
 
-function responsiveTarget(state: Readonly<GameState>, charaNum: number): boolean {
-  const slot = state.charas[charaNum];
-  if (!slot) return false;
-  if ((state.flagStore[FLAG_ID.時間停止] ?? 0) !== 0) return false;
-  if ((slot.state.CFLAG[CFLAG_ID.睡眠] ?? 0) !== 0) return false;
-  if ((slot.state.CFLAG[CFLAG_ID.陪睡中] ?? 0) !== 0) return false;
-  if ((slot.state.CFLAG[CFLAG_ID.诶嘿嘿] ?? 0) !== 0) return false;
-  if ((slot.state.CFLAG[CFLAG_ID.衰弱] ?? 0) !== 0) return false;
-  return true;
-}
-
 function kojoEvents(
   ctx: CommandContext,
   charaNum: number,
   scene: CommissionScene,
   iraiId: number,
-  state: Readonly<GameState>,
+  state: GameState,
   resolutions: KojoResolution[],
 ): ObservationEvent[] {
+  if (charaNum <= 0 || !state.charas[charaNum]) return [];
   const role =
     scene === "依頼報告不要"
       ? "NO_REPORT"
@@ -84,6 +80,11 @@ function kojoEvents(
   const detailed = ctx.dialogueRouter?.resolveIraiKojoDetailed?.(
     charaNum, role, scene, iraiId, state, ctx.rng,
   );
+  if (detailed && detailed.status !== "resolved") {
+    resolutions.push({ ...detailed, lines: [], effects: [], hostEvents: [] });
+    return [];
+  }
+  if (detailed?.effects.length) applyKojoEffectsInPlace(state, detailed.effects);
   const lines = detailed?.lines ?? ctx.dialogueRouter?.resolveIraiKojo?.(
     charaNum, role, scene, iraiId, state, ctx.rng,
   ) ?? [];
@@ -106,9 +107,10 @@ function kojoEvents(
 }
 
 function withCommissionKojo(result: CommandResult, resolutions: readonly KojoResolution[]): CommandResult {
-  return resolutions.length > 0
-    ? { ...result, commandKojoResolution: mergeIraiKojoResolutions(resolutions) }
-    : result;
+  // IRAI owns all scenes, including gated silence. Do not fall through to
+  // the ordinary after-command router and replace the scene status.
+  return { ...result, kojoHandled: true, ...(resolutions.length
+    ? { commandKojoResolution: mergeIraiKojoResolutions(resolutions) } : {}) };
 }
 
 function narration(text: string, ctx: CommandContext): ObservationEvent {
@@ -123,7 +125,6 @@ function reportRewardEvents(
   materials: readonly { id: number; name: string }[],
   ctx: CommandContext,
 ): ObservationEvent[] {
-  if (slot.kind !== "common") return [];
   // Letter rewards are drawn with replacement and must retain draw order.
   if (slot.localId === 8) return materials.map(({ name }) => narration(`获得了${name}`, ctx));
   const events: ObservationEvent[] = [];
@@ -149,31 +150,40 @@ function reportRewardEvents(
     const id = Number(key);
     const gain = count - (beforeItems[id] ?? 0);
     if (gain <= 0) continue;
-    const name = id === ITEM_CHEAP_INGREDIENT ? "平价食材"
-      : id === ITEM_HIGH_INGREDIENT ? "高级食材"
-        : GATHERING_SPOT_1_ITEMS.find((item) => item.id === id)?.name ?? `道具${id}`;
+    const name = commissionItemName(id);
     events.push(narration(`获得了${name}${gain > 1 ? `×${gain}` : ""}`, ctx));
   }
   return events;
 }
 
 function settleReportWithVisibleRewards(state: GameState, slot: CommissionSlot, ctx: CommandContext): ObservationEvent[] {
+  const beforeStatus = commissionStatus(state, slot.clientId);
   const beforeMoney = state.money;
   const beforeItems = { ...state.items };
   const materials = reportCommission(state, slot, ctx.rng);
-  return reportRewardEvents(slot, state, beforeMoney, beforeItems, materials, ctx);
+  const rewards = reportRewardEvents(slot, state, beforeMoney, beforeItems, materials, ctx);
+  for (const event of rewards) {
+    if (event.kind === "NARRATION") event.origin = "commission-reward";
+  }
+  const afterStatus = commissionStatus(state, slot.clientId);
+  if (afterStatus !== beforeStatus && afterStatus >= COMMISSION_PROGRESS.EndedSuccess) {
+    for (const score of collectCommissionScore(state, slot.clientId, afterStatus === COMMISSION_PROGRESS.EndedSuccess, ctx.rng)) {
+      rewards.push({ kind: "NARRATION", timestamp: ctx.now(), text: musicScoreMessage(score), origin: "commission-reward" });
+    }
+  }
+  return rewards;
 }
 
 function commission366Prompt(ctx: CommandContext): PromptSpec | null {
   const status = commissionStatus(ctx.state, ctx.target);
   if (status === COMMISSION_PROGRESS.Offered) {
-    return pickOne("要接受这份委托吗？", [
+    return pickOne([...describeCommission(ctx.state, ctx.target), "要接受这份委托吗？"].join("\n"), [
       { id: "accept", label: "接受委托" },
       { id: "decline", label: "拒绝" },
     ]);
   }
   if (status === COMMISSION_PROGRESS.Active) {
-    return pickOne("要确认这份委托吗？", [
+    return pickOne([...describeCommission(ctx.state, ctx.target), "要确认这份委托吗？"].join("\n"), [
       { id: "confirm", label: "确认" },
       { id: "abandon", label: "放弃委托" },
     ]);
@@ -185,11 +195,13 @@ function commission366Check(ctx: CommandContext): CheckResult {
   if (ctx.target <= 0 || !ctx.state.charas[ctx.target]) {
     return block("委托需要选择一个角色。");
   }
-  if (!responsiveTarget(ctx.state, ctx.target)) {
+  if (!responsiveCommissionTarget(ctx.state, ctx.target)) {
     return block("对方现在无法回应委托。");
   }
 
   const status = commissionStatus(ctx.state, ctx.target);
+  const slot = findSlotByClient(ctx.state, ctx.target);
+  if (slot && !validCommissionSlot(ctx.state, slot)) return block("委托编号与记录不一致，无法处理。");
   switch (status) {
     case COMMISSION_PROGRESS.Offered:
       return canAcceptCommission(ctx.state, ctx.target)
@@ -230,6 +242,8 @@ export const comf366HandlerEntry: HandlerEntry = {
   handler: (ctx: CommandContext): CommandResult => {
     const next: GameState = cloneGameState(ctx.state);
     const target = ctx.target;
+    const check = commission366Check(ctx);
+    if (!check.ok) return { state: next, events: [], outcome: "blocked", failReason: check.reason };
     const status = commissionStatus(next, target);
     const iraiId = commissionContent(next, target);
     const events: ObservationEvent[] = [];
@@ -327,6 +341,8 @@ export const comf366HandlerEntry: HandlerEntry = {
           failReason: { kind: "precondition", message: "commission slot missing" },
         };
       }
+      if (ctx.promptAnswer) return { state: next, events: [], outcome: "blocked",
+        failReason: { kind: "precondition", message: "委托已变更，请重新确认报告。" } };
       const success = status === COMMISSION_PROGRESS.Completed;
       events.push(...kojoEvents(ctx, target, success ? "成功報告時" : "失敗報告時", slot.iraiId, next, kojoResolutions));
       const rewards = settleReportWithVisibleRewards(next, slot, ctx);
@@ -347,7 +363,12 @@ export const comf366HandlerEntry: HandlerEntry = {
 
 function commission367Check(ctx: CommandContext): CheckResult {
   const slot = searchActiveCommissionSlot(ctx.state, ctx.target);
-  return slot ? { ok: true } : block("没有可以在这里执行的委托。");
+  if (!slot) return block("没有可以在这里执行的委托。");
+  if (slot.kind === "common" && slot.localId === 12) {
+    const reason = huntBlock(ctx.state, ctx.target);
+    if (reason) return block(reason);
+  }
+  return { ok: true };
 }
 
 /** Source-backed action lines; complex choice scenes keep a short action line. */
@@ -370,14 +391,14 @@ function executionNarration(slot: CommissionSlot, state: GameState): string[] {
       case 9: return [`${master}把保管着的遗失物交给了${target}`];
       case 10: return [`一直在寻找的${master}终于发现了遗失物`];
       case 11: return [`一直在打听的${master}终于发现了遗失物`];
-      case 12: return [`成功惩罚${target}了！`];
+      case 12: return [];
       case 13: return [`${master}把美味的鱼交给了${target}`, "总感觉活下去的希望涌出来了。"];
       case 14: return [
         `${master}交付了木柴`,
         ...(state.time.season === 4 ? [`${target}高兴地表示这样就不用在寒冷中发抖了`] : []),
       ];
       case 15: return [`${master}牵起了${client}的手`];
-      case 16: return [`${target}对${master}的回答很满意！`];
+      case 16: return [];
       case 17:
       case 18:
         // 一般依頼17/18 依頼実行時 (:109-111 / :191-193): the delivery callout
@@ -385,12 +406,39 @@ function executionNarration(slot: CommissionSlot, state: GameState): string[] {
         return [`「这是您点的${dish}」`, `${master}将${target}点的<${dish}>交给了${target}`];
     }
   }
+  if (slot.task === "procure" && slot.itemId !== undefined) {
+    return [`${master}把${commissionItemName(slot.itemId)}×${slot.itemQty}交给了${target}。`];
+  }
+  if ((slot.clientId === 23 && slot.localId === 101) || (slot.clientId === 51 && slot.localId === 102)) {
+    return [`${master}把 100 枚筹码交给了${target}。`];
+  }
+  if (slot.clientId === 49 && [101, 102, 103].includes(slot.localId)) {
+    return [`${master}完成了${client}的使唤`];
+  }
   const def = findCommissionDef(slot.kind, slot.localId, slot.clientId);
   return [def ? `${master}执行了「${def.name}」。` : `${master}执行了委托。`];
 }
 
+function commission367Prompt(ctx: CommandContext): PromptSpec | null {
+  const slot = searchActiveCommissionSlot(ctx.state, ctx.target);
+  if (!slot) return null;
+  if (slot.kind === "common" && slot.localId === 16) {
+    const topic = adviceFor(ctx.state, slot, ctx.dialogueRouter);
+    return pickOne(`${ctx.state.charas[slot.clientId]?.callName ?? "对方"}的烦恼 · ${topic.question}`,
+      topic.options.map((label, i) => ({ id: `${topic.key}-${i}`, label })));
+  }
+  const banquet = isBanquetDelivery(slot);
+  if (!banquet && !(slot.clientId === 29 && slot.localId === 101)) return null;
+  const choices = banquet ? banquetAlcoholChoices(ctx.state)
+    : drinkableAlcoholIds(ctx.state).filter(id => itemCount(ctx.state, id) >= 3);
+  return pickOne(banquet ? "要交出哪种酒（十瓶）呢？" : "要交出哪种酒（三瓶）呢？", choices.map((id) => ({
+    id, label: `${alcoholName(id)}（持有 ${itemCount(ctx.state, id)} 瓶）`,
+  })));
+}
+
 export const comf367HandlerEntry: HandlerEntry = {
   commandNo: 367,
+  prompt: commission367Prompt,
   execCheck: (ctx) => {
     const r = commission367Check(ctx);
     return r.ok ? { ok: true } : { ok: false, reason: r.reason };
@@ -411,23 +459,32 @@ export const comf367HandlerEntry: HandlerEntry = {
       };
     }
 
+    const check = commission367Check(ctx);
+    if (!check.ok) return { state: next, events: [], outcome: "blocked", failReason: check.reason };
+    const prompt = commission367Prompt(ctx);
+    const selection = prompt ? requirePickOne(prompt, ctx.promptAnswer) : null;
+    if ((prompt && selection === null) || (!prompt && ctx.promptAnswer !== undefined)) {
+      return { state: next, events: [], outcome: "blocked",
+        failReason: { kind: "precondition", message: "委托或库存已变化，请重新选择。" } };
+    }
     const events: ObservationEvent[] = [];
     const kojoResolutions: KojoResolution[] = [];
-    events.push(...kojoEvents(ctx, ctx.target, "依頼実行直前", slot.iraiId, next, kojoResolutions));
-    events.push(...executionNarration(slot, next).map((text) => narration(text, ctx)));
-
-    const executed = executeCommissionCore(next, slot, ctx.rng);
+    // Place errands have no actor at the destination. A bystander selected
+    // in the room must not speak for the client or receive a TARGET hook.
+    const locationOnly = slot.task === "deliver_place" || (slot.clientId === 49 && slot.localId === 101);
+    const speaker = locationOnly && ctx.target !== slot.clientId ? 0 : ctx.target;
+    events.push(...kojoEvents(ctx, speaker, "依頼実行直前", slot.iraiId, next, kojoResolutions));
+    if (!prompt) events.push(...executionNarration(slot, next).map((text) => narration(text, ctx)));
+    const executed = executeCommissionCore(next, slot, ctx.rng, selection ?? undefined, ctx.dialogueRouter);
+    if (executed.result === "cancel") {
+      return { state: cloneGameState(ctx.state), events: [], outcome: "noop", kojoHandled: true };
+    }
     events.push(...executed.events.map((event) => ({ ...event, timestamp: ctx.now() })));
+    setCommissionExecutionResult(next, slot, executed.result);
+    events.push(...kojoEvents(ctx, speaker, "依頼実行直後", slot.iraiId, next, kojoResolutions));
     if ((next.flagStore[FLAG_ID.時間停止] ?? 0) === 0) {
       events.push(...advanceTimeTicks(next, 5).map((event) => ({ ...event, timestamp: ctx.now() })));
     }
-
-    if (executed.result === "cancel") {
-      return { state: next, events, outcome: "noop" };
-    }
-
-    setCommissionExecutionResult(next, slot, executed.result);
-    events.push(...kojoEvents(ctx, ctx.target, "依頼実行直後", slot.iraiId, next, kojoResolutions));
 
     if (executed.result === "unresolved") {
       return withCommissionKojo({ state: next, events, outcome: "ok" }, kojoResolutions);

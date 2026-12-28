@@ -1,0 +1,13 @@
+{
+  "id": "moon-1008-room",
+  "location": "月之世界:鈴瑚宅",
+  "displayName": "月之世界 鈴瑚宅",
+  "intro": "月之世界:鈴瑚宅。",
+  "exits": [
+    {
+      "commandNo": 100024,
+      "toLocation": "月之世界:玉兎街",
+      "label": "前往 玉兎街"
+    }
+  ]
+}

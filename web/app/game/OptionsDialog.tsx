@@ -28,7 +28,7 @@ export default function OptionsDialog({ state, onClose, onTogglePortraitKind }: 
   }, []);
   return createPortal(<div className="morning-menu__modal-scrim" data-testid="morning-menu-panel" onClick={onClose}>
     <div className="morning-menu__modal" ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="OPTION" onClick={e => e.stopPropagation()}>
-      <div className="morning-menu__modal-head"><span>OPTION · 游戏设置</span><button type="button" data-testid="morning-panel-close" aria-label="关闭设置" onClick={onClose}>×</button></div>
+      <div className="morning-menu__modal-head"><span>OPTION · 游戏设置</span><button type="button" data-testid="morning-panel-close" aria-label="关闭设置" onClick={onClose}>[关闭]</button></div>
       <div className="morning-menu__modal-body"><OptionsPanel state={state} onTogglePortraitKind={onTogglePortraitKind} onClose={onClose} /></div>
     </div>
   </div>, document.body);

@@ -84,7 +84,7 @@ export const KOJO_CATEGORY_ROUTES: readonly KojoCategoryRoute[] =
       "state"
     ],
     "indexedEntries": 26447,
-    "bundledEntries": 22252
+    "bundledEntries": 22253
   },
   {
     "category": "COUNTER",
@@ -200,16 +200,17 @@ export const KOJO_CATEGORY_ROUTES: readonly KojoCategoryRoute[] =
     "category": "SUCCESS",
     "sourceDispatch": true,
     "sourceLine": 641,
-    "indexed": false,
-    "bundled": false,
-    "resolver": "not-supported",
+    "indexed": true,
+    "bundled": true,
+    "resolver": "structured",
     "requires": [
-      "dispatcher-category",
+      "commandNo",
       "target",
+      "variant",
       "state"
     ],
-    "indexedEntries": 0,
-    "bundledEntries": 0
+    "indexedEntries": 230,
+    "bundledEntries": 227
   },
   {
     "category": "PERMISSION",
@@ -344,16 +345,18 @@ export const KOJO_CATEGORY_ROUTES: readonly KojoCategoryRoute[] =
     "category": "MUSHI_BATTLE",
     "sourceDispatch": true,
     "sourceLine": 845,
-    "indexed": false,
-    "bundled": false,
-    "resolver": "not-supported",
+    "indexed": true,
+    "bundled": true,
+    "resolver": "structured",
     "requires": [
-      "dispatcher-category",
+      "stage",
       "target",
+      "args",
+      "variant",
       "state"
     ],
-    "indexedEntries": 0,
-    "bundledEntries": 0
+    "indexedEntries": 65,
+    "bundledEntries": 60
   },
   {
     "category": "GRAVITY",
@@ -374,16 +377,18 @@ export const KOJO_CATEGORY_ROUTES: readonly KojoCategoryRoute[] =
     "category": "SUIKA",
     "sourceDispatch": true,
     "sourceLine": 885,
-    "indexed": false,
-    "bundled": false,
-    "resolver": "not-supported",
+    "indexed": true,
+    "bundled": true,
+    "resolver": "structured",
     "requires": [
-      "dispatcher-category",
+      "stage",
       "target",
+      "args",
+      "variant",
       "state"
     ],
-    "indexedEntries": 0,
-    "bundledEntries": 0
+    "indexedEntries": 50,
+    "bundledEntries": 47
   },
   {
     "category": "ODEKAKE",

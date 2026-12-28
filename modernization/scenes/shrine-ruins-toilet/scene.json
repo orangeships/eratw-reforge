@@ -1,0 +1,10 @@
+{
+  "id": "shrine-ruins-toilet",
+  "location": "神社:夢幻遺跡・廁所",
+  "displayName": "夢幻遺跡 廁所",
+  "intro": "遗迹内的厕所。",
+  "exits": [
+    { "commandNo": 10817, "toLocation": "神社:夢幻遺跡・洗面所", "label": "返回 洗面所" }
+  ],
+  "backgroundImage": "scenes/shrine-ruins-toilet.webp"
+}

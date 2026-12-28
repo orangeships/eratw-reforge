@@ -1,0 +1,18 @@
+{
+  "id": "sanchou-867-room",
+  "location": "饭纲丸邸:后院",
+  "displayName": "饭纲丸邸 后院",
+  "intro": "饭纲丸邸:后院。",
+  "exits": [
+    {
+      "commandNo": 80140,
+      "toLocation": "饭纲丸邸:龙宅一楼走廊",
+      "label": "前往 龙宅一楼走廊"
+    },
+    {
+      "commandNo": 80141,
+      "toLocation": "饭纲丸邸:龙宅前院",
+      "label": "前往 龙宅前院"
+    }
+  ]
+}

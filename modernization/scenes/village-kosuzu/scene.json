@@ -1,0 +1,13 @@
+{
+  "id": "village-kosuzu",
+  "location": "人間之里:小鈴私室",
+  "displayName": "人間之里 小鈴私室",
+  "intro": "鈴奈庵后的小铃私室，古书与奇物散落各处。",
+  "exits": [
+    {
+      "commandNo": 12082,
+      "toLocation": "人間之里:鈴奈庵",
+      "label": "前往 鈴奈庵"
+    }
+  ]
+}

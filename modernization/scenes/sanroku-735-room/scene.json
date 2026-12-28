@@ -1,0 +1,13 @@
+{
+  "id": "sanroku-735-room",
+  "location": "妖怪之山・山麓:游泳場",
+  "displayName": "妖怪之山・山麓 游泳場",
+  "intro": "妖怪之山・山麓:游泳場。",
+  "exits": [
+    {
+      "commandNo": 70015,
+      "toLocation": "妖怪之山・山麓:玄武之澤",
+      "label": "前往 玄武之澤"
+    }
+  ]
+}

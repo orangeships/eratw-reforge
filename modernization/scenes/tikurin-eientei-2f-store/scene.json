@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-eientei-2f-store",
+  "location": "永遠亭:倉庫",
+  "displayName": "永遠亭 倉庫",
+  "intro": "二层的仓库，尘封着许久未用的杂物。",
+  "exits": [
+    {
+      "commandNo": 14076,
+      "toLocation": "永遠亭:二階廊下",
+      "label": "前往 二階廊下"
+    }
+  ]
+}

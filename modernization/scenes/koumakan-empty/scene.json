@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-empty",
+  "location": "紅魔館:空的小屋",
+  "displayName": "紅魔館 空的小屋",
+  "intro": "庭院旁的一间空的小屋，暂无人居住。",
+  "exits": [
+    {
+      "commandNo": 13007,
+      "toLocation": "紅魔館",
+      "label": "前往 正門"
+    },
+    {
+      "commandNo": 13021,
+      "toLocation": "紅魔館:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

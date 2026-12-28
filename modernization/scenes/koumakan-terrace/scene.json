@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-terrace",
+  "location": "紅魔館:大露台",
+  "displayName": "紅魔館 大露台",
+  "intro": "三层的大露台，可以俯瞰整个红魔馆和庭院。",
+  "exits": [
+    {
+      "commandNo": 13059,
+      "toLocation": "紅魔館:二階廊下",
+      "label": "前往 二階廊下"
+    }
+  ]
+}

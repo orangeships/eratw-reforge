@@ -22,8 +22,7 @@
  *     arm inspects the assembled cast.
  *   - **participant loop** (ERB 56-140): present NPCs eat via `@COM414_実食`
  *     (non-target first, then TARGET with BONUS=1); `Setting_单独一人吃饭` +
- *     `KOJO_MESSAGE_SEND`/`TFLAG:192` pre-loop defer (no kojo → 評価値=0 →
- *     REVIEW_DISH fills it). `TFLAG:信頼度管理` set-but-unconsumed → skip.
+ *     Personal SUCCESS may preselect the evaluation or decline before settlement.
  *   - **meal assembly** (`CALL AssembleForMeal`, `集合.ERB:299-347` via
  *     `COMF414.ERB:28`): hungry awake NPCs within BFS cost ≤ 3 on the base
  *     map walk into the master's room (see `world/assemble-for-meal.ts`),
@@ -37,7 +36,6 @@
  *
  * **DEFERRED (handler layer; mechanism deferrals in dish.ts header):**
  *   - `TFLAG:100` / `GLOBAL_COMABLE` reachability gates — catalog reach.
- *   - `KOJO_MESSAGE_SEND` / `TFLAG:192` 口上 evaluation override (no kojo).
  *   - `Setting_单独一人吃饭` (always false → group path; single-eat is the
  *     `TARGET == 0` arm below).
  *   - 約會経験 / 约会临时标记 — no dating subsystem.
@@ -49,11 +47,15 @@
 
 import type { GameState } from "../../state/game-state.js";
 import type { ObservationEvent } from "../../../schemas/types.js";
-import type { HandlerEntry } from "../types.js";
+import type { CommandContext, CommandResult, HandlerEntry } from "../types.js";
+import { getTflag, setTflag, TFLAG_ID } from "../../state/tflag.js";
+import { declineDecision, resolvePersonalDecision } from "../personal-success.js";
 import { cloneGameState } from "../../state/game-state.js";
-import { applySourceCheck } from "../source-check.js";
+import { applySourceCheck, settleSourcePalam } from "../source-check.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
 import { selectPresentCharas } from "../../scene/presence.js";
 import {
+  ABL_ID,
   CFLAG_ID,
   EQUIP_SLOT,
   FLAG_ID,
@@ -117,7 +119,9 @@ export function runMealParticipant(
   // Settle SOURCE → PALAM → 好感度 (no favorBias — 414 has no TFLAG:97 pre-seed),
   // plus TRUST_CALC for the TARGET only (ERB 139: the seed is derived from the
   // TARGET's evaluation, so attendee meals never move 信頼度).
-  if (charaNum > 0) {
+  if (charaNum > 0 && !isTarget && allowOriginalEffects(state)) {
+    settleSourcePalam(state, state.charas[charaNum]!, state.master, sources, { secondary: true });
+  } else if (charaNum > 0) {
     applySourceCheck(state, charaNum, sources, 0, isTarget ? mealTrustSeed(state, charaNum) : 0);
   }
   return { ate: true, tflag193 };
@@ -181,6 +185,110 @@ export function mealEaterEvents(
   return events;
 }
 
+type MealReaction = { owner: number; decision: number; branch: number; special: number };
+
+type MealGroup = {
+  participants: string[];
+  eaterEvents: ObservationEvent[];
+  reactions: MealReaction[];
+};
+
+/** COM414:57-140 / COM415:26-93. Consult the guest of honour first,
+ * then serve everyone else, and finally settle the target's own meal.
+ * The turn flags belong to one eater at a time. */
+export function serveMealGroup(
+  ctx: CommandContext, next: GameState, eatTime: number, special: number, targetOnly: boolean,
+): MealGroup | { declined: CommandResult } {
+  const dish = getDish(next)!;
+  const target = ctx.target;
+  const others = selectPresentCharas(next, next.master.location)
+    .map(s => s.charaNum).filter(n => n > 0 && n !== target).sort((a, b) => a - b);
+  const group: MealGroup = { participants: [], eaterEvents: [], reactions: [] };
+  const reset = (id: number) => {
+    next.charas[id]!.state.TCVAR[TCVAR_ID.料理評価値] = 0;
+  };
+  next.master.state.TCVAR[TCVAR_ID.料理評価値] = 0;
+  for (const id of others) reset(id);
+  setTflag(next, TFLAG_ID.SOURCEなどに影響しないSELECTCOMの分岐, special);
+  if (target < 1 || !next.charas[target]) return group;
+  reset(target);
+
+  const check = (owner: number) => {
+    setTflag(next, TFLAG_ID.口上によるCOM成否判定, 0);
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, 0);
+    setTflag(next, TFLAG_ID.信頼度管理, 0);
+    setTflag(next, TFLAG_ID.口上特殊補正, 0);
+    const decision = resolvePersonalDecision(ctx, owner, next);
+    if (decision?.code === 1) {
+      const skill = next.master.state.ABL[ABL_ID.料理技能] ?? 0;
+      next.charas[owner]!.state.TCVAR[TCVAR_ID.料理評価値] =
+        ctx.rng.int(Math.max(1, 100 - skill * 2)) <= 9 ? 700 : 500;
+    } else if (decision?.code === -1) {
+      next.charas[owner]!.state.TCVAR[TCVAR_ID.料理評価値] = owner === target ? 400 : 300;
+    }
+    if (decision) group.eaterEvents.push(...decision.events);
+    return decision;
+  };
+  const eat = (owner: number, code: number) => {
+    const slot = next.charas[owner]!;
+    const bonus = owner === target || owner === dish.assi || slot.state.CFLAG[CFLAG_ID.行动] === 5;
+    const r = runMealParticipant(next, owner, eatTime, bonus, special, ctx.rng, owner === target);
+    if (!r.ate) return;
+    group.participants.push(slot.callName ?? `#${owner}`);
+    group.eaterEvents.push(...mealEaterEvents(next, owner, r.tflag193, dish.name, ctx.commandNo === 415, ctx.now));
+    group.reactions.push({ owner, decision: code, branch: r.tflag193, special });
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, r.tflag193);
+  };
+
+  const first = check(target);
+  if (first?.code === -2) {
+    // No eating, summons, seasoning, or timer reset survives a refusal.
+    const state = applyKojoEffects(ctx.state, first.resolution.effects);
+    return { declined: declineDecision(ctx, { ...first, state }) };
+  }
+  const targetSpecial = getTflag(next, TFLAG_ID.口上特殊補正);
+  if (!targetOnly) {
+    for (const n of others) {
+      const other = check(n);
+      if (other?.code !== -2) eat(n, other?.code ?? 0);
+    }
+  }
+  setTflag(next, TFLAG_ID.口上によるCOM成否判定, first?.code ?? 0);
+  setTflag(next, TFLAG_ID.SELECTCOM的分岐, 0);
+  setTflag(next, TFLAG_ID.口上特殊補正, targetSpecial);
+  setTflag(next, TFLAG_ID.信頼度管理, 0);
+  eat(target, first?.code ?? 0);
+  return group;
+}
+
+/** The dish is already consumed. Only the read view supplied to each
+ * speaker sees its name, flavour, and the guest's own reaction. */
+export function finishMeal(
+  ctx: CommandContext, next: GameState, dish: NonNullable<ReturnType<typeof getDish>>,
+  reactions: MealReaction[], events: ObservationEvent[],
+): CommandResult {
+  setTflag(next, TFLAG_ID.授乳コマンド, 1);
+  let settled = next;
+  let targetKojo: ReturnType<typeof collectCommandKojo> | undefined;
+  for (const { owner, decision, branch, special } of reactions) {
+    if (!ctx.dialogueRouter) break;
+    const state = { ...settled, dish, turnContext: { ...settled.turnContext!, tflags: { ...settled.turnContext!.tflags } } };
+    setTflag(state, TFLAG_ID.口上によるCOM成否判定, decision);
+    setTflag(state, TFLAG_ID.SELECTCOM的分岐, branch);
+    setTflag(state, TFLAG_ID.SOURCEなどに影響しないSELECTCOMの分岐, special);
+    const kojo = collectCommandKojo({ ...ctx, state, target: owner }, owner, ctx.commandNo);
+    if (owner === ctx.target) targetKojo = kojo;
+    if (kojo.effects.length) settled = applyKojoEffects(settled, kojo.effects);
+    events.push(...kojo.events);
+  }
+  return {
+    state: settled, events, outcome: "ok",
+    ...(targetKojo?.resolution ? { commandKojoResolution: targetKojo.resolution } : {}),
+    ...(targetKojo?.pendingKojoChoice ? { pendingKojoChoice: targetKojo.pendingKojoChoice } : {}),
+    kojoHandled: Boolean(ctx.dialogueRouter),
+  };
+}
+
 function mealDishNarration(dishName: string, now: () => number): ObservationEvent[] {
   const name = dishName.trim();
   if (!name) return [];
@@ -219,10 +327,7 @@ function checkMealEligible(
   }
   // ERB 325-330: 食べたばかり — master must be hungry for the dish type.
   const isDessert = dish.type === "甜点";
-  const clockId = isDessert
-    ? // 甜点空腹時刻 / 空腹時刻 — read directly (TCVAR namespace on master).
-      313
-    : 312;
+  const clockId = isDessert ? TCVAR_ID.甜点空腹時刻 : TCVAR_ID.空腹時刻;
   const threshold = state.master.state.TCVAR[clockId] ?? 0;
   if (state.time.tickValue < threshold) {
     return { ok: false, reason: { kind: "precondition", message: "刚吃过，还不饿。" } };
@@ -305,39 +410,10 @@ export const mealHandlerEntry: HandlerEntry = {
       tflag194 = 34;
     }
 
-    // CVARSET 料理評価値 = 0 (ERB 29) — zero master + present NPCs.
-    next.master.state.TCVAR[TCVAR_ID.料理評価値] = 0;
-    const present = selectPresentCharas(next, next.master.location);
-    const npcNums = present
-      .filter((s) => s.charaNum !== 0)
-      .map((s) => s.charaNum)
-      .sort((a, b) => a - b);
-    for (const n of npcNums) next.charas[n]!.state.TCVAR[TCVAR_ID.料理評価値] = 0;
-
-    // Participant loop (ERB 56-140). TARGET == 0 → eat alone (master only).
     const target = ctx.target;
-    const participants: string[] = [];
-    const eaterEvents: ObservationEvent[] = [];
-    const kojoParticipants: number[] = [];
-    if (target > 0 && next.charas[target]) {
-      // Non-target NPCs first (ERB 94-133).
-      for (const n of npcNums) {
-        if (n === target) continue;
-        const participant = runMealParticipant(next, n, eatTime, /*bonus*/ n === dish.assi || (next.charas[n]!.state.CFLAG[CFLAG_ID.行动] ?? 0) === 5, tflag194, ctx.rng);
-        if (participant.ate) {
-          participants.push(next.charas[n]?.callName ?? `#${n}`);
-          eaterEvents.push(...mealEaterEvents(next, n, participant.tflag193, dish.name, /*serve*/ false, ctx.now));
-          kojoParticipants.push(n);
-        }
-      }
-      // TARGET last with BONUS=1 (ERB 137).
-      const r = runMealParticipant(next, target, eatTime, true, tflag194, ctx.rng, /*isTarget*/ true);
-      if (r.ate) {
-        participants.push(next.charas[target]?.callName ?? `#${target}`);
-        eaterEvents.push(...mealEaterEvents(next, target, r.tflag193, dish.name, /*serve*/ false, ctx.now));
-        kojoParticipants.push(target);
-      }
-    }
+    const group = serveMealGroup(ctx, next, eatTime, tflag194, false);
+    if ("declined" in group) return group.declined;
+    const { participants, eaterEvents, reactions } = group;
 
     // Master eats (ERB 142) — recovery only, no evaluation/SOURCE.
     eatMeal(next, 0, ctx.rng);
@@ -366,23 +442,6 @@ export const mealHandlerEntry: HandlerEntry = {
     events.push({ kind: "NARRATION", timestamp: ctx.now(), text });
     events.push(...mealDishNarration(dish.name, ctx.now));
     events.push(...eaterEvents);
-    let settledState = next;
-    let targetKojo: ReturnType<typeof collectCommandKojo> | undefined;
-    const personalEvents: ObservationEvent[] = [];
-    for (const charaNum of kojoParticipants) {
-      if (!ctx.dialogueRouter) break;
-      const kojo = collectCommandKojo({ ...ctx, state: { ...settledState, dish }, target: charaNum }, charaNum, 414);
-      if (charaNum === ctx.target) targetKojo = kojo;
-      if (kojo.effects.length > 0) settledState = applyKojoEffects(settledState, kojo.effects);
-      personalEvents.push(...kojo.events);
-    }
-    return {
-      state: settledState,
-      events: [...events, ...personalEvents],
-      outcome: "ok" as const,
-      ...(targetKojo?.resolution ? { commandKojoResolution: targetKojo.resolution } : {}),
-      ...(targetKojo?.pendingKojoChoice ? { pendingKojoChoice: targetKojo.pendingKojoChoice } : {}),
-      kojoHandled: Boolean(ctx.dialogueRouter),
-    };
+    return finishMeal(ctx, next, dish, reactions, events);
   },
 };

@@ -1,0 +1,10 @@
+{
+  "id": "shrine-warehouse",
+  "location": "神社:倉庫",
+  "displayName": "博麗神社 倉庫",
+  "intro": "堆放杂物的仓库，角落铺着能凑合睡一晚的被褥。",
+  "exits": [
+    { "commandNo": 10834, "toLocation": "神社:走廊", "label": "返回 走廊" }
+  ],
+  "backgroundImage": "scenes/shrine-warehouse.webp"
+}

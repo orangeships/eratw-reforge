@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>P25 鎮守之森 · ASCII</title>
+<style>
+  :root { --fg: #c8c8c8; --dim: #6c6c6c; --faint: #2c2c30; }
+  html, body { margin: 0; background: #000; color: var(--fg); }
+  body { font: 13px/1.6 Consolas, "Cascadia Mono", "Sarasa Mono SC", "DejaVu Sans Mono", monospace; }
+  header { text-align: center; padding: 28px 16px 6px; color: var(--dim); white-space: pre-wrap; }
+  header b { color: #e6e6e6; font-weight: normal; }
+  button { font: inherit; color: var(--dim); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+  button:hover { color: #000; background: var(--fg); }
+  main { display: flex; flex-wrap: wrap; gap: 44px; justify-content: center; padding: 22px 16px 48px; }
+  figure { margin: 0; max-width: 100%; }
+  canvas { display: block; max-width: 100%; height: auto; background: #000; outline: 1px dashed var(--faint); outline-offset: 6px; }
+  figcaption { display: flex; flex-wrap: wrap; gap: 0 2ch; justify-content: space-between; margin-top: 16px; color: var(--dim); white-space: pre; }
+  figcaption b { color: #e6e6e6; font-weight: normal; }
+</style>
+</head>
+<body>
+<header><b>-- 幻想郷 :: GENSOKYO --</b>   <button id="toggle" type="button">[ 动态: 开 ]</button></header>
+<main id="stage"></main>
+<script>
+"use strict";
+// ######################################################################
+//  ENGINE —— 通用部分，复制即用，通常不需要改
+// ######################################################################
+const CW = 6, CH = 10;                       // 单元格像素：11px Consolas 半角宽 ≈ 6px
+const FONT = '11px Consolas, "Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace';
+const TAG = { NONE: 0, FLICKER: 1, TWINKLE: 2, SHIMMER: 3, RIPPLE: 4 };
+
+// ---- 数学 / 颜色 / 噪声 ------------------------------------------------
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const mix = (p, q, t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t), lerp(p[2], q[2], t)];
+const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const css = (c, a = 1) => `rgba(${clamp(c[0] | 0, 0, 255)},${clamp(c[1] | 0, 0, 255)},${clamp(c[2] | 0, 0, 255)},${a})`;
+function grad(stops, t) {                    // stops: [[t, [r,g,b]], ...]
+  t = clamp(t, 0, 1);
+  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) {
+    const [t0, c0] = stops[i - 1], [t1, c1] = stops[i];
+    return mix(c0, c1, (t - t0) / (t1 - t0 || 1));
+  }
+  return stops[stops.length - 1][1];
+}
+function hash(x, y, s = 0) {                 // 确定性 [0,1)：同一坐标每次渲染结果相同
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y, s = 0) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(hash(xi, yi, s), hash(xi + 1, yi, s), u), lerp(hash(xi, yi + 1, s), hash(xi + 1, yi + 1, s), u), v);
+}
+function fbm(x, y, s = 0, oct = 4) {         // 分形噪声 ≈ [0.2, 0.8]，中位 0.5
+  let f = 0, a = 0.5, n = 0;
+  for (let i = 0; i < oct; i++) { f += a * vnoise(x, y, s + i * 31); n += a; x *= 2.03; y *= 2.03; a *= 0.5; }
+  return f / n;
+}
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const inEllipse = (x, y, cx, cy, rx, ry) => { const dx = (x - cx) / rx, dy = (y - cy) / ry; return dx * dx + dy * dy; };
+const ASPECT = CH / CW;                      // 视觉上的圆：rx = ry * ASPECT
+
+// ---- 字符网格：画家算法，后写覆盖先写 ----------------------------------
+class Grid {
+  constructor(W, H) {
+    this.W = W; this.H = H;
+    this.c = new Array(W * H).fill(" ");
+    this.f = new Array(W * H).fill(null);
+    this.t = new Array(W * H).fill(0);
+  }
+  // ch === "·"：写入空白（遮挡后方）；ch == null：跳过
+  set(x, y, ch, col, tag = 0) {
+    x = Math.round(x); y = Math.round(y);
+    if (ch == null || x < 0 || y < 0 || x >= this.W || y >= this.H) return;
+    const i = y * this.W + x;
+    this.c[i] = ch === "·" ? " " : ch;
+    this.f[i] = col;
+    this.t[i] = tag;
+  }
+  ch(x, y) { return x < 0 || y < 0 || x >= this.W || y >= this.H ? " " : this.c[y * this.W + x]; }
+  empty(x, y) { return this.ch(x, y) === " "; }
+  // 空格透明；col 可为函数 (x, y, ch, i) => rgb
+  text(x, y, s, col, tag = 0) {
+    for (let i = 0; i < s.length; i++) if (s[i] !== " ") this.set(x + i, y, s[i], typeof col === "function" ? col(x + i, y, s[i], i) : col, tag);
+  }
+  center(cx, y, s, col, tag = 0) { this.text(Math.round(cx - (s.length - 1) / 2), y, s, col, tag); }
+  // 多行图章。solid：每行首尾非空字符之间的空格也遮挡后方（实心物体）
+  stamp(x, y, lines, colFn, solid = true, tagFn = null) {
+    lines.forEach((ln, r) => {
+      const a = ln.search(/\S/), b = ln.length - 1 - ln.split("").reverse().join("").search(/\S/);
+      for (let k = 0; k < ln.length; k++) {
+        let ch = ln[k];
+        if (ch === " ") { if (!solid || a < 0 || k < a || k > b) continue; ch = "·"; }
+        this.set(x + k, y + r, ch, colFn(ch, k, r, x + k, y + r), tagFn ? tagFn(ch, k, r) : 0);
+      }
+    });
+  }
+  // fn(x, y) => [ch, col, tag?] | null
+  fill(x0, y0, x1, y1, fn) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const r = fn(x, y);
+      if (r) this.set(x, y, r[0], r[1], r[2] || 0);
+    }
+  }
+}
+
+// ---- 光照收集器：背景渐变、径向光晕、矩形/椭圆色块（画在字符下面） ----
+class Light {
+  constructor() { this.bg = [[0, [0, 0, 0]], [1, [0, 0, 0]]]; this.glows = []; this.areas = []; }
+  background(stops) { this.bg = stops; }
+  glow(x, y, r, c, a) { this.glows.push({ x, y, r, c, a }); }
+  rect(x0, y0, x1, y1, c, a) { this.areas.push({ x0, y0, x1, y1, c, a }); }
+  ellipse(cx, cy, rx, ry, c, a) { this.areas.push({ ellipse: true, cx, cy, rx, ry, c, a }); }
+}
+
+// ---- 线条与形体原语 -----------------------------------------------------
+// 方向 → 字符（已按 6:10 格子比例校正）
+function dirChar(dx, dy) {
+  let a = (Math.atan2(dy * CH, dx * CW) * 180) / Math.PI;
+  if (a < 0) a += 180;
+  if (a >= 180) a -= 180;
+  if (a < 22.5 || a >= 157.5) return "-";
+  if (a < 67.5) return "\\";
+  if (a < 112.5) return "|";
+  return "/";
+}
+// 折线笔画。o.w 宽度（数字或 t=>数字），o.col(x,y,k,w)，o.ch 可选 (dirCh,k,w,x,y)=>ch
+function stroke(g, pts, o) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    const dx = x1 - x0, dy = y1 - y0, c = dirChar(dx, dy);
+    const n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 2) + 1;
+    for (let s = 0; s <= n; s++) {
+      const t = s / n, x = x0 + dx * t, y = y0 + dy * t;
+      const w = typeof o.w === "function" ? o.w((i + t) / (pts.length - 1)) : o.w || 1;
+      for (let k = 0; k < w; k++) {
+        const xx = Math.round(x - (w - 1) / 2 + k), yy = Math.round(y);
+        g.set(xx, yy, o.ch ? o.ch(c, k, w, xx, yy) : c, o.col(xx, yy, k, w), o.tag || 0);
+      }
+    }
+  }
+}
+// 天空：黑底上的层云与星点；stops 只控制字符颜色。o = { y1, stops, cloud:{scale, thresh, lit, fade}, stars:{until, p}, avoid(x,y) }
+function sky(g, o) {
+  for (let y = 0; y <= o.y1; y++) {
+    const t = y / o.y1;
+    for (let x = 0; x < g.W; x++) {
+      if (o.avoid && o.avoid(x, y)) continue;
+      const base = grad(o.stops, t);
+      if (o.cloud) {
+        const c = o.cloud;
+        const cl = fbm(x / (c.sx || 17) + 4, y / (c.sy || 2.1), c.seed || 7) - (c.thresh || 0.53) - Math.max(0, y - (c.fade ?? 999)) * 0.012;
+        if (cl > 0) {
+          g.set(x, y, cl < 0.03 ? "." : cl < 0.07 ? "-" : "~", mix(base, c.lit ? c.lit(t) : mul(base, 1.6), clamp(0.45 + cl * 4, 0, 1)));
+          continue;
+        }
+      }
+      if (o.stars && y < o.stars.until && hash(x, y, 5) < (o.stars.p || 0.014)) {
+        const big = hash(x, y, 6) < 0.18;
+        g.set(x, y, big ? "+" : hash(x, y, 7) < 0.3 ? "*" : ".", mix([150, 160, 210], [240, 240, 255], hash(x, y, 8)), TAG.TWINKLE);
+      }
+    }
+  }
+}
+// 山脊：hf(x) 给出脊线行号；脊线字符按坡向取 / \ ^ _ -，下方 fillFn(x, y, depth) => [ch,col]
+function ridge(g, hf, yBot, ridgeCol, fillFn) {
+  for (let x = 0; x < g.W; x++) {
+    const h = hf(x), y0 = Math.round(h), s = hf(x + 1) - hf(x - 1);
+    for (let y = y0 + 1; y <= yBot; y++) { const r = fillFn(x, y, y - h); if (r) g.set(x, y, r[0], r[1]); }
+    const ch = s < -0.8 ? "/" : s > 0.8 ? "\\" : h <= hf(x - 1) && h <= hf(x + 1) ? "^" : h >= hf(x - 1) && h >= hf(x + 1) ? "_" : "-";
+    g.set(x, y0, ch, ridgeCol(x, y0));
+    const yn = Math.round(hf(x + 1));
+    for (let y = Math.min(y0, yn) + 1; y < Math.max(y0, yn); y++) g.set(yn < y0 ? x + 1 : x, y, yn < y0 ? "/" : "\\", ridgeCol(x, y));
+  }
+}
+// 日式屋顶正面：两侧斜脊 + 瓦垄 "|" 与 ":'" 交错；hw 从 hw0 按 pow 曲线外扩到 hw1（反翘檐）
+// o = { cx, y0, y1, hw0, hw1, pow, edge(x,y,t), tile(x,y,t,ch), clip?(x,y) }
+function roof(g, o) {
+  let pl = null, pr = null;
+  for (let y = o.y0; y <= o.y1; y++) {
+    const t = (y - o.y0) / Math.max(1, o.y1 - o.y0);
+    const hw = o.hw0 + (o.hw1 - o.hw0) * Math.pow(t, o.pow || 1.5);
+    const xl = Math.round(o.cx - hw), xr = Math.round(o.cx + hw);
+    for (let x = xl; x <= xr; x++) {
+      if (o.clip && !o.clip(x, y)) continue;
+      let ch;
+      if (x === xl) ch = "/";
+      else if (x === xr) ch = "\\";
+      else if ((pl !== null && x < pl) || (pr !== null && x > pr)) ch = "_";
+      else ch = ((x - o.cx) & 1) === 0 ? "|" : (y & 1 ? ":" : "'");
+      const edge = ch === "/" || ch === "\\" || ch === "_";
+      g.set(x, y, ch, edge ? o.edge(x, y, t) : o.tile(x, y, t, ch));
+    }
+    pl = xl; pr = xr;
+  }
+  return { xl: Math.round(o.cx - o.hw1), xr: Math.round(o.cx + o.hw1) };
+}
+// 西式坡顶 / 尖塔：三角形，lines 交替 "/\\" 屋瓦纹
+function spire(g, cx, yTop, yBot, slope, edgeCol, tileCol) {
+  for (let y = yTop; y <= yBot; y++) {
+    const hw = Math.round((y - yTop) * slope);
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const ch = x === cx - hw ? "/" : x === cx + hw ? "\\" : y === yTop ? "^" : ((x + y) & 1 ? "v" : "·");
+      g.set(x, y, ch, x === cx - hw || x === cx + hw ? edgeCol(x, y) : tileCol(x, y));
+    }
+  }
+}
+// 注连绳：粗麻绳 "8" + 两端结 "@"，下垂 sag 行；shide 为纸垂所在列
+function rope(g, x0, x1, y0, sag, light, dark, shide = [], shideLen = 3) {
+  const c = (x0 + x1) / 2, hw = (x1 - x0) / 2;
+  const yAt = (x) => y0 + Math.round(sag * (1 - Math.pow((x - c) / hw, 2)));
+  for (let x = x0; x <= x1; x++) {
+    const y = yAt(x);
+    g.set(x, y, x === x0 || x === x1 ? "@" : "8", (x & 1) ? light : dark);
+    g.set(x, y + 1, (x & 1) ? "'" : "·", mul(dark, 0.7));
+  }
+  for (const x of shide) for (let k = 2; k <= shideLen + 1; k++) g.set(x, yAt(x) + k, k & 1 ? "/" : "\\", [246, 244, 236]);
+}
+// 障子 / 发光窗：亮纸 "#" + 明显的木格（每 lat[0] 列、lat[1] 行），sil(x,y) 为真处留空 = 室内剪影
+function shoji(g, L, x0, y0, x1, y1, o = {}) {
+  const lat = o.lattice || [4, 3], latCol = o.latCol || [168, 112, 62];
+  const paper = o.paper || ((b) => mix([200, 120, 54], [255, 216, 140], b));
+  const bright = o.bright ?? 0.85;
+  g.fill(x0, y0, x1, y1, (x, y) => {
+    if (o.sil && o.sil(x - x0, y - y0)) return [hash(x, y, 151) < 0.25 ? "." : "·", [120, 70, 40]];
+    const lx = (x - x0) % lat[0] === 0 || x === x1, ly = (y - y0) % lat[1] === 0 || y === y1;
+    if (lx && ly) return ["+", latCol];
+    if (lx) return ["|", latCol];
+    if (ly) return ["-", latCol];
+    return ["#", paper(bright - Math.abs(y - (y0 + y1) / 2) * 0.04 + hash(x, y, 150) * 0.08), TAG.FLICKER];
+  });
+  // 背景透光为显式例外；亮纸字符本身构成纸面，默认不铺底。
+  if (o.glowA > 0) L.rect(x0, y0, x1, y1, o.glowCol || [255, 170, 80], o.glowA);
+}
+// 剪影掩码：字符串行，"#" 为实
+const mask = (rows) => (x, y) => rows[y] !== undefined && rows[y][x] === "#";
+// 树冠 / 花团：若干椭圆 blob 的并集 + fbm 破边；palette 为 grad stops
+function foliage(g, o) {
+  const { blobs, palette, seed = 70 } = o;
+  const xs = blobs.map((b) => [b[0] - b[2] - 2, b[0] + b[2] + 2]), ys = blobs.map((b) => [b[1] - b[3] - 2, b[1] + b[3] + 2]);
+  const X0 = Math.min(...xs.map((v) => v[0])), X1 = Math.max(...xs.map((v) => v[1]));
+  const Y0 = Math.min(...ys.map((v) => v[0])), Y1 = Math.max(...ys.map((v) => v[1]));
+  const chars = o.chars || [":", "*", "o", "&", "@"];
+  for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+    let f = 0;
+    for (const [cx, cy, rx, ry] of blobs) f = Math.max(f, 1 - Math.sqrt(inEllipse(x, y, cx, cy, rx, ry)));
+    if (f <= 0) continue;
+    const n = fbm(x / 3.2, y / 1.9, seed), v = f + (n - 0.5) * 0.7;
+    if (v < 0.1 || (v < 0.2 && hash(x, y, seed + 1) < 0.45)) continue;
+    const b = clamp(0.25 + (n - 0.5) * 1.3 + f * 0.35 + (hash(x, y, seed + 2) - 0.5) * 0.2 + (o.light ? o.light(x, y) : 0), 0, 1);
+    const ch = v < 0.2 ? (hash(x, y, seed + 3) < 0.5 ? "*" : ".") : chars[Math.min(chars.length - 1, Math.floor(b * chars.length))];
+    g.set(x, y, ch, grad(palette, b));
+  }
+}
+// 针叶树（杉）：锯齿三角
+function conifer(g, cx, top, bot, rim, body) {
+  for (let y = top; y <= bot; y++) {
+    const hw = Math.floor((y - top) * 0.62 + ((y - top) % 3 === 2 ? -0.6 : 0));
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const edge = x === cx - hw || y === top;
+      const ch = y === top ? "^" : x === cx - hw ? "/" : x === cx + hw ? "\\" : (x + y) & 1 ? "^" : "·";
+      g.set(x, y, ch, edge ? rim : mix(body[0], body[1], (y - top) / Math.max(1, bot - top)));
+    }
+  }
+}
+// 竹：w=1 细竿，w>=2 粗竿（左暗右亮 + 竹节 "="）；leaves = { below, p, n, col(t, r) }
+function bamboo(g, x0, yTop, yBot, w, lean, pal, seed, leaves) {
+  const gap = 5 + (seed % 3);
+  let px = null;
+  for (let y = yTop; y <= yBot; y++) {
+    const xi = Math.round(x0 + lean * Math.pow((yBot - y) / Math.max(1, yBot - yTop), 1.3));
+    const node = (y + seed) % gap === 0;
+    for (let k = 0; k < w; k++) {
+      let ch;
+      if (w === 1) ch = px !== null && xi !== px ? (xi > px ? "/" : "\\") : node ? "+" : "|";
+      else if (node) ch = "=";
+      else ch = k === 0 || k === w - 1 ? "|" : k === w - 2 ? "!" : "·";
+      const lit = w === 1 ? 0.5 : k === w - 1 ? 1 : k === w - 2 ? 0.7 : k === 0 ? 0.25 : 0.1;
+      g.set(xi + k, y, ch, mix(pal[0], pal[1], node ? Math.min(1, lit + 0.3) : lit));
+    }
+    if (leaves && node && y < leaves.below && hash(seed, y, 130) < leaves.p) {
+      const dir = hash(seed, y, 131) < 0.5 ? -1 : 1, r = rng(seed * 97 + y);
+      for (let i = 0; i < leaves.n; i++) {
+        const ang = (dir > 0 ? 0 : Math.PI) + dir * (0.15 + r() * 0.9) * (r() < 0.25 ? -0.4 : 1);
+        const len = 2 + Math.floor(r() * 4), dx = Math.cos(ang), dy = Math.sin(ang) * 0.55;
+        for (let s = 0; s <= len; s++) g.set(xi + (dir > 0 ? w : -1) + dx * s * 1.4, y + dy * s, s === len ? (dy > 0.15 ? "'" : "-") : dirChar(dx, dy), leaves.col(s / len, r()));
+      }
+    }
+    px = xi;
+  }
+}
+// 透视石板路：消失点 (vx, vy)，在 yEnd 行半宽为 halfEnd；slabs 每行石板数
+function paving(g, o) {
+  const K = o.halfEnd / (o.yEnd - o.vy), DZ = o.depthStep || 0.0052, NS = o.slabs || 3;
+  for (let y = o.yStart; y <= o.yEnd; y++) {
+    const z = 1 / (y - o.vy), row = Math.floor(z / DZ), rowNext = Math.floor(1 / (y + 1 - o.vy) / DZ);
+    const near = (y - o.yStart) / Math.max(1, o.yEnd - o.yStart), h = K * (y - o.vy);
+    const xl = Math.round(o.vx - h), xr = Math.round(o.vx + h);
+    for (let x = xl; x <= xr; x++) {
+      if (x === xl || x === xr) { g.set(x, y, x === xl ? "/" : "\\", o.edge(near)); continue; }
+      const off = (row & 1) * 0.5;
+      const sA = ((x - 0.5 - o.vx) / h + 1) / 2 * NS + off, sB = ((x + 0.5 - o.vx) / h + 1) / 2 * NS + off;
+      const stone = o.stone(near, 0.82 + hash(row, Math.floor((sA + sB) / 2), 3) * 0.3);
+      if (Math.floor(sA) !== Math.floor(sB)) { g.set(x, y, dirChar(((x - o.vx) / h) * K, 1), mul(stone, 0.55)); continue; }
+      if (row !== rowNext) { g.set(x, y, "_", mul(stone, 0.62)); continue; }
+      const v = hash(x, y, 41);
+      g.set(x, y, v < 0.1 ? ":" : v < 0.55 ? "." : v < 0.62 ? "'" : "·", stone);
+    }
+  }
+}
+// 水面：椭圆池/湖，石岸 + 波纹（RIPPLE 动）+ 竖直倒影光柱（SHIMMER 动）
+// o = { cx, cy, rx, ry, rim:bool, deep, shallow, reflect:{x, col, widen}, backgroundA?:number }
+function water(g, L, o) {
+  for (let y = Math.floor(o.cy - o.ry - 1); y <= Math.ceil(o.cy + o.ry + 1); y++) for (let x = Math.floor(o.cx - o.rx - 2); x <= Math.ceil(o.cx + o.rx + 2); x++) {
+    const d = inEllipse(x, y, o.cx, o.cy, o.rx, o.ry);
+    if (d > (o.rim ? 1.12 : 1)) continue;
+    if (o.rim && d > 0.86) {                    // 岸石：两端 ( )，远岸 _ 夹 o，近岸 - 夹 o（按法线方向选字符）
+      const v = hash(x, y, 190), far = y < o.cy, out = (xx) => inEllipse(xx, y, o.cx, o.cy, o.rx, o.ry) > 1.12;
+      const ch = out(x - 1) && x < o.cx ? "(" : out(x + 1) && x > o.cx ? ")" : v < (far ? 0.12 : 0.28) ? "o" : far ? "_" : "-";
+      g.set(x, y, ch, mix([92, 98, 116], [168, 172, 190], v * 0.4 + (far ? 0 : 0.45)));
+      continue;
+    }
+    if (o.reflect) {
+      const r = o.reflect, mw = 2 + (y - (o.cy - o.ry)) * (r.widen ?? 0.5);
+      if (Math.abs(x - r.x) < mw && hash(x, y, 191) < 0.75) {
+        g.set(x, y, "=-~"[Math.floor(hash(x, y, 192) * 3)], mix(mul(r.col, 0.75), r.col, 1 - Math.abs(x - r.x) / mw), TAG.SHIMMER);
+        continue;
+      }
+    }
+    const v = hash(x, y, 194);
+    g.set(x, y, v < 0.16 ? "~" : v < 0.24 ? "-" : "·", mix(o.deep, o.shallow, hash(x, y, 195)), v < 0.24 ? TAG.RIPPLE : 0);
+  }
+  // 水面由字符水纹和倒影表达；背景色块默认关闭。
+  if (o.backgroundA > 0) L.ellipse(o.cx, o.cy, o.rx, o.ry, mul(o.deep, 0.35), o.backgroundA);
+}
+// 倒影：把 axis 行以上的内容镜像到下方（只写 inside(x,y) 为真的格子），横向抖动 + 压暗 + 混入水色
+// o = { axis, depth, x0, x1, k, tint, inside(x,y) }
+function mirror(g, o) {
+  const flip = { "/": "\\", "\\": "/", "^": "v", v: "^", _: "-", "'": ".", ".": "'", "(": "(", ")": ")" };
+  for (let d = 1; d <= o.depth; d++) {
+    const y = o.axis + d, sy = o.axis - d + 1;
+    if (y >= g.H || sy < 0) break;
+    const shift = Math.round(Math.sin(y * 1.7) * 0.8 + (hash(0, y, 230) - 0.5));
+    for (let x = o.x0; x <= o.x1; x++) {
+      if (o.inside && !o.inside(x, y)) continue;
+      const sx = x - shift, i = sy * g.W + sx;
+      if (sx < 0 || sx >= g.W || g.c[i] === " " || !g.f[i] || hash(x, y, 231) < d / o.depth * 0.5) continue;
+      const k = (o.k ?? 0.45) * (1 - d / o.depth * 0.5);
+      g.set(x, y, flip[g.c[i]] || g.c[i], mix(mul(g.f[i], k), o.tint || [20, 20, 40], 0.3), TAG.RIPPLE);
+    }
+  }
+}
+// 散布：在空白处撒草、碎石、落花。o = { x0,y0,x1,y1, p(x,y), chars, col(x,y), onlyEmpty }
+function scatter(g, o) {
+  for (let y = o.y0; y <= o.y1; y++) for (let x = o.x0; x <= o.x1; x++) {
+    if (o.onlyEmpty && !g.empty(x, y)) continue;
+    const p = typeof o.p === "function" ? o.p(x, y) : o.p;
+    if (hash(x, y, o.seed || 21) >= p) continue;
+    g.set(x, y, o.chars[Math.floor(hash(x, y, (o.seed || 21) + 1) * o.chars.length)], o.col(x, y));
+  }
+}
+
+// ---- 渲染与动效（离散 15fps） --------------------------------------------
+// fx 类型：petals | snow | leaves | embers（粒子）、fireflies；TAG 标记的格子自动 flicker / twinkle / shimmer / ripple
+const FX = {
+  particles(v, f, o) {
+    const st = v.state, g = v.scene.g;
+    st.p = st.p || [];
+    if (st.p.length < (o.max || 22) && Math.random() < (o.rate || 0.35)) st.p.push(o.spawn(g));
+    for (const p of st.p) { p.ph += 0.35; p.x += p.vx + Math.sin(p.ph) * (o.sway ?? 0.18); p.y += p.vy + Math.cos(p.ph * 0.7) * 0.06; }
+    st.p = st.p.filter((p) => p.y < g.H && p.y > -2 && p.x < g.W + 1 && p.x > -2);
+    for (const p of st.p) put(v, p.x, p.y, o.chars[Math.floor(p.ph) % o.chars.length], o.col(p));
+  },
+  petals: (o = {}) => ({ type: "particles", chars: "',.`", col: (p) => mix([236, 140, 180], [255, 226, 236], p.c),
+    spawn: (g) => ({ x: Math.random() * g.W * 0.9, y: Math.random() * 10, vx: 0.18 + Math.random() * 0.25, vy: 0.22 + Math.random() * 0.2, ph: Math.random() * 6, c: Math.random() }), ...o }),
+  snow: (o = {}) => ({ type: "particles", chars: ".*'", max: 60, rate: 0.9, sway: 0.12, col: (p) => mix([190, 200, 230], [255, 255, 255], p.c),
+    spawn: (g) => ({ x: Math.random() * g.W, y: -1, vx: 0.05, vy: 0.25 + Math.random() * 0.25, ph: Math.random() * 6, c: Math.random() }), ...o }),
+  leaves: (o = {}) => ({ type: "particles", chars: "~,'`", col: (p) => mix([200, 90, 40], [250, 190, 70], p.c),
+    spawn: (g) => ({ x: Math.random() * g.W * 0.8, y: Math.random() * 12, vx: 0.3 + Math.random() * 0.3, vy: 0.15 + Math.random() * 0.15, ph: Math.random() * 6, c: Math.random() }), ...o }),
+  embers: (o = {}) => ({ type: "particles", chars: ".'`", max: 30, col: (p) => mix([255, 90, 40], [255, 210, 120], p.c),
+    spawn: (g) => ({ x: Math.random() * g.W, y: g.H - 1, vx: (Math.random() - 0.5) * 0.2, vy: -0.25 - Math.random() * 0.25, ph: Math.random() * 6, c: Math.random() }), ...o }),
+  fireflies: (o = {}) => ({ type: "fireflies", n: 11, x0: 10, x1: 110, y0: 40, y1: 70, ...o }),
+};
+function put(v, x, y, ch, col) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= v.scene.g.W || y >= v.scene.g.H) return;
+  const { ctx, bgCanvas, dpr } = v;
+  ctx.drawImage(bgCanvas, x * CW * dpr, y * CH * dpr, CW * dpr, CH * dpr, x * CW, y * CH, CW, CH);
+  if (ch !== " ") drawCell(ctx, x, y, ch, col);
+}
+function drawCell(ctx, x, y, ch, col) {
+  ctx.fillStyle = css(col);
+  ctx.fillText(ch, x * CW + CW / 2, y * CH + CH / 2 + 0.5);
+}
+function tagFx(v, frame) {
+  const g = v.scene.g;
+  for (let i = 0; i < g.W * g.H; i++) {
+    const t = g.t[i];
+    if (!t) continue;
+    const x = i % g.W, y = (i / g.W) | 0;
+    if (t === TAG.FLICKER) put(v, x, y, g.c[i], mul(g.f[i], 0.84 + 0.16 * Math.sin(frame * 0.85 + x * 1.3 + y) * Math.sin(frame * 0.37 + y)));
+    else if (t === TAG.TWINKLE && hash(x, y, 300) < 0.3) put(v, x, y, g.c[i], mul(g.f[i], 0.55 + 0.45 * Math.sin(frame * 0.25 + hash(x, y, 301) * 20)));
+    else if (t === TAG.SHIMMER || t === TAG.RIPPLE) {
+      const h = hash(x, y + (frame >> 1) * 7, 302);
+      put(v, x, y, t === TAG.SHIMMER ? (h < 0.12 ? " " : "=-~"[Math.floor(h * 3)]) : h < 0.6 ? g.c[i] : h < 0.8 ? "~" : "-", g.f[i]);
+    }
+  }
+}
+function fireflies(v, frame, o) {
+  const st = v.state;
+  st.ff = st.ff || Array.from({ length: o.n }, () => ({ x: lerp(o.x0, o.x1, Math.random()), y: lerp(o.y0, o.y1, Math.random()), a: Math.random() * 6, ph: Math.random() * 6 }));
+  for (const f of st.ff) {
+    f.a += (Math.random() - 0.5) * 0.6; f.ph += 0.3;
+    f.x = clamp(f.x + Math.cos(f.a) * 0.35, o.x0, o.x1); f.y = clamp(f.y + Math.sin(f.a) * 0.2, o.y0, o.y1);
+    const s = Math.sin(f.ph);
+    if (s > -0.2) put(v, f.x, f.y, s > 0.7 ? "*" : ".", s > 0.7 ? [230, 255, 150] : [170, 210, 110]);
+  }
+}
+function paintLight(ctx, L, W, H) {
+  const lg = ctx.createLinearGradient(0, 0, 0, H * CH);
+  for (const [t, c] of L.bg) lg.addColorStop(t, css(c));
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, W * CW, H * CH);
+  for (const r of L.areas) {
+    ctx.fillStyle = css(r.c, r.a);
+    if (r.ellipse) { ctx.beginPath(); ctx.ellipse((r.cx + 0.5) * CW, (r.cy + 0.5) * CH, r.rx * CW, r.ry * CH, 0, 0, Math.PI * 2); ctx.fill(); }
+    else ctx.fillRect(r.x0 * CW, r.y0 * CH, (r.x1 - r.x0 + 1) * CW, (r.y1 - r.y0 + 1) * CH);
+  }
+  for (const gl of L.glows) {
+    const x = (gl.x + 0.5) * CW, y = (gl.y + 0.5) * CH, rad = gl.r * CW;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    rg.addColorStop(0, css(gl.c, gl.a)); rg.addColorStop(1, css(gl.c, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+}
+function layer(W, H, dpr) {
+  const c = document.createElement("canvas");
+  c.width = W * CW * dpr; c.height = H * CH * dpr;
+  const x = c.getContext("2d");
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.font = FONT; x.textAlign = "center"; x.textBaseline = "middle";
+  return [c, x];
+}
+const SCENES = [];
+// def = { id, cols, rows, title, sub, alt, build(g, L) => { fx?: [...] } }
+function scene(def) { SCENES.push(def); }
+function mount() {
+  const stage = document.getElementById("stage"), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const views = SCENES.map((def, idx) => {
+    const g = new Grid(def.cols, def.rows), L = new Light();
+    const extra = def.build(g, L) || {};
+    const fig = document.createElement("figure");
+    const canvas = document.createElement("canvas");
+    canvas.width = def.cols * CW * dpr; canvas.height = def.rows * CH * dpr;
+    canvas.style.width = def.cols * CW + "px";
+    canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", def.alt || def.title);
+    fig.style.width = def.cols * CW + "px";
+    const cap = document.createElement("figcaption");
+    cap.innerHTML = `<span><b>${String(idx + 1).padStart(2, "0")}</b>  ${def.title}</span><span>${def.sub || ""}  ${def.cols}x${def.rows}</span>`;
+    fig.append(canvas, cap); stage.append(fig);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const [bgCanvas, bctx] = layer(g.W, g.H, dpr);
+    paintLight(bctx, L, g.W, g.H);
+    const [base, sctx] = layer(g.W, g.H, dpr);
+    sctx.drawImage(bgCanvas, 0, 0, g.W * CW, g.H * CH);
+    for (let i = 0; i < g.W * g.H; i++) if (g.c[i] !== " " && g.f[i]) drawCell(sctx, i % g.W, (i / g.W) | 0, g.c[i], g.f[i]);
+    return { ctx, dpr, bgCanvas, base, scene: { g, fx: extra.fx || [] }, state: {} };
+  });
+  const draw = (v, frame, animate) => {
+    v.ctx.drawImage(v.base, 0, 0, v.scene.g.W * CW, v.scene.g.H * CH);
+    if (!animate) return;
+    tagFx(v, frame);
+    for (const o of v.scene.fx) o.type === "fireflies" ? fireflies(v, frame, o) : FX.particles(v, frame, o);
+  };
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let animate = !reduce, frame = 0, lastT = 0;
+  const toggle = document.getElementById("toggle");
+  const sync = () => (toggle.textContent = `[ 动态: ${animate ? "开" : "关"} ]`);
+  toggle.onclick = () => { animate = !animate; sync(); if (!animate) views.forEach((v) => draw(v, 0, false)); };
+  sync();
+  views.forEach((v) => draw(v, 0, false));
+  (function loop(t) {
+    requestAnimationFrame(loop);
+    if (!animate || document.hidden || t - lastT < 66) return;
+    lastT = t; frame++;
+    views.forEach((v) => draw(v, frame, true));
+  })(0);
+}
+
+// ######################################################################
+//  SCENE —— P25 鎮守之森（黄昏，200x72 = 1200x720px，纯黑底）
+// ######################################################################
+scene({
+  id: "chinju", cols: 200, rows: 72,
+  title: "P25 · 鎮守之森", sub: "CHINJU NO MORI",
+  alt: "ASCII 字符画：博丽神社旁的鎮守之森。两侧粗壮树干与交错枝叶围住苔地，斜阳从树冠缺口落下，林间小路蜿蜒伸入树荫，尽头的大树开着亮灯的门窗，挂着日月星门牌，那是三妖精之家。",
+  build(g, L) {
+    const W = g.W, H = g.H, HZ = 37;
+    const LX = -0.55, LY = -0.83;                              // 光来自左上
+    const occ = new Uint8Array(W * H);                          // 物体占位：光柱只落在空气里
+    const S = (x, y, ch, col, tag = 0) => {
+      x = Math.round(x); y = Math.round(y);
+      if (x < 0 || y < 0 || x >= W || y >= H) return;
+      g.set(x, y, ch, col, tag); occ[y * W + x] = 1;
+    };
+    const C = {
+      leafLit: [206, 202, 116], leafMid: [104, 136, 72], leafDark: [36, 58, 40], hatchLit: [140, 170, 82], hatchMid: [58, 90, 52],
+      barkEL: [178, 138, 94], barkED: [60, 45, 34], barkL: [118, 90, 62], barkD: [48, 38, 30],
+      moss: [118, 160, 72], mossD: [60, 82, 46], pathE: [170, 140, 94], rut: [102, 84, 58],
+      sun: [244, 206, 124], shaft: [156, 132, 72], win: [255, 210, 124], winD: [226, 140, 64],
+      wood: [156, 116, 74], cap: [212, 92, 70], stone: [146, 146, 132],
+    };
+
+    // ---- 通用：任意形状 = 闭合轮廓（按法线选字符）+ 内部清空/纹理 ----
+    function shape(inside, bx0, by0, bx1, by1, o) {
+      bx0 = Math.max(0, Math.floor(bx0)); by0 = Math.max(0, Math.floor(by0));
+      bx1 = Math.min(W - 1, Math.ceil(bx1)); by1 = Math.min(H - 1, Math.ceil(by1));
+      for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+        if (!inside(x, y)) continue;
+        const edge4 = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
+        if (!edge4) {
+          const f = o.fill ? o.fill(x, y) : null;
+          if (f) S(x, y, f[0], f[1], f[2] || 0); else S(x, y, "·", null);
+          continue;
+        }
+        let nx = 0, ny = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!inside(x + dx, y + dy)) { nx += dx; ny += dy; }
+        const len = Math.hypot(nx, ny) || 1, lit = (nx * LX + ny * LY) / len;
+        let ch = nx === 0 && ny === 0 ? "-" : dirChar(-ny, nx);
+        if (ch === "-") ch = ny > 0 ? "_" : o.top || "-";
+        else if (ch === "|" && o.round) ch = nx < 0 ? "(" : ")";
+        if (o.skipEdge && o.skipEdge(x, y, nx, ny)) { S(x, y, "·", null); continue; }
+        S(x, y, ch, o.edge(lit, x, y, nx, ny));
+      }
+    }
+    const litCol = (lit, dark, light, k) => mul(mix(dark, light, clamp((lit + 1) / 2, 0, 1)), k);
+    const sunB = (x, y) => Math.exp(-Math.hypot((x - 68) * 0.6, y + 4) / 26);   // 左上树冠缺口的斜阳
+    const warmB = (x, y) => Math.exp(-Math.hypot((x - 103) * 0.6, (y - 32) * 1.2) / 7); // 门里漏出的暖光
+
+    // 叶簇：若干叶团按行从上往下叠压（后画的遮前画的），每团只露出受光的上弧，下沿压暗
+    function clump(cx, cy, rx, ry, depth, seed) {
+      const r = rng(seed), T = [];
+      const nr = Math.max(2, Math.round(ry / 1.5)), tw = 3.5 + depth * 3;
+      for (let j = 0; j < nr; j++) {
+        const yj = cy - ry * 0.55 + (j * ry * 1.1) / (nr - 1), w = rx * Math.sqrt(Math.max(0.08, 1 - Math.pow((yj - cy) / ry, 2)));
+        const n = Math.max(1, Math.round((2 * w) / (tw * 1.5)));
+        const off = (j % 2 ? 0.5 : 0) + (r() - 0.5) * 0.4;
+        for (let i = 0; i < n; i++) {
+          const x = cx - w + (2 * w * (i + 0.25 + off * 0.5)) / n + (r() - 0.5) * tw * 0.6;
+          T.push([x, yj + (r() - 0.5) * 1.2, tw * (0.6 + r() * 0.9), 1.5 + r() * 0.9 + depth * 0.5, j === nr - 1]);
+        }
+      }
+      const k0 = 0.32 + depth * 0.68;
+      for (const [ex, ey, erx, ery, last] of T) {
+        const sb = sunB(ex, ey), k = k0 * (1 + 0.75 * sb), lit2 = mix(C.leafLit, [246, 222, 130], clamp(sb * 1.4, 0, 1));
+        const inL = (x, y) => inEllipse(x, y, ex, ey, erx, ery) < 1;
+        shape(inL, ex - erx - 1, ey - ery - 1, ex + erx + 1, ey + ery + 1, {
+          round: true,
+          skipEdge: (x, y, nx, ny) => !last && ny > 0,              // 只有最下一排闭合下沿，其余被前排叶团压住
+          edge: (lit) => mul(lit > 0.15 ? mix(C.leafMid, lit2, (lit - 0.15) / 0.85) : mix(C.leafDark, C.leafMid, (lit + 1) / 1.15), k),
+          fill: (x, y) => (!inL(x - 2, y - 1) && inL(x, y - 1) && hash(x, y, seed) < 0.8 ? ["~", mul(C.hatchLit, k * 0.8)] : null),
+        });
+      }
+    }
+
+    // 管状体（树根 / 枝）：沿折线取样，上下两条连续边线 + 中间遮挡；半径 r0→r1（以行计）
+    function tube(pts, r0, r1, o) {
+      const smp = [];
+      let T = 0;
+      const segs = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, ay] = pts[i], [bx, by] = pts[i + 1], l = Math.hypot((bx - ax) * 0.6, by - ay);
+        segs.push([ax, ay, bx, by, l, T]); T += l;
+      }
+      for (const [ax, ay, bx, by, l, t0] of segs) {
+        const n = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 3) + 1;
+        let vx = (bx - ax) * 0.6, vy = by - ay; const vl = Math.hypot(vx, vy); vx /= vl; vy /= vl;
+        let nx = -vy, ny = vx; if (ny > 0 || (ny === 0 && nx > 0)) { nx = -nx; ny = -ny; }
+        for (let s = 0; s <= n; s++) {
+          const t = s / n;
+          smp.push({ x: ax + (bx - ax) * t, y: ay + (by - ay) * t, nx: nx / 0.6, ny, r: lerp(r0, r1, (t0 + l * t) / T), ch: dirChar(bx - ax, by - ay) });
+        }
+      }
+      for (const p of smp) for (let s = -p.r + 0.3; s <= p.r - 0.3; s += 0.25) S(p.x + p.nx * s, p.y + p.ny * s, "·", null);
+      const up = smp.map((p) => [p.x + p.nx * p.r, p.y + p.ny * p.r, Math.abs(p.nx * 0.6) > Math.abs(p.ny)]);
+      const lo = smp.map((p) => [p.x - p.nx * p.r, p.y - p.ny * p.r, Math.abs(p.nx * 0.6) > Math.abs(p.ny)]);
+      edgeLine(up, (v) => o.edge(v ? 0.55 : 0.7, 0, 0, v ? -1 : 0, v ? 0 : -1));
+      edgeLine(lo, (v) => o.edge(v ? -0.55 : -0.7, 0, 0, v ? 1 : 0, v ? 0 : 1));
+    }
+    // 连续边线栅格化：同行走 "_"，换行处按方向放 "/" "\\"，同列放 "|"
+    function edgeLine(fp, colFn) {
+      const c = [];
+      for (const [x, y, v] of fp) {
+        const cx = Math.round(x), cy = Math.round(y), l = c[c.length - 1];
+        if (!l || l[0] !== cx || l[1] !== cy) c.push([cx, cy, v]);
+      }
+      for (let i = 0; i < c.length; i++) {
+        const a = c[i], b = c[i + 1] || c[i - 1];
+        let ch = "_";
+        if (b) {
+          let dx = b[0] - a[0], dy = b[1] - a[1];
+          if (dx === 0 && dy !== 0) {                               // 纯竖向一步：看更远的走向，缓坡仍用斜杠
+            const far = c[Math.min(c.length - 1, i + 3)], near = c[Math.max(0, i - 3)];
+            const fx = far[0] - near[0], fy = far[1] - near[1];
+            if (Math.abs(fy) > Math.abs(fx) * 1.2 || fx === 0) ch = "|"; else ch = fx * fy < 0 ? "/" : "\\";
+          } else if (dy !== 0) ch = dx * dy < 0 ? "/" : "\\";
+        }
+        S(a[0], a[1], ch, colFn(a[2]));
+      }
+    }
+
+    // 树干：xl(y)..xr(y)，顶部开口（被树冠吃掉），竖向树皮纹按受光侧递减
+    function trunk(xl, xr, y0, y1, o) {
+      const inside = (x, y) => y <= y1 && y >= (o.top ?? -99) && x >= Math.round(xl(Math.max(y, y0))) && x <= Math.round(xr(Math.max(y, y0)));
+      shape(inside, Math.min(xl(y0), xl(y1)) - 1, Math.max(0, y0), Math.max(xr(y0), xr(y1)) + 1, y1, {
+        round: o.round,
+        edge: (lit, x, y, nx, ny) => {
+          if (ny > 0 && nx === 0) return mul(C.mossD, o.k);
+          const c = litCol(lit, C.barkED, C.barkEL, (o.ek ?? o.k) * (1 + (lit > 0 ? 0.6 * sunB(x, y) : 0)));
+          return o.warm ? mix(c, C.winD, clamp(warmB(x, y) * 1.3, 0, 0.8)) : c;
+        },
+        skipEdge: (x, y, nx, ny) => (o.hole && o.hole(x, y)) || (o.openTop && ny < 0 && nx === 0),
+        fill: (x, y) => {
+          if (o.hole && o.hole(x, y)) return null;
+          const a = xl(y), w = xr(y) - a;
+          for (let i = 0; i < o.lines; i++) {
+            const lx = a + ((i + 1) / (o.lines + 1)) * w + Math.sin(y * 0.21 + i * 1.9) * 0.8;
+            if (Math.round(lx) !== x) continue;
+            if (hash(i, Math.floor((y + i * 5) / 6), o.seed) < 0.2) return null;
+            const u = (lx - a) / w;
+            return ["|", mul(mix(C.barkL, C.barkD, clamp(u * 1.15, 0, 1)), o.k)];
+          }
+          return null;
+        },
+      });
+    }
+
+    // ---- 几何：小路 ----
+    const pathC = (y) => { const t = (y - 36) / 35; return 103 - 15 * Math.pow(t, 1.3) + 9 * Math.sin(t * Math.PI); };
+    const pathH = (y) => 3 + 29 * Math.pow((y - 36) / 35, 1.6);
+    const onPath = (x, y, m = 0) => y >= 36 && Math.abs(x - pathC(y)) <= pathH(y) + m;
+
+    // ① 苔地：透视横线（远密近疏），苔厚处用 ~
+    const GROUND = [38, 40, 42, 45, 48, 52, 56, 61, 66, 71];
+    GROUND.forEach((y, i) => {
+      const t = (y - HZ) / (H - 1 - HZ), seg = 6 + i * 1.5;
+      for (let x = 0; x < W; x++) {
+        if (onPath(x, y, 1)) continue;
+        if (hash(Math.floor((x + i * 13) / seg), i, 77) < 0.3) continue;
+        const moss = fbm(x / 9, y / 3, 55) > 0.54;
+        g.set(x, y, moss ? "~" : "-", mul(moss ? C.moss : C.mossD, 0.32 + 0.78 * t));
+      }
+    });
+    // 苔丘：低矮闭合鼓包
+    for (const [mx, my, rx, ry] of [[66, 47, 6, 1.6], [132, 51, 7, 2], [58, 63, 8, 2.2], [146, 58, 6, 1.8]]) {
+      shape((x, y) => y <= my && inEllipse(x, y, mx, my, rx, ry) < 1, mx - rx - 1, my - ry - 1, mx + rx + 1, my, {
+        edge: (lit) => litCol(lit, C.mossD, C.moss, 0.4 + 0.5 * (my - HZ) / 34),
+        fill: (x, y) => (y === my - 1 && Math.abs(x - mx) < rx * 0.5 ? ["~", mul(C.mossD, 0.6)] : null),
+      });
+    }
+
+    // ② 小路：两条边线 + 汇向尽头的车辙 + 斜阳光斑
+    const le = [], re = [];
+    for (let y = 36; y <= 71; y++) { le.push([pathC(y) - pathH(y), y]); re.push([pathC(y) + pathH(y), y]); }
+    const fadeY = (y) => 0.3 + 0.7 * clamp((y - 36) / 35, 0, 1);
+    const spill = (c, x, y) => mix(c, C.winD, clamp(warmB(x, y) * 1.6, 0, 0.85));
+    stroke(g, le, { w: 1, col: (x, y) => spill(mul(C.pathE, fadeY(y)), x, y) });
+    stroke(g, re, { w: 1, col: (x, y) => spill(mul(C.pathE, fadeY(y) * 0.8), x, y) });
+    for (const u of [-0.4, 0.36]) {
+      const pts = []; for (let y = 39; y <= 71; y++) pts.push([pathC(y) + u * pathH(y), y]);
+      stroke(g, pts, { w: 1, col: (x, y) => spill(mul(C.rut, fadeY(y) * 0.85), x, y) });
+    }
+    const pool = (cx, cy, rx, ry, k) => {
+      for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+        const d = inEllipse(x, y, cx, cy, rx, ry);
+        if (d >= 1) continue;
+        g.set(x, y, d < 0.35 ? "=" : "-", mul(mix(C.shaft, C.sun, 1 - d), k));
+      }
+    };
+    pool(98, 56, 10, 1.6, 0.85);
+    pool(143, 42, 6, 1.1, 0.6);
+    // 树叶缝漏下的小光斑：沿两道光柱的落点附近，大小不一
+    for (const [x, y, rx, ry, k] of [[84, 50, 3.5, 0.6, 0.55], [71, 58, 4, 0.7, 0.5], [112, 61, 3, 0.6, 0.5], [128, 46, 2.5, 0.5, 0.42], [90, 66, 5, 0.8, 0.5], [62, 45, 2.5, 0.5, 0.4]]) pool(x, y, rx, ry, k);
+
+    // ③ 远林：极暗细线 + 远树干
+    for (const x of [66, 121, 145]) for (let y = 15; y <= 37; y++) if (hash(x, Math.floor(y / 4), 9) > 0.2) g.set(x, y, "|", [36, 32, 28]);
+    for (const [cx, w, top, bot, sd] of [[58, 2.5, 12, 38, 1], [73, 2, 14, 37, 2], [128, 2, 14, 37, 3], [138, 3, 13, 38, 4]]) {
+      trunk((y) => cx - w / 2 + (38 - y) * 0.02, (y) => cx + w / 2 + (38 - y) * 0.02, top, bot, { k: 0.42, lines: w > 2.6 ? 1 : 0, seed: sd, openTop: true });
+    }
+
+    // ④ 三妖精之家：大树干 + 门 + 圆窗 + 门牌 + 秋千 + 吊灯
+    const HC = 103;
+    const hHW = (y) => { const t = clamp((y - 6) / 30, 0, 1); return 9 + 1.6 * Math.sin(clamp((y - 12) / 20, 0, 1) * Math.PI) + 6 * Math.pow(t, 5); };
+    for (const [pts, r0, r1] of [
+      [[[89, 34], [83, 36], [77, 37.5]], 1.4, 0.4], [[[117, 34], [123, 36], [130, 37.5]], 1.4, 0.4],
+      [[[94, 35.5], [91, 37.5]], 0.9, 0.4], [[[112, 35.5], [116, 37.5]], 0.9, 0.4],
+    ]) tube(pts, r0, r1, { edge: (lit, x, y, nx, ny) => (ny < 0 ? mul(C.moss, 0.55) : litCol(lit, C.barkED, C.barkEL, 0.6)) });
+    const doorIn = (x, y) => y >= 28 && y <= 36 && x >= 99 && x <= 106;
+    trunk((y) => HC - hHW(y), (y) => HC + hHW(y), 6, 36, { k: 0.5, ek: 1.15, lines: 4, seed: 11, top: 0, hole: doorIn, round: true, warm: true });
+    // 门：拱形，门内暖光
+    g.stamp(99, 28, [
+      " .--. ",
+      "/####\\",
+      "|####|",
+      "|####|",
+      "|####|",
+      "|####|",
+      "|####|",
+    ].map((s) => " " + s + " "), (ch, k, r) => (ch === "#" ? mix(C.win, C.winD, r / 7 + hash(k, r, 3) * 0.15) : mul(C.wood, 0.95)), true, (ch) => (ch === "#" ? TAG.FLICKER : 0));
+    g.text(97, 36, "=[______]=", mul(C.wood, 0.8));
+    // 圆窗 ×2
+    const win = (x, y) => g.stamp(x, y, [" .-. ", "(#+#)", " '-' "], (ch) => (ch === "#" ? C.win : ch === "+" ? mul(C.wood, 0.8) : mul(C.wood, 0.9)), true, (ch) => (ch === "#" ? TAG.FLICKER : 0));
+    win(94, 20); win(107, 16);
+    // 门牌：日（Sunny）月（Luna）星（Star）
+    g.stamp(97, 24, [".---------.", "| o  C  * |", "'---------'"], (ch) => (ch === "o" ? [255, 170, 70] : ch === "C" ? [250, 236, 160] : ch === "*" ? [150, 200, 255] : C.wood));
+    // 右侧短枝 + 吊灯
+    tube([[112, 25], [118, 23.5], [123, 23]], 0.8, 0.3, { edge: (lit) => litCol(lit, C.barkED, C.barkEL, 0.75) });
+    g.text(121, 24, "|", mul(C.wood, 0.7));
+    g.stamp(120, 25, [".-.", "(#)", "'-'"], (ch) => (ch === "#" ? C.win : C.wood), true, (ch) => (ch === "#" ? TAG.FLICKER : 0));
+    // 左侧横枝 + 秋千
+    tube([[94, 19.5], [86, 17.5], [76, 16.5], [70, 16.8]], 1, 0.3, { edge: (lit) => litCol(lit, C.barkED, C.barkEL, 0.75) });
+    for (const x of [79, 85]) for (let y = 18; y <= 27; y++) g.set(x, y, "|", [150, 130, 100]);
+    g.text(78, 28, "[=====]", C.wood);
+    // 树冠（远层）
+    clump(100, 9, 14, 4, 0.35, 21);
+    clump(84, 12, 11, 3.4, 0.3, 22);
+    clump(113, 13, 9, 3, 0.3, 23);
+    clump(133, 17, 6, 2, 0.22, 24);
+
+    // ⑤ 中景树干两棵 + 根 + 枝
+    const mL = (y) => 44 + (52 - y) * 0.04, mLw = (y) => 3.6 + (y > 44 ? Math.pow((y - 44) / 8, 2) * 2.5 : 0);
+    const mR = (y) => 152 - (49 - y) * 0.03, mRw = (y) => 4.2 + (y > 41 ? Math.pow((y - 41) / 8, 2) * 3 : 0);
+    const rootE = (k) => (lit, x, y, nx, ny) => (ny < 0 ? mul(C.moss, k * 0.85) : litCol(lit, C.barkED, C.barkEL, k));
+    trunk((y) => mL(y) - mLw(y), (y) => mL(y) + mLw(y), 0, 52, { k: 0.8, ek: 0.95, lines: 2, seed: 31 });
+    trunk((y) => mR(y) - mRw(y), (y) => mR(y) + mRw(y), 0, 49, { k: 0.8, ek: 0.95, lines: 2, seed: 32 });
+    tube([[40, 50], [35, 52], [31, 53]], 1.2, 0.3, { edge: rootE(0.7) });
+    tube([[48, 50.5], [53, 52.5], [57, 53]], 1.1, 0.3, { edge: rootE(0.7) });
+    tube([[147, 47.5], [142, 49.5], [138, 50]], 1.2, 0.3, { edge: rootE(0.7) });
+    tube([[157, 47.5], [162, 49.5], [166, 50.5]], 1.2, 0.3, { edge: rootE(0.7) });
+    const brE = (k) => (lit) => litCol(lit, C.barkED, C.barkEL, k);
+    tube([[45, 19], [53, 14], [63, 11.5]], 1.3, 0.4, { edge: brE(0.72) });
+    tube([[43, 23], [35, 18.5], [27, 16]], 1.2, 0.4, { edge: brE(0.72) });
+    tube([[150, 18], [141, 14], [133, 12.5]], 1.3, 0.4, { edge: brE(0.72) });
+    tube([[154, 22], [164, 17], [172, 15.5]], 1.2, 0.4, { edge: brE(0.72) });
+    // 中层叶簇
+    clump(96, 3, 14, 4, 0.55, 41);
+    clump(40, 8, 13, 4.5, 0.6, 42);
+    clump(52, 14, 6, 2.2, 0.5, 43);
+    clump(25, 14, 7, 2.5, 0.55, 44);
+    clump(150, 7, 14, 4.5, 0.6, 45);
+    clump(140, 12, 8, 3, 0.5, 46);
+    clump(167, 13, 7, 2.5, 0.55, 47);
+
+    // ⑥ 地面小物：石灯笼（神社的边界）、路牌、蘑菇
+    g.stamp(76, 43, [
+      "  _/\\_  ",
+      " /____\\ ",
+      "  |[]|  ",
+      "  |__|  ",
+      "   ||   ",
+      " __||__ ",
+      "[______]",
+    ], (ch, k, r) => (r < 2 ? mix(C.stone, C.moss, r === 0 ? 0.55 : 0.25) : mul(C.stone, r === 2 && (ch === "[" || ch === "]") ? 0.6 : 0.85)));
+    g.stamp(122, 50, [
+      " ________ ",
+      "<________|",
+      "    ||    ",
+      "    ||    ",
+      "   _||_   ",
+    ], (ch, k, r) => (r < 2 ? C.wood : mul(C.wood, 0.75)));
+    g.stamp(128, 61, ["  .-\"\"-.  ", " (_.__._) ", "    ||    ", "   _||_   "], (ch, k, r) => (r < 2 ? (ch === "." && r === 1 ? [250, 236, 220] : C.cap) : [220, 210, 190]));
+    g.stamp(137, 63, [" .-. ", "(___)", "  |  "], (ch, k, r) => (r < 2 ? mul(C.cap, 0.85) : [200, 190, 170]));
+
+    // ⑦ 近景两株巨木 + 根 + 交错粗枝
+    const nL = (y) => 19 + 1.2 * Math.sin(y * 0.09 + 1) + (y > 54 ? Math.pow((y - 54) / 17, 2) * 9 : 0);
+    const nR = (y) => 179 - 1.2 * Math.sin(y * 0.09) - (y > 52 ? Math.pow((y - 52) / 19, 2) * 9 : 0);
+    trunk(() => -16, nL, 0, 71, { k: 0.9, lines: 9, seed: 51 });
+    trunk(nR, () => 215, 0, 71, { k: 0.9, lines: 9, seed: 52 });
+    tube([[22, 58], [29, 62.5], [38, 66.5], [48, 68]], 2.2, 0.4, { edge: rootE(0.88) });
+    tube([[24, 65], [33, 68.5], [46, 71.5]], 2, 0.5, { edge: rootE(0.88) });
+    tube([[176, 56], [168, 60.5], [158, 63.5], [150, 64.5]], 2.2, 0.4, { edge: rootE(0.88) });
+    tube([[174, 64], [164, 68], [152, 71.5]], 2, 0.5, { edge: rootE(0.88) });
+    tube([[18, 23], [29, 17.5], [41, 13.5], [52, 9.5]], 1.8, 0.5, { edge: brE(0.88) });
+    tube([[17, 9], [31, 5], [45, 2.5]], 1.5, 0.5, { edge: brE(0.88) });
+    tube([[180, 20], [169, 15], [157, 11], [146, 8.5]], 1.8, 0.5, { edge: brE(0.88) });
+    tube([[181, 8], [167, 4], [155, 1.5]], 1.5, 0.5, { edge: brE(0.88) });
+    // 近层叶簇：压住画框上沿
+    clump(6, 3, 20, 6, 0.78, 61);
+    clump(31, 0, 12, 3.5, 0.74, 62);
+    clump(194, 3, 20, 6, 0.72, 63);
+    clump(169, 0, 12, 3.5, 0.7, 64);
+    clump(98, 0, 11, 3, 0.85, 65);
+
+    // ⑧ 前景蕨与草芽
+    const fern = (x, y, n, lean, k) => {
+      for (let i = 0; i < n; i++) {
+        const yy = y - i, xx = Math.round(x + lean * Math.pow(i / n, 1.6)), w = Math.max(0, Math.round(Math.sin(Math.PI * (i + 1) / (n + 1)) * 3.2));
+        const col = mul(mix(C.mossD, C.moss, i / n), k);
+        S(xx, yy, "|", col);
+        for (let j = 1; j <= w; j++) { S(xx - j, yy, "\\", col); S(xx + j, yy, "/", col); }
+      }
+    };
+    fern(54, 71, 8, -2, 0.85); fern(60, 71, 5, 1, 0.7);
+    fern(146, 71, 8, 2, 0.85); fern(140, 71, 5, -1, 0.7);
+    for (const [x, y] of [[66, 66], [124, 66], [70, 59], [118, 60], [86, 48], [112, 46]]) g.text(x - 1, y - 1, "\\|/", mul(C.moss, 0.35 + 0.5 * (y - HZ) / 34));
+
+    // ⑨ 苔地小花：几簇彩色花头，童话气息的点缀，只落在空地
+    const FL = [[255, 214, 90], [255, 150, 180], [235, 235, 245], [170, 200, 255]];
+    for (const [cx, cy, n, sd] of [[88, 39, 5, 1], [119, 39, 4, 2], [64, 50, 6, 3], [134, 54, 5, 4], [72, 64, 4, 5], [113, 67, 5, 6], [36, 46, 3, 7], [165, 44, 3, 8]]) {
+      const r = rng(700 + sd), sc = 0.55 + 0.45 * clamp((cy - HZ) / 30, 0, 1);
+      for (let i = 0; i < n; i++) {
+        const x = Math.round(cx + (r() - 0.5) * 7), y = Math.round(cy + (r() - 0.5) * 2);
+        if (x < 0 || x >= W || y >= H || occ[y * W + x] || !g.empty(x, y)) continue;
+        g.set(x, y, r() < 0.7 ? "*" : "o", mul(FL[Math.floor(r() * FL.length)], sc));
+      }
+    }
+
+    return { fx: [FX.fireflies({ x0: 76, x1: 128, y0: 18, y1: 40, n: 7 })] };
+  },
+});
+
+mount();
+</script>
+</body>
+</html>

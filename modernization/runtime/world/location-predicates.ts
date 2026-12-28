@@ -38,6 +38,7 @@ import {
   expandPlaceFlags,
   hasPlace,
   PLACE_BATH,
+  PLACE_GARDEN,
   PLACE_INDOOR,
   PLACE_SKY,
   PLACE_ROOF,
@@ -62,6 +63,14 @@ const BASE_MAP_IDS: ReadonlySet<number> = new Set([0, 1, 2, 3]);
 
 /** eraTW `MAIN_MAP` for the current narrowed play slice (Hakurei shrine/base). */
 export const MAIN_MAP_ID = 0;
+
+/** GET_ENTRANCE(MAIN_MAP) for the four selectable property maps. */
+export const PLAYER_BASE_ENTRANCE_ROOM_ID: Readonly<Record<number, number>> = {
+  0: 22,
+  1: 140,
+  2: 201,
+  3: 301,
+};
 
 /** String-location prefix → upstream MAPID (`PLACE_ERH.ERH`). */
 const MAP_ID_BY_PREFIX: Readonly<Record<string, number>> = Object.freeze({
@@ -138,11 +147,24 @@ export function chkDateNow(mapId: number | null | undefined): boolean {
   return (mapId ?? MAIN_MAP_ID) !== MAIN_MAP_ID;
 }
 
+export function canManageHomeGarden(state: GameState): boolean {
+  return atPlayerBase(state, 0) && hasPlace(placeFlagsOf(state.master.location), PLACE_GARDEN);
+}
+
 function onResolvedHomeMap(location: string, homeLocation: string): boolean {
   const locationMap = mapIdOfLocation(location);
   const homeMap = mapIdOfLocation(homeLocation);
   if (locationMap !== null && homeMap !== null) return locationMap === homeMap;
   return locationPrefix(location) === locationPrefix(homeLocation);
+}
+
+// ROOMSETTING_0..11 拠点_家主 is tied to the selected base, even when sleeping away.
+const BASE_OWNERS = [1, 55, 80, 16, 72, 11, 66, 43, 32, 49, 99, 102] as const;
+
+export function playerBaseOwner(state: Readonly<GameState>): number | undefined {
+  const home = state.homeLocation ?? state.master.homeLocation;
+  const map = home ? mapIdOfLocation(home) : null;
+  return map === null ? undefined : BASE_OWNERS[map];
 }
 
 /**

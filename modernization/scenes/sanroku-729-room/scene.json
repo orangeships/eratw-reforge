@@ -1,0 +1,33 @@
+{
+  "id": "sanroku-729-room",
+  "location": "仙人的宅邸　1-2F:仙人的宅邸・玄関",
+  "displayName": "仙人的宅邸　1-2F 仙人的宅邸・玄関",
+  "intro": "仙人的宅邸　1-2F:仙人的宅邸・玄関。",
+  "exits": [
+    {
+      "commandNo": 70061,
+      "toLocation": "仙人的宅邸　1-2F:仙人的宅邸・廚房",
+      "label": "前往 仙人的宅邸・廚房"
+    },
+    {
+      "commandNo": 70062,
+      "toLocation": "仙人的宅邸　1-2F:仙人的宅邸・風呂",
+      "label": "前往 仙人的宅邸・風呂"
+    },
+    {
+      "commandNo": 70063,
+      "toLocation": "仙人的宅邸　1-2F:仙人的宅邸・道場",
+      "label": "前往 仙人的宅邸・道場"
+    },
+    {
+      "commandNo": 70064,
+      "toLocation": "仙人的宅邸　1-2F:仙人的宅邸・二階客間",
+      "label": "前往 仙人的宅邸・二階客間"
+    },
+    {
+      "commandNo": 70065,
+      "toLocation": "仙人的宅邸　1-2F:仙人的宅邸・庭",
+      "label": "前往 仙人的宅邸・庭"
+    }
+  ]
+}

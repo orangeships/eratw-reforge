@@ -40,22 +40,23 @@
  * identity). `runDayEnd` likewise mutates `flagStore`/`EX`/`TCVAR` in
  * place.
  *
- * **Module cycle (benign):** `settlement.ts` → `clock.ts` (advanceClock)
- * → `day-end.ts` (runDayEnd) → `settlement.ts` (EX_ID/grant/…). Every
- * cross-module reference is inside a function body, resolved at call time
- * after all modules are fully evaluated; no top-level evaluation uses the
- * imports. Safe under esbuild/vitest.
+ * The clock and its day-end hooks use state IDs and recovery helpers
+ * directly. The command settlement facade depends on this clock.
  */
 
-import type { GameState } from "../state/index.js";
+import type { GameState } from "../state/game-state.js";
 import type { ObservationEvent } from "../../schemas/types.js";
 import { runDayEnd } from "../state/day-end.js";
 import { advanceDishFreshness } from "../state/dish-freshness.js";
 import { progressBugTrap } from "../state/bug-catching.js";
 import { decayHAfterglowForWorldTime, shiftHAfterglowBuffers } from "../state/h-afterglow.js";
-import { CFLAG_ID, FLAG_ID, decrementEffectTimers } from "../state/settlement.js";
+import { BASE_ID, CFLAG_ID, FLAG_ID } from "../state/settlement-ids.js";
+import { decrementEffectTimers, recoverBase, resetDishTheftPrevention } from "../state/base-recovery.js";
+import { ITEM_ID, hasItem } from "../state/items.js";
+import { advanceIncense } from "../state/incense.js";
 import { runWeatherSystemTick } from "../weather/weather-system.js";
 import { advanceBanquetsInPlace } from "./banquet.js";
+import { advanceLivePlayClock } from "../play/live-clock.js";
 
 /** Real-time ms per in-game minute. */
 export const MS_PER_TICK = 1500;
@@ -65,6 +66,23 @@ export const MS_PER_TICK = 1500;
  * every boundary, not jump directly to their final hour: a typhoon from 08:00
  * to 23:00 is five weather ticks, exactly as fifteen one-hour advances are. */
 const WEATHER_BOUNDARIES = [180, 360, 540, 720, 900, 1080, 1260, 1440] as const;
+
+/** Add_Misc: the permanent fragment restores one thousandth of maximum TSP
+ * per ten elapsed minutes; preserve both integer remainders across actions. */
+function advancePermafrostRecovery(state: GameState, minutes: number): void {
+  const max = state.master.state.MAXBASE[BASE_ID.TSP] ?? 0;
+  const current = state.master.state.BASE[BASE_ID.TSP] ?? 0;
+  if (!hasItem(state, ITEM_ID.永久凍土欠片) || max <= 0 || current >= max) {
+    if (state.permafrostRecovery) delete state.permafrostRecovery;
+    return;
+  }
+  const recovery = state.permafrostRecovery ?? { minutes: 0, thousandths: 0 };
+  const total = recovery.minutes + Math.max(0, Math.trunc(minutes));
+  const thousandths = recovery.thousandths + Math.trunc(total / 10) * max;
+  recoverBase(state.master, BASE_ID.TSP, Math.trunc(thousandths / 1000));
+  if ((state.master.state.BASE[BASE_ID.TSP] ?? 0) >= max) delete state.permafrostRecovery;
+  else state.permafrostRecovery = { minutes: total % 10, thousandths: thousandths % 1000 };
+}
 
 /** Advance the one-hour ordinary 同行 lease before follow projection. */
 function advanceCompanionTimers(state: GameState, minutes: number): void {
@@ -82,6 +100,8 @@ function advanceCompanionTimers(state: GameState, minutes: number): void {
     }
     const remaining = Math.max(timer - elapsed, 0);
     slot.state.CFLAG[CFLAG_ID.同行] = remaining;
+    if (!remaining && state.flagStore[FLAG_ID.守矢神簽約会的対象] === slot.charaNum)
+      state.flagStore[FLAG_ID.守矢神簽約会的対象] = 0;
     if (remaining > 0) hasOrdinaryCompanion = true;
   }
 
@@ -128,12 +148,17 @@ function advanceClockInterval(
   state.time.tickValue += minutes;
   // TCVAR effect timers (媚薬/利尿剤/強制排卵/糖) 按经过分钟递减 (原版每 turn -1).
   decrementEffectTimers(state, minutes);
+  advanceIncense(state, minutes);
+  advancePermafrostRecovery(state, minutes);
   const newMinOfDay = ((state.time.tickValue % 1440) + 1440) % 1440;
   state.time.hourOfDay = Math.floor(newMinOfDay / 60);
   // DAY is an explicit upstream counter. A short negative TIME correction
   // may put DAY*1440+TIME below the day's absolute boundary; do not roll DAY
   // back, and do not repeat its already-run settlement when TIME catches up.
   state.time.dayIndex = Math.max(oldDay, Math.floor(state.time.tickValue / 1440));
+  if (state.sceneTraces) {
+    state.sceneTraces.entries = state.sceneTraces.entries.filter(t => t.createdAt + t.days * 1440 > state.time.tickValue);
+  }
 
   // Apply H decay before day-end can change state that affects its rate.
   // The carry in h-afterglow.ts makes these chronological intervals exactly
@@ -212,6 +237,7 @@ export function advanceClock(
   // beside the authoritative clock guarantees every command/scheduler/sleep
   // path ages the dish exactly once.
   const freshness = advanceDishFreshness(state, minutes);
+  if (freshness.discarded) resetDishTheftPrevention(state);
   if (freshness.message) {
     events.push({ kind: "NARRATION", timestamp: now(), text: freshness.message });
   }
@@ -241,6 +267,7 @@ export function advanceClock(
     );
   }
 
+  advanceLivePlayClock(state);
   return { state, events };
 }
 

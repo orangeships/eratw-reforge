@@ -1,0 +1,15 @@
+{
+  "_comment": "Reference shape only — generatedAt is omitted (set at runtime). flags.json wraps multiple FlagFile entries; this fixture is one file.",
+  "source": "fixtures/inputs/csv/cflag.fixture.als",
+  "files": [
+    {
+      "fileName": "cflag.fixture.als",
+      "headerComment": "Sample CFLAG header comment for fixture",
+      "entries": [
+        { "id": 1, "names": ["既成事實", "既成事实"] },
+        { "id": 2, "names": ["好感度"] },
+        { "id": 3, "names": ["信頼度"] }
+      ]
+    }
+  ]
+}

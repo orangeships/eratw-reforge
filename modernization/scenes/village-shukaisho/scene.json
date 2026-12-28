@@ -1,0 +1,18 @@
+{
+  "id": "village-shukaisho",
+  "location": "人間之里:集会所",
+  "displayName": "人間之里 集会所",
+  "intro": "村里的集会所，公告板上贴满告示与寻人启事。",
+  "exits": [
+    {
+      "commandNo": 12042,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    },
+    {
+      "commandNo": 12056,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    }
+  ]
+}

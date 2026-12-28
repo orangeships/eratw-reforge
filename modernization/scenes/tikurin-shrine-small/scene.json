@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-shrine-small",
+  "location": "迷途竹林:祠",
+  "displayName": "迷途竹林 祠",
+  "intro": "竹林中的一座小祠，供奉着不知名的神明。",
+  "exits": [
+    {
+      "commandNo": 14121,
+      "toLocation": "迷途竹林:迷失的小道",
+      "label": "前往 迷失的小道"
+    },
+    {
+      "commandNo": 14122,
+      "toLocation": "迷途竹林:夜雀的小攤",
+      "label": "前往 夜雀的小攤"
+    },
+    {
+      "commandNo": 14123,
+      "toLocation": "迷途竹林",
+      "label": "前往 竹林入口"
+    }
+  ]
+}

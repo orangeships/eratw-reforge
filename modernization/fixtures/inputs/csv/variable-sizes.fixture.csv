@@ -1,0 +1,11 @@
+﻿;≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡
+;variable-sizes.fixture.csv
+;5 entries, UTF-8 with BOM, ; comments
+;≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡
+;数值数组型变量
+;─────────────────────
+DAY,100
+MONEY,500
+ITEM,1000
+FLAG,10000
+TARGET,200

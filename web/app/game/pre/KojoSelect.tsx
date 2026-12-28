@@ -28,11 +28,14 @@
  * (不坠之月 / …). The UI lists characters with ≥2 variants.
  */
 
-import { useState } from "react";
+import OpeningChapter from "./OpeningChapter.js";
+import { useMemo, useState } from "react";
 import IntroText, { type IntroLine } from "./IntroText.js";
 import kojoCatalog from "../kojo.catalog.bundle.json";
 import charasBundle from "../charas.bundle.json";
 import { usePreGameStore } from "../../state/pre-game-store.js";
+import { useKojoSourceStore } from "../../state/kojo-source-store.js";
+import type { KojoCommandIndex } from "../../../../modernization/runtime/kojo/types.js";
 
 interface BundleVariant {
   variantId?: string;
@@ -109,10 +112,21 @@ function normalizeVariant(
   };
 }
 
-/** Roster with baked kojo packs: byChara keys × their callName + variants. */
-function computeLoaded(): LoadedKojo[] {
+/** The selector must list the same pack IDs the active router can resolve. */
+export function computeLoaded(index?: Readonly<KojoCommandIndex>): LoadedKojo[] {
   const byChara = (kojoCatalog as { byChara: Record<string, BundleChara> }).byChara;
   const charas = charasBundle as Record<string, { callName?: string }>;
+  if (index) {
+    return index.charaNums.map(charaNum => {
+      const name = byChara[charaNum]?.callName ?? charas[charaNum]?.callName ?? `#${charaNum}`;
+      const variants = (index.variants[charaNum] ?? []).map(v => normalizeVariant(v.variantCode || "0", {
+        variantCode: v.variantCode, label: v.label, description: v.description,
+        byCommand: v.commands, byEventArm: v.events, bySpEvent: v.spEvents,
+      }, name));
+      const defaultVariantId = variants.find(v => !v.variantCode)?.variantId ?? variants[0]?.variantId ?? "0";
+      return { charaNum, name, defaultVariantId, variants };
+    });
+  }
   return Object.entries(byChara)
     .map(([id, entry]) => {
       const name = entry.callName ?? charas[id]?.callName ?? `#${id}`;
@@ -180,7 +194,8 @@ export interface KojoSelectProps {
 }
 
 export default function KojoSelect(props: KojoSelectProps) {
-  const allLoaded = normalizeLoaded(props.loaded ?? CATALOG);
+  const index = useKojoSourceStore(s => s.liveIndex);
+  const allLoaded = useMemo(() => normalizeLoaded(props.loaded ?? (index ? computeLoaded(index) : CATALOG)), [props.loaded, index]);
   const loaded = allLoaded.filter((entry) => entry.variants.length > 1);
   const draft = usePreGameStore((s) => s.draft);
   const setDraft = usePreGameStore((s) => s.setDraft);
@@ -190,8 +205,11 @@ export default function KojoSelect(props: KojoSelectProps) {
   // character, and finally to the character's default variant.
   const [hovered, setHovered] = useState<{ charaNum: number; variantId: string } | null>(null);
 
-  const detailChara =
-    loaded.find((c) => c.charaNum === hovered?.charaNum) ?? loaded[0];
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matches = term ? loaded.filter(c => c.name.toLowerCase().includes(term) ||
+    String(c.charaNum) === term || c.variants.some(v => v.label.toLowerCase().includes(term))) : loaded;
+  const detailChara = matches.find(c => c.charaNum === hovered?.charaNum) ?? matches[0];
   const detailVariant = detailChara
     ? detailChara.variants.find(
         (v) => v.variantId === (hovered?.charaNum === detailChara.charaNum ? hovered?.variantId : undefined),
@@ -211,6 +229,15 @@ export default function KojoSelect(props: KojoSelectProps) {
   };
 
   const setAll = (enabled: boolean): void => {
+    if (term) {
+      const next = { ...draft.disabledKojo };
+      for (const entry of matches) {
+        if (enabled) delete next[entry.charaNum];
+        else next[entry.charaNum] = true;
+      }
+      setDraft({ disabledKojo: next });
+      return;
+    }
     if (enabled) {
       setDraft({ disabledKojo: {} });
       return;
@@ -232,6 +259,7 @@ export default function KojoSelect(props: KojoSelectProps) {
 
   return (
     <section className="pre-screen pre-screen--kojo" data-testid="screen-kojo">
+      <OpeningChapter step="口上" />
       <IntroText lines={INTRO} testId="kojo-intro" />
 
       <p className="pre-screen__lead">
@@ -239,12 +267,15 @@ export default function KojoSelect(props: KojoSelectProps) {
         其中 <strong data-testid="kojo-count">{loaded.length}</strong> 位拥有多个候选剧本。
       </p>
 
-      <div className="pre-screen__menu">
-        <button type="button" data-testid="kojo-enable-all" onClick={() => setAll(true)}>
-          全部启用
+      <div className="pre-screen__menu kojo-search">
+        <input type="search" className="pre-screen__input" aria-label="查找角色"
+          value={query} onChange={event => setQuery(event.target.value)} placeholder="角色名、编号或剧本名" />
+        {term && <button type="button" onClick={() => setQuery("")}>[清除]</button>}
+        <button type="button" data-testid="kojo-enable-all" disabled={!!term && !matches.length} onClick={() => setAll(true)}>
+          {term ? `启用所列（${matches.length}）` : "全部启用"}
         </button>
-        <button type="button" data-testid="kojo-disable-all" onClick={() => setAll(false)}>
-          全部停用
+        <button type="button" data-testid="kojo-disable-all" disabled={!!term && !matches.length} onClick={() => setAll(false)}>
+          {term ? `停用所列（${matches.length}）` : "全部停用"}
         </button>
       </div>
 
@@ -256,7 +287,8 @@ export default function KojoSelect(props: KojoSelectProps) {
               当前没有需要选择的多版本口上。
             </li>
           )}
-          {loaded.map((c, i) => {
+          {term && !matches.length && !!loaded.length && <li className="kojo-row">没有匹配的角色。</li>}
+          {matches.map((c, i) => {
             const disabled = Boolean(draft.disabledKojo[c.charaNum]);
             const selectedVariantId =
               draft.selectedKojoVariants?.[c.charaNum] ?? c.defaultVariantId;
@@ -361,7 +393,7 @@ export default function KojoSelect(props: KojoSelectProps) {
           className="pre-screen__primary"
           onClick={props.onNext}
         >
-          口上加载完毕 →
+          继续：选择居所 →
         </button>
         {props.onBack && (
           <button type="button" data-testid="kojo-back" onClick={props.onBack}>

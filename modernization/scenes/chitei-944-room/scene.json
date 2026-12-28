@@ -1,0 +1,28 @@
+{
+  "id": "chitei-944-room",
+  "location": "旧都:街道",
+  "displayName": "旧都 街道",
+  "intro": "旧都:街道。",
+  "exits": [
+    {
+      "commandNo": 90085,
+      "toLocation": "旧都:橋",
+      "label": "前往 橋"
+    },
+    {
+      "commandNo": 90086,
+      "toLocation": "旧都:大街",
+      "label": "前往 大街"
+    },
+    {
+      "commandNo": 90087,
+      "toLocation": "旧都:茅屋",
+      "label": "前往 茅屋"
+    },
+    {
+      "commandNo": 90088,
+      "toLocation": "旧都:川岸",
+      "label": "前往 川岸"
+    }
+  ]
+}

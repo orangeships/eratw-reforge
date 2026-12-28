@@ -53,7 +53,7 @@ function buildIntent(
     commandNo,
     target: charaNum,
   };
-  if (answerKind !== null && answerKind !== "take-along") intent.promptAnswer = pickOneAnswer(answerKind);
+  if (answerKind !== null && answerKind !== "report" && commandNo === 366) intent.promptAnswer = pickOneAnswer(answerKind);
   return intent;
 }
 
@@ -92,7 +92,7 @@ function statusToButtons(
   return { primary: null, secondary: null, noAction: true };
 }
 
-function statusToTitle(status: CommissionProgress | 0): string {
+export function commissionStatusTitle(status: CommissionProgress | 0): string {
   switch (status) {
     case COMMISSION_PROGRESS.Offered: return "委托未接";
     case COMMISSION_PROGRESS.Active: return "委托已接";
@@ -109,9 +109,9 @@ export default function CommissionPopup(props: CommissionPopupProps): JSX.Elemen
   const status = commissionStatus(state, charaNum);
   const commandAvailability = liveAvailableCommands(state, charaNum);
   const reportAvailability = commandAvailability.find((entry) => entry.commandNo === 366);
-  const canReport = reportAvailability?.usable === true;
-  const hasActiveSlot = !!searchActiveCommissionSlot(state, charaNum);
+  const canDiscuss = reportAvailability?.usable === true;
   const activeSlot = findSlotByClient(state, charaNum);
+  const hasActiveSlot = !!activeSlot && searchActiveCommissionSlot(state, charaNum) === activeSlot;
   // 问题4 — take-along follows the upstream `依頼人連れ出し可能` data slot
   // (FUNC_IRAI.ERB:252) instead of a hard-coded localId. Any ACTIVE
   // canTakeAlong commission client can be brought out (351) when the command
@@ -123,7 +123,7 @@ export default function CommissionPopup(props: CommissionPopupProps): JSX.Elemen
     canBringCommissionClient(state, charaNum) &&
     commandAvailability.some((entry) => entry.commandNo === 351 && entry.usable);
   const buttons = statusToButtons(status, hasActiveSlot, canTakeAlong);
-  const title = statusToTitle(status);
+  const title = commissionStatusTitle(status);
   const popupTitle = commissionTitleForTarget(state, charaNum);
   const actName = hasActiveSlot ? commissionActName(state, charaNum) : null;
 
@@ -141,14 +141,15 @@ export default function CommissionPopup(props: CommissionPopupProps): JSX.Elemen
     status === COMMISSION_PROGRESS.Offered && !canAccept
       ? acceptBlockDescription(state, charaNum)
       : null;
-  const reportBlockReason = !canReport && buttons.primary?.kind === "report"
+  const needsDiscussion = buttons.primary && !["take-along", "execute"].includes(buttons.primary.kind);
+  const reportBlockReason = !canDiscuss && needsDiscussion
     ? reportAvailability?.reason?.kind === "precondition"
       ? reportAvailability.reason.message
-      : "当前无法向委托人报告。"
+      : "当前无法与委托人交谈。"
     : null;
 
   const handleAction = (kind: CommissionActionKind): void => {
-    if (kind === "report" && !canReport) return;
+    if (kind === "report" && !canDiscuss) return;
     // 366 handles accept/decline/confirm/abandon/report; 367 only handles execute.
     const commandNo = kind === "execute" ? 367 : kind === "take-along" ? 351 : 366;
     const availability = commandAvailability.find((entry) => entry.commandNo === commandNo);
@@ -193,7 +194,7 @@ export default function CommissionPopup(props: CommissionPopupProps): JSX.Elemen
             onClick={onClose}
             aria-label="关闭"
           >
-            ×
+            [关闭]
           </button>
         </header>
 
@@ -231,7 +232,7 @@ export default function CommissionPopup(props: CommissionPopupProps): JSX.Elemen
                     data-testid={`commission-popup-primary-${buttons.primary.kind}`}
                     onClick={() => handleAction(buttons.primary!.kind)}
                     disabled={(!canAccept && buttons.primary.kind === "accept") ||
-                      (!canReport && buttons.primary.kind === "report")}
+                      !!reportBlockReason}
                     title={blockReason ?? reportBlockReason ?? undefined}
                   >
                     {buttons.primary.label}
@@ -242,6 +243,7 @@ export default function CommissionPopup(props: CommissionPopupProps): JSX.Elemen
                     type="button"
                     className="commission-popup__btn commission-popup__btn--secondary"
                     data-testid={`commission-popup-secondary-${buttons.secondary.kind}`}
+                    disabled={!canDiscuss}
                     onClick={() => handleAction(buttons.secondary!.kind)}
                   >
                     {buttons.secondary.label}

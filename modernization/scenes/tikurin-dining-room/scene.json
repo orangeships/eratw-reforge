@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-dining-room",
+  "location": "夢幻館:用餐房間",
+  "displayName": "夢幻館 用餐房間",
+  "intro": "梦幻馆的餐厅，长桌上铺着洁白的桌布。",
+  "exits": [
+    {
+      "commandNo": 14136,
+      "toLocation": "夢幻館:大堂",
+      "label": "前往 大堂"
+    }
+  ]
+}

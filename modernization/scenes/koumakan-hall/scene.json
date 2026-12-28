@@ -1,0 +1,43 @@
+{
+  "id": "koumakan-hall",
+  "location": "紅魔館:大廳",
+  "displayName": "紅魔館 大廳",
+  "intro": "红魔馆的一楼大厅，华丽的吊灯和大理石地面彰显着主人的品味。",
+  "exits": [
+    {
+      "commandNo": 13018,
+      "toLocation": "紅魔館:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 13030,
+      "toLocation": "紅魔館:図書館",
+      "label": "前往 図書館"
+    },
+    {
+      "commandNo": 13032,
+      "toLocation": "紅魔館:食堂",
+      "label": "前往 食堂"
+    },
+    {
+      "commandNo": 13034,
+      "toLocation": "紅魔館:會客廳",
+      "label": "前往 會客廳"
+    },
+    {
+      "commandNo": 13036,
+      "toLocation": "紅魔館:一層廁所",
+      "label": "前往 一層廁所"
+    },
+    {
+      "commandNo": 13038,
+      "toLocation": "紅魔館:二階廊下",
+      "label": "前往 二階廊下"
+    },
+    {
+      "commandNo": 13040,
+      "toLocation": "紅魔館:地下走廊",
+      "label": "前往 地下走廊"
+    }
+  ]
+}

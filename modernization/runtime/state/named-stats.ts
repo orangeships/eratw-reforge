@@ -22,7 +22,7 @@ import { emptyCharaSlotState, type CharaSlotState, type GameState } from "./game
 import { ABL_ID, BASE_ID, CFLAG_ID, FLAG_ID, MARK_ID, PALAM_ID, TCVAR_ID } from "./settlement.js";
 import { charaCstrOf } from "./chara-data.js";
 import { weekdayLabelZh } from "../world/calendar.js";
-import { JOB_LABEL, WORK_MANIFEST, localizeWorkInfoText, resolveWorkEntry, type WorkEntry } from "../world/work/work-manifest.js";
+import { JOB_ID, JOB_LABEL, WORK_MANIFEST, localizeWorkInfoText, resolveWorkEntry, type WorkEntry } from "../world/work/work-manifest.js";
 
 export interface NamedStat {
   value: number;
@@ -341,6 +341,12 @@ function cstrHudWorkInfo(state: GameState, charaNum: number): HudWorkInfo | null
 
 /** Main-HUD work line for the focused target: today's matching work arm, if any. */
 export function getHudWorkInfo(state: GameState, charaNum: number): HudWorkInfo | null {
+  const worker = state.charas[charaNum];
+  const job = worker?.state.CFLAG[CFLAG_ID.职种];
+  if (worker && worker.state.CFLAG[CFLAG_ID.行动] === WORKING_ACTION && !worker.state.CFLAG[CFLAG_ID.睡眠] &&
+      (job === JOB_ID.宴会準備 || job === JOB_ID.宴会参加 || job === JOB_ID.宴会片づけ || job === JOB_ID.酔いつぶれる)) {
+    return { kind: JOB_LABEL[job]!, day: "", hours: "", place: roomLabel(worker.location), active: job !== JOB_ID.酔いつぶれる };
+  }
   const tickMin = ((state.time.tickValue % 1440) + 1440) % 1440;
   const today = state.time.dayIndex;
   const ctx = { state, dayIndex: today };

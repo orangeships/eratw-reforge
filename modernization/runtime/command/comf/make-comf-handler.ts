@@ -22,8 +22,10 @@ import type { CommandContext, CommandResult, ExecCheck, HandlerEntry } from "../
 import type { ObservationEvent } from "../../../schemas/types.js";
 import { cloneGameState, type CharaSlot, type GameState } from "../../state/game-state.js";
 import { publishHookFallback, selectNarrativeHook } from "../../story/dialogue-hook.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
 import { removeItem } from "../../state/items.js";
 import {
+  BASE_ID,
   CFLAG_ID,
   TEQUIP_ID,
   applyCommandTimeCost,
@@ -35,10 +37,11 @@ import {
   applySourceCheck,
   settleSourcePalam,
 } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import { stripBottom, stripTop } from "../../state/clothing-write.js";
 import { isEquipped, setEquipped } from "../../state/tequip.js";
 import { applyKojoEffects } from "../../kojo/effects.js";
-import { kojoHostEventsToObservationEvents } from "../command-kojo.js";
+import { collectCommandKojo, kojoHostEventsToObservationEvents } from "../command-kojo.js";
 import { setTflag, snapshotKojoSource, TFLAG_ID } from "../../state/tflag.js";
 import { compileGate, mergedGateFor } from "./compile-gate.js";
 import { resolveCommandDisplayName } from "../display-name.js";
@@ -46,6 +49,7 @@ import { requiresHMode } from "../h-mode.js";
 import {
   checkHBaseResourceAvailability,
   type HBaseResourceCheckResult,
+  type HBaseResourceCosts,
 } from "../h-base-resources.js";
 import {
   MUL_POSITIVE,
@@ -130,7 +134,13 @@ export function applyComfScaling(
   c: ComfCtx,
   sources: Record<number, number>,
 ): void {
-  if (c.outcome !== 0) {
+  if (c.outcome === 0 && def.outcomeMul && allowOriginalEffects(c.next)) {
+    for (const key of Object.keys(sources)) {
+      const id = Number(key);
+      const factor = def.outcomeMul[id]?.normal;
+      if (factor !== undefined) sources[id] = times(sources[id]!, factor);
+    }
+  } else if (c.outcome !== 0) {
     for (const idStr of Object.keys(sources)) {
       const id = Number(idStr);
       const mul = def.outcomeMul?.[id] ?? MUL_POSITIVE;
@@ -148,6 +158,37 @@ export function applyComfScaling(
   def.tequipMul?.(c, sources);
 }
 
+/** Older definitions pay DOWNBASE inside body (including conditional
+ * refunds). Measure just that step, after time passage and outside SOURCE.
+ * Pass the net paid values through so an exhausted result is not mistaken
+ * for an already exhausted participant. This never debits the costs again. */
+export function applyComfBody(def: ComfDef, c: ComfCtx, paid: HBaseResourceCosts = {}): HBaseResourceCosts {
+  if (!def.body) return paid;
+  if (!allowOriginalEffects(c.next)) {
+    def.body(c);
+    return paid;
+  }
+  const before = (slot: CharaSlot | undefined, declared: HBaseResourceCosts["target"]) => {
+    if (!slot) return () => declared;
+    const base = slot.state.BASE;
+    const stamina = base[BASE_ID.体力] ?? 0;
+    const will = base[BASE_ID.気力] ?? 0;
+    return () => {
+      const spent = stamina - (base[BASE_ID.体力] ?? 0);
+      const effort = will - (base[BASE_ID.気力] ?? 0);
+      if (!spent && !effort) return declared;
+      return {
+        [BASE_ID.体力]: (declared?.[BASE_ID.体力] ?? 0) + spent,
+        [BASE_ID.気力]: (declared?.[BASE_ID.気力] ?? 0) + effort,
+      };
+    };
+  };
+  const master = before(c.master, paid.master);
+  const target = before(c.t === c.master ? undefined : c.t, paid.target);
+  def.body(c);
+  return { master: master(), target: target() };
+}
+
 export function makeComfHandler(def: ComfDef): HandlerEntry {
   const maxRoll = def.maxRoll ?? 100;
   const greatThreshold = def.greatThreshold ?? 5;
@@ -159,11 +200,12 @@ export function makeComfHandler(def: ComfDef): HandlerEntry {
     compileGate(mergedGateFor(def.commandNo, def.gate), requiresTarget, def.label);
   // Slice B/C: an item-gated command (consume or require) gates on holding
   // ≥ qty of the item. 浴室PLAY 地垫门 (bathMatRequired) 同样组合.
-  const needsItem = def.consumeItem?.id ?? def.requiresItem;
+  const requiredItems = def.consumeItem ? [def.consumeItem.id] :
+    typeof def.requiresItem === "number" ? [def.requiresItem] : def.requiresItem;
   const checksHBaseResources =
     requiresHMode(def.commandNo) &&
     (def.downbase !== undefined || def.targetDownbase !== undefined);
-  const needsGate = needsItem !== undefined || def.bathMatRequired || checksHBaseResources;
+  const needsGate = requiredItems !== undefined || def.bathMatRequired || checksHBaseResources;
 
   const checkHBaseResources = (ctx: CommandContext): HBaseResourceCheckResult => {
     if (!requiresHMode(def.commandNo)) return { ok: true };
@@ -209,13 +251,13 @@ export function makeComfHandler(def: ComfDef): HandlerEntry {
           toggleOwner !== undefined &&
           isEquipped(toggleOwner, def.toggleTequip);
         if (
-          needsItem !== undefined &&
-          (ctx.state.items?.[needsItem] ?? 0) < qty &&
+          requiredItems !== undefined &&
+          !requiredItems.some(id => (ctx.state.items?.[id] ?? 0) >= qty) &&
           !isRemovingEquippedItem
         ) {
           return {
             ok: false as const,
-            reason: { kind: "precondition" as const, message: `缺少道具（id ${needsItem}）。` },
+            reason: { kind: "precondition" as const, message: `缺少道具（id ${requiredItems.join(" / ")}）。` },
           };
         }
         // 浴室PLAY (TEQUIP:31) 中, 塑料地墊 (ITEM 20) 必须 (原版 ERB 286-288).
@@ -376,12 +418,7 @@ export function makeComfHandler(def: ComfDef): HandlerEntry {
       //     Constant or state-dependent (e.g. furniture-gated study cost).
       const downbase =
         typeof def.downbase === "function" ? def.downbase(c) : def.downbase;
-      if (downbase) {
-        for (const [id, v] of Object.entries(downbase)) {
-          const i = Number(id);
-          master.state.BASE[i] = (master.state.BASE[i] ?? 0) - v;
-        }
-      }
+      if (downbase) payBaseCosts(master, downbase);
 
       // 7c. Target-side DOWNBASE uses the same declared cost that the H menu
       //     and resolver preflight checked, avoiding a second body-local value.
@@ -390,15 +427,10 @@ export function makeComfHandler(def: ComfDef): HandlerEntry {
         : typeof def.targetDownbase === "function"
           ? def.targetDownbase(c)
           : def.targetDownbase;
-      if (hasTarget && targetDownbase) {
-        for (const [id, value] of Object.entries(targetDownbase)) {
-          const i = Number(id);
-          c.t.state.BASE[i] = (c.t.state.BASE[i] ?? 0) - value;
-        }
-      }
+      if (hasTarget && targetDownbase) payBaseCosts(c.t, targetDownbase);
 
       // 8. Persisted side writes (EXP / TCVAR markers).
-      def.body?.(c);
+      const paid = applyComfBody(def, c, { master: downbase, target: targetDownbase });
 
       // 8b. P1-d: auto-undress the target (mirrors upstream DATUI_LATE).
       //     stripTop/stripBottom return a new GameState (they clone
@@ -422,17 +454,22 @@ export function makeComfHandler(def: ComfDef): HandlerEntry {
       let favorEvents: readonly ObservationEvent[] = [];
       let dialogueEvents: ObservationEvent[] = [];
       let kojoHostEvents: ObservationEvent[] = [];
+      let conversationRoute: CommandResult["commandKojoResolution"];
+      let pending: CommandResult["pendingKojoChoice"];
       if (hasTarget) {
         // Settle the master first so target ORGASM_ADD can observe the
         // master's current-turn NOWEX for SYNCED_ORGASM.
         if (masterSources) {
-          settleSourcePalam(next, master, master, masterSources);
+          settleSourcePalam(next, master, master, masterSources, { prepaid: { master: paid.master } });
         }
 
         // Parity QA P-15 ③ — pass the TRUST_CALC seed when the command drives
         // 信頼度 (most omit → 0 → TRUST_CALC skipped, faithful).
         const trustSeed = def.trustSeed?.(c) ?? 0;
-        const settled = applySourceCheck(next, ctx.target, sources, favorBias, trustSeed);
+        const settled = applySourceCheck(next, ctx.target, sources, favorBias, trustSeed, {
+          master: masterSources ? undefined : paid.master,
+          target: paid.target,
+        });
         finalizeTrainingMarkAcquisitionChecks(next, ctx.target);
         favorDelta = settled.favorDelta;
         favorEvents = settled.events;
@@ -449,25 +486,31 @@ export function makeComfHandler(def: ComfDef): HandlerEntry {
         const hookLines = !generatedHook && ctx.commandNo === 300 && kojoAllowed
           ? publishHookFallback(next, ctx.target, ctx.commandNo, `command:${ctx.commandNo}:${ctx.target}:${next.time.tickValue}`)
           : null;
-        const kojoResolution =
-          ctx.dialogueRouter && kojoAllowed && !hookLines && !generatedHook
-            ? ctx.dialogueRouter.collectDetailed?.(ctx.target, ctx.commandNo, next, ctx.rng)
-            : undefined;
+        const personal = kojoAllowed && !hookLines && !generatedHook ? ctx.dialogueRouter : undefined;
+        // A linked procedure can request input in another file. Use the same
+        // seed, clock and transaction as the eventual reply. Preserve the
+        // existing random stream of all other coefficient commands.
+        const linked = personal?.usesLinkedCommand?.(ctx.target, ctx.commandNo, next)
+          ? collectCommandKojo({ ...ctx, state: next })
+          : undefined;
+        pending = linked?.pendingKojoChoice;
+        const kojoResolution = linked ? linked.resolution :
+          personal?.collectDetailed?.(ctx.target, ctx.commandNo, next, ctx.rng);
+        // Ordinary conversation can offer a separate follow-through after a
+        // clean author line. Pass that exact result, without re-running kojo.
+        if (linked || ctx.commandNo === 300) conversationRoute = kojoResolution;
         const kojoLines = hookLines?.map((text, line) => ({ text, line, form: "PRINTL" as const })) ?? kojoResolution?.lines ??
-          (ctx.dialogueRouter && kojoAllowed && !generatedHook
-            ? ctx.dialogueRouter.collect(ctx.target, ctx.commandNo, next, ctx.rng)
-            : []);
-        if (kojoResolution?.effects.length) {
-          next = applyKojoEffects(next, kojoResolution.effects);
-        }
-        dialogueEvents = kojoLines.map((l) => ({
+          (!linked && personal ? personal.collect(ctx.target, ctx.commandNo, next, ctx.rng) : []);
+        const effects = linked ? linked.effects : kojoResolution?.effects;
+        if (effects?.length) next = applyKojoEffects(next, effects);
+        dialogueEvents = linked?.events ?? kojoLines.map((l) => ({
           kind: "DIALOGUE_LINE",
           timestamp: ctx.now(),
           charaNum: ctx.target,
           text: l.text,
           form: l.form,
         }));
-        kojoHostEvents = kojoHostEventsToObservationEvents(kojoResolution?.hostEvents, ctx.target, ctx.now);
+        if (!linked) kojoHostEvents = kojoHostEventsToObservationEvents(kojoResolution?.hostEvents, ctx.target, ctx.now);
       } else if (def.settleSourcesOnMaster && Object.keys(sources).length > 0) {
         // Self-pleasure commands have no NPC target, but they still traverse
         // SOURCE_CHECK's converter/ORGASM/afterglow path on MASTER. Do not
@@ -503,7 +546,9 @@ export function makeComfHandler(def: ComfDef): HandlerEntry {
         ...dayEndEvents.map((e) => ({ ...e, timestamp: ctx.now() })),
       ];
 
-      return { state: next, events, outcome: "ok", kojoHandled: true };
+      return { state: next, events, outcome: "ok", kojoHandled: true,
+        ...(pending && { pendingKojoChoice: pending }),
+        ...(conversationRoute && { commandKojoResolution: conversationRoute }) };
     },
   };
 }

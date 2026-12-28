@@ -37,10 +37,24 @@ export interface DialogueAccompanyPermit {
   issuedTick: number;
   expiresTick: number;
   location: string;
+  npcCommand?: 351;
 }
 
 export function canOfferDialogueAccompany(state: Readonly<GameState>, target: number): boolean {
   return canHoldDialogueConsent(state, target, false);
+}
+
+/** NPC command 351 uses the same player-consent lifecycle as a spoken invitation. */
+export function offerNpcAccompany(state: GameState, target: number, requestId: string): boolean {
+  if (!canOfferDialogueAccompany(state, target) || hasDialogueAccompanyDecision(state, target)) return false;
+  writeAccompanyPermit(state, target, requestId, "invited", 351);
+  return true;
+}
+
+function writeAccompanyPermit(state: GameState, target: number, requestId: string, phase: DialogueAccompanyPermit["phase"], npcCommand?: 351) {
+  const tick = state.time.tickValue;
+  (state.aiDialogueAccompany ??= {})[target] = { phase, requestId, target, day: state.time.dayIndex,
+    issuedTick: tick, expiresTick: tick + 30, location: state.master.location, ...(npcCommand ? { npcCommand } : {}) };
 }
 
 function canHoldDialogueConsent(state: Readonly<GameState>, target: number, following: boolean): boolean {
@@ -159,8 +173,6 @@ export function acceptDialogueActionProposal(state: GameState, input: DialogueAc
   if (action === "stop-accompany") return "stop-requested";
   const phase = action === "allow-accompany" ? "offer" : action === "invite-accompany" ? "invited"
     : action === "reject-accompany" ? "rejected" : "cancelled";
-  state.aiDialogueAccompany ??= {};
-  state.aiDialogueAccompany[input.target] = { phase, requestId: input.requestId, target: input.target,
-    day: input.day, issuedTick: input.tick, expiresTick: input.tick + 30, location: input.location };
+  writeAccompanyPermit(state, input.target, input.requestId, phase);
   return "accepted";
 }

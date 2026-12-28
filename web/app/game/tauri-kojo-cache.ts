@@ -4,14 +4,21 @@ import {
   type KojoSourceReader,
 } from "../../../modernization/runtime/kojo/kojo-cache.js";
 import type { KojoAsyncParser } from "../../../modernization/runtime/kojo/async-parser.js";
+import { checkedKojoPath, decodeKojoFile, type KojoSourceFile } from "../../../modernization/runtime/kojo/source-file.js";
 import { createKojoWorkerClient } from "./kojo-worker-client.js";
 import { collectNightKojoFilePaths } from "../../../modernization/runtime/kojo/night-preload.js";
 import type { KojoCommandIndex } from "../../../modernization/runtime/kojo/types.js";
 import kojoIndexUrl from "./kojo-index.json?url";
+import { getStudioKojoIndex } from "../ipc/tauri-studio-bridge.js";
+import { checkedStudioKojoIndex } from "./studio-kojo-index.js";
 
 export interface TauriKojoCacheOptions {
   /** Absolute, validated path to `口上・メッセージ関連`. */
   kojoRoot: string;
+  /** Tauri Studio project associated with the validated Kojo root. */
+  projectRoot?: string;
+  /** Ends the lifetime of this project, including its private Worker. */
+  signal?: AbortSignal;
   callNames: Record<number, string>;
   masterName?: string;
 }
@@ -20,7 +27,7 @@ export interface TauriKojoCacheOptions {
 export interface TauriKojoCacheDependencies {
   loadIndex?: () => Promise<KojoCommandIndex>;
   readText?: KojoSourceReader;
-  readTextAsync?: (filePath: string, projectRoot: string) => Promise<string>;
+  readTextAsync?: (filePath: string, projectRoot: string) => Promise<string | KojoSourceFile>;
   parseAsync?: KojoAsyncParser;
 }
 
@@ -41,40 +48,64 @@ function joinProjectPath(root: string, parts: readonly string[]): string {
 }
 
 export function absoluteKojoSourcePath(kojoRoot: string, filePath: string): string {
-  return joinProjectPath(kojoRoot, filePath.split(/[\\/]/).filter(Boolean));
+  return joinProjectPath(kojoRoot, checkedKojoPath(filePath).split(/[\\/]/));
 }
 
-function readTauriKojoTextSync(filePath: string, kojoRoot: string): string {
+/** XHR can honour the file's BOM before overrideMimeType. In that case the
+ * response is Unicode already, not the x-user-defined byte mapping. */
+export function decodeTauriKojoResponse(raw: string, byteLength: number): KojoSourceFile {
+  if (/[^\x00-\x7f\uf780-\uf7ff]/.test(raw) || byteLength > raw.length) {
+    const utf8 = new TextEncoder().encode(raw);
+    if (byteLength === utf8.length + 3) return decodeKojoFile(new TextEncoder().encode("\ufeff" + raw));
+    if (byteLength === utf8.length) return decodeKojoFile(utf8);
+    // UTF-16 after BOM sniffing, or an asset host without Content-Length.
+    // The index still validates decoded text and the declaration.
+    return { text: raw };
+  }
+  const bytes = new Uint8Array(raw.length);
+  for (let index = 0; index < raw.length; index++) bytes[index] = raw.charCodeAt(index) & 0xff;
+  return decodeKojoFile(bytes);
+}
+
+function readTauriKojoTextSync(filePath: string, kojoRoot: string): KojoSourceFile {
   const abs = absoluteKojoSourcePath(kojoRoot, filePath);
   const url = convertFileSrc(abs);
   const xhr = new XMLHttpRequest();
   xhr.open("GET", url, false);
-  xhr.overrideMimeType("text/plain; charset=utf-8");
+  // Synchronous XHR in a window forbids responseType="arraybuffer".
+  // x-user-defined preserves the low byte for a byte-exact decode.
+  xhr.overrideMimeType("text/plain; charset=x-user-defined");
   xhr.send();
   if ((xhr.status < 200 || xhr.status >= 300) && xhr.status !== 0) {
     throw new Error(`read kojo source failed (${xhr.status}): ${filePath}`);
   }
-  return xhr.responseText.replace(/^﻿/, "");
+  return decodeTauriKojoResponse(xhr.responseText, Number(xhr.getResponseHeader("Content-Length")));
 }
 
 /**
  * Non-blocking mirror of `readTauriKojoTextSync` — the same asset-protocol
- * URL and UTF-8 decode, but through `fetch` so the main thread keeps
+ * URL and byte decoder, but through `fetch` so the main thread keeps
  * painting. Used to warm `KojoCache.sourceCache` before the night
  * settlement needs the files (see `createTauriKojoCacheRouter`).
  */
-async function readTauriKojoText(filePath: string, kojoRoot: string): Promise<string> {
+async function readTauriKojoText(filePath: string, kojoRoot: string): Promise<KojoSourceFile> {
   const abs = absoluteKojoSourcePath(kojoRoot, filePath);
-  const res = await fetch(convertFileSrc(abs));
+  const res = await fetch(convertFileSrc(abs), { cache: "no-store" });
   if (!res.ok) {
     throw new Error(`read kojo source failed (${res.status}): ${filePath}`);
   }
-  // Decode explicitly: asset:// responses can carry a wrong Content-Type,
-  // and the sync XHR path always decodes as UTF-8 (overrideMimeType).
-  return (new TextDecoder("utf-8").decode(await res.arrayBuffer())).replace(/^﻿/, "");
+  return decodeKojoFile(new Uint8Array(await res.arrayBuffer()));
 }
 
-async function loadKojoIndex(): Promise<KojoCommandIndex> {
+async function loadKojoIndex(projectRoot?: string): Promise<KojoCommandIndex> {
+  if (projectRoot) {
+    try {
+      return checkedStudioKojoIndex(await getStudioKojoIndex(projectRoot), projectRoot);
+    } catch {
+      // No matching watch snapshot yet. The built-in index is also checked
+      // against source fingerprints and exact declarations before execution.
+    }
+  }
   const res = await fetch(kojoIndexUrl);
   if (!res.ok) {
     throw new Error(`load kojo index failed (${res.status})`);
@@ -95,7 +126,8 @@ export async function createTauriKojoCacheRouter(
   opts: TauriKojoCacheOptions,
   deps: TauriKojoCacheDependencies = {},
 ): Promise<KojoCache> {
-  const index = await (deps.loadIndex ?? loadKojoIndex)();
+  const index = await (deps.loadIndex ? deps.loadIndex() : loadKojoIndex(opts.projectRoot));
+  if (opts.signal?.aborted) throw new Error("口上项目已切换");
   const compiler = !deps.parseAsync && typeof Worker !== "undefined"
     ? createKojoWorkerClient((filePath) => convertFileSrc(absoluteKojoSourcePath(opts.kojoRoot, filePath)))
     : null;
@@ -107,16 +139,25 @@ export async function createTauriKojoCacheRouter(
     readTextAsync: deps.readTextAsync ?? readTauriKojoText,
     parseAsync: deps.parseAsync ?? compiler?.parse,
   });
+  opts.signal?.addEventListener("abort", () => {
+    cache.clearCache();
+    compiler?.dispose();
+    if (compiler) workerDisposers.delete(compiler.dispose);
+  }, { once: true });
+  warmNightSources(cache);
+  return cache;
+}
+
+export function warmNightSources(cache: KojoCache): void {
   // Fire-and-forget warmup of every ERB file the night/morning settlement
   // will resolve (~256 files): the first night used to freeze the frame on
   // one blocking sync XHR per cold file.
   nightSourcesGate = (async () => {
     try {
-      await cache.preloadSources(collectNightKojoFilePaths(index));
+      await cache.preloadSources(collectNightKojoFilePaths(cache.getIndex()));
     } catch {
       // Per-file failures are already swallowed inside preloadSources; a
       // catastrophic failure keeps the sync-reader fallback intact.
     }
   })();
-  return cache;
 }

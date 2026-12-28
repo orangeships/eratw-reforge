@@ -1,0 +1,18 @@
+{
+  "id": "moon-1011-room",
+  "location": "月之世界:甘味処",
+  "displayName": "月之世界 甘味処",
+  "intro": "月之世界:甘味処。",
+  "exits": [
+    {
+      "commandNo": 100028,
+      "toLocation": "月之世界:玉兎街",
+      "label": "前往 玉兎街"
+    },
+    {
+      "commandNo": 100029,
+      "toLocation": "月之世界:広場",
+      "label": "前往 広場"
+    }
+  ]
+}

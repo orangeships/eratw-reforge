@@ -1,0 +1,23 @@
+{
+  "id": "sanroku-738-room",
+  "location": "妖怪之山・山麓:森の深奥",
+  "displayName": "妖怪之山・山麓 森の深奥",
+  "intro": "妖怪之山・山麓:森の深奥。",
+  "exits": [
+    {
+      "commandNo": 70081,
+      "toLocation": "妖怪之山・山麓:玄武之澤",
+      "label": "前往 玄武之澤"
+    },
+    {
+      "commandNo": 70082,
+      "toLocation": "妖怪之山・山麓:山童の宣傳站",
+      "label": "前往 山童の宣傳站"
+    },
+    {
+      "commandNo": 70083,
+      "toLocation": "妖怪之山・山麓:秘天崖",
+      "label": "前往 秘天崖"
+    }
+  ]
+}

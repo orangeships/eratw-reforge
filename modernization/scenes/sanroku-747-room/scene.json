@@ -1,0 +1,28 @@
+{
+  "id": "sanroku-747-room",
+  "location": "圣域:圣域深道",
+  "displayName": "圣域 圣域深道",
+  "intro": "圣域:圣域深道。",
+  "exits": [
+    {
+      "commandNo": 70100,
+      "toLocation": "圣域:圣域林道",
+      "label": "前往 圣域林道"
+    },
+    {
+      "commandNo": 70101,
+      "toLocation": "圣域:姥芽大宅",
+      "label": "前往 姥芽大宅"
+    },
+    {
+      "commandNo": 70102,
+      "toLocation": "圣域:魑魅的草棚",
+      "label": "前往 魑魅的草棚"
+    },
+    {
+      "commandNo": 70103,
+      "toLocation": "圣域:山中密道",
+      "label": "前往 山中密道"
+    }
+  ]
+}

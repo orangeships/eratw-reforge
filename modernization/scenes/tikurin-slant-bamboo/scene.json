@@ -1,0 +1,43 @@
+{
+  "id": "tikurin-slant-bamboo",
+  "location": "迷途竹林:斜角的竹林",
+  "displayName": "迷途竹林 斜角的竹林",
+  "intro": "斜生的竹子交错遮天，是竹林深处的一处岔口。",
+  "exits": [
+    {
+      "commandNo": 14081,
+      "toLocation": "永遠亭:永遠亭入口",
+      "label": "前往 永遠亭入口"
+    },
+    {
+      "commandNo": 14082,
+      "toLocation": "迷途竹林:兎的洞穴",
+      "label": "前往 兎的洞穴"
+    },
+    {
+      "commandNo": 14083,
+      "toLocation": "迷途竹林:影狼的家",
+      "label": "前往 影狼的家"
+    },
+    {
+      "commandNo": 14084,
+      "toLocation": "迷途竹林:迷失的小道",
+      "label": "前往 迷失的小道"
+    },
+    {
+      "commandNo": 14085,
+      "toLocation": "迷途竹林:空的小屋",
+      "label": "前往 空的小屋"
+    },
+    {
+      "commandNo": 14086,
+      "toLocation": "迷途竹林:米斯蒂亜的家",
+      "label": "前往 米斯蒂亜的家"
+    },
+    {
+      "commandNo": 14087,
+      "toLocation": "迷途竹林:夜雀的小攤",
+      "label": "前往 夜雀的小攤"
+    }
+  ]
+}

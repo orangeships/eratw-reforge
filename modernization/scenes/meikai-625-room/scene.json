@@ -1,0 +1,13 @@
+{
+  "id": "meikai-625-room",
+  "location": "白玉楼:空室",
+  "displayName": "白玉楼 空室",
+  "intro": "白玉楼:空室。",
+  "exits": [
+    {
+      "commandNo": 60060,
+      "toLocation": "白玉楼:廊下",
+      "label": "前往 廊下"
+    }
+  ]
+}

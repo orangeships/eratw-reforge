@@ -13,7 +13,7 @@
 
 import type { CharaSlot, CharaSlotState } from "./game-state.js";
 import { emptyCharaSlotState } from "./game-state.js";
-import { BASE_ID, CFLAG_ID, EQUIP_SLOT, TEQUIP_ID } from "./settlement.js";
+import { BASE_ID, CFLAG_ID, EQUIP_SLOT, TEQUIP_ID } from "./settlement-ids.js";
 import { charaOutfit, type SlotName } from "./clothing-outfits.js";
 import { clothingIdByName } from "./clothing-catalog.js";
 
@@ -36,15 +36,19 @@ import { clothingIdByName } from "./clothing-catalog.js";
  * 情緒 1500 / 怒り 1000 / 勃起 1500 / 酒気 1900), a visible status-bar bug AND
  * a real SOURCE_CHECK input bug.
  */
-const GAUGE_BASE_RESET_TO_ZERO: ReadonlyArray<number> = [
-  BASE_ID.射精, // 2
-  BASE_ID.母乳, // 3
-  BASE_ID.尿意, // 4
-  BASE_ID.勃起, // 5
-  BASE_ID.情緒, // 10 (ムード) — agitation, empty when calm
-  BASE_ID.憤怒, // 12 (怒り)  — anger, none when calm
-  BASE_ID.酒気, // 15
-];
+function gaugeBaseResetIds(): readonly number[] {
+  // Room/schedule modules also load character data while settlement's clock
+  // dependency is initializing. Read the canonical IDs only at call time.
+  return [
+    BASE_ID.射精, // 2
+    BASE_ID.母乳, // 3
+    BASE_ID.尿意, // 4
+    BASE_ID.勃起, // 5
+    BASE_ID.情緒, // 10 (ムード) — agitation, empty when calm
+    BASE_ID.憤怒, // 12 (怒り)  — anger, none when calm
+    BASE_ID.酒気, // 15
+  ];
+}
 
 /** Structural view of the importer's `CharaStats` (id-keyed numeric maps). */
 export interface CharaStatsLike {
@@ -74,7 +78,7 @@ export function charaStatsToSlotState(s: CharaStatsLike): CharaSlotState {
   // gauges are the exception: their 基礎 entry is the cap, but the new-game
   // runtime value is 0 (calm). Reset those to 0 while keeping their cap.
   const base = { ...s.BASE };
-  for (const id of GAUGE_BASE_RESET_TO_ZERO) base[id] = 0;
+  for (const id of gaugeBaseResetIds()) base[id] = 0;
   // CLOTHES S5 — seed the chara's default outfit into `state.EQUIP` (per-slot
   // piece id) and `state.TEQUIP` (no exposure on a freshly-dressed chara).
   // The outfit comes from the static `CHARA_OUTFITS` table for bundled

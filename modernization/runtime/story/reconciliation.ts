@@ -14,15 +14,18 @@ type StoryArcEventLike = {
   nextAttemptTick?: number;
 };
 
-function retainMissedOpportunity(state: GameState, event: StoryArcEventLike, arc: StoryArcInstanceV1 | undefined): void {
+export function retainMissedOpportunity(state: GameState, event: StoryArcEventLike, arc: StoryArcInstanceV1 | undefined): void {
   const now = state.time.tickValue;
   event.missCount = (event.missCount ?? 0) + (event.lastMissedTick === now ? 0 : 1);
   event.lastMissedTick = now;
   event.nextAttemptTick ??= now + MISSED_EVENT_COOLDOWN_TICKS;
   event.program.status = "aborted";
   delete event.program.pausedStatus;
-  if (!arc || arc.status !== "active") return;
+  if (!arc || arc.status !== "active" || now >= arc.deadlineTick) return;
   const maintenance = ensureArcMaintenance(arc);
+  // A full cooldown just before expiry used to invert the window and
+  // invalidate the entire Arc's maintenance record on the next load.
+  if (event.nextAttemptTick >= arc.deadlineTick) event.nextAttemptTick = now;
   const evolution = ensureArcEvolution(arc);
   evolution.nextTrigger = "missed-window";
   evolution.cooldownUntilTick = event.nextAttemptTick;
@@ -32,7 +35,8 @@ function retainMissedOpportunity(state: GameState, event: StoryArcEventLike, arc
     maintenance.nextChance = { earliestTick, latestTick, locationIds: [...event.locationIds], onMiss: "defer" };
   }
   maintenance.disposition = "wait";
-  maintenance.waitOn = { kind: "event", refId: event.id, latestTick };
+  maintenance.waitOn = { kind: "event", refId: event.id, latestTick: maintenance.nextChance.latestTick };
+  maintenance.lastFailure = null;
 }
 
 const LEGACY_CORRUPT_FREE_TITLE = "涓€娈电煭鏁呬簨";

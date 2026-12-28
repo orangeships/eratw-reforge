@@ -1,4 +1,7 @@
+import { CSTR_ID, initialKojoString, kojoStringId } from "../state/kojo-strings.js";
 import type { GameState } from "../state/index.js";
+import { familyKojoRecord } from "../state/child-activity.js";
+import { MAXPANTS } from "../state/panty-collection.js";
 import { findCharaCstr } from "../state/chara-data.js";
 import { locationToRoomId } from "../world/room-id-location.js";
 
@@ -82,12 +85,15 @@ export function createGameStateKojoHostRegistry(options: {
       if (subject !== 0 && !options.state.charas[subject]) {
         return { status: "missing-context", detail: `missing CSTR subject ${subject}` };
       }
-      const authored = options.state.kojoStrings?.cstr?.[subject]?.[Number(key)];
+      const index = kojoStringId(key);
+      const authored = index === undefined ? undefined : options.state.kojoStrings?.cstr?.[subject]?.[index];
       if (authored !== undefined) return supported(authored);
       // A bundled CSTR definition remains authoritative even for 0/1; the
       // FIRSTTIME/ONCE compatibility view is only its fallback.
       const direct = cstrReader(subject, key);
       if (direct !== undefined) return supported(direct);
+      const initial = index === undefined ? undefined : initialKojoString(subject, index);
+      if (initial !== undefined) return supported(initial);
       const pants = pantyCollectionCstr(options.state, subject, key);
       if (pants !== undefined) return supported(pants);
       // K10/1 COM44 asks whether the just-recorded virgin-loss history names
@@ -101,6 +107,9 @@ export function createGameStateKojoHostRegistry(options: {
       if (subject === 10 && key === "処女喪失履歴" && commandNo === 44) {
         return supported("振动棒");
       }
+      // Eiki's diary tests the recorded text itself (K30_日記:40), never
+      // the TALENT. A change before meeting the player has no history.
+      if (subject === 30 && (index === CSTR_ID.処女喪失履歴 || index === CSTR_ID.初吻喪失履歴)) return empty();
       // FIRSTTIME/ONCE CSTR views have a well-defined empty representation
       // even when the target has not produced any memory entries yet.
       if (key === "0" || key === "1") {
@@ -127,6 +136,14 @@ export function createGameStateKojoHostRegistry(options: {
       if (name === "LEARNED_MENU") {
         return { status: "supported", value: options.state.learnedMenu?.[index!] ?? 0 };
       }
+      if (name === "PANTS_TEMP") {
+        const piece = indices[1];
+        if (indices.length !== 2 || (index !== 0 && !options.state.charas[index!]) ||
+            !Number.isSafeInteger(piece) || piece! < 0 || piece! >= MAXPANTS) {
+          return { status: "missing-context", detail: `PANTS_TEMP:${indices.join(":")}` };
+        }
+        return { status: "supported", value: options.state.pantsTemp?.[index!]?.[piece!] ?? 0 };
+      }
       if (name === "PRIVATEROOM") {
         const slot = index === 0 ? options.state.master : options.state.charas[index!];
         if (!slot) return { status: "missing-context", detail: `PRIVATEROOM:${index}` };
@@ -134,6 +151,10 @@ export function createGameStateKojoHostRegistry(options: {
         return room === null
           ? { status: "unsupported", detail: `PRIVATEROOM:${index}` }
           : { status: "supported", value: room };
+      }
+      if ((name === "CHILD_LOVE" || name === "CHILD_SEX") && index === 36 && indices.length === 2) {
+        const child = familyKojoRecord(options.state, index, indices[1]!);
+        if (child) return { status: "supported", value: name === "CHILD_LOVE" ? child.love : child.sex };
       }
       if (name === "CHILD_SEX_PREG") {
         const slot = indices[1];
@@ -147,13 +168,11 @@ export function createGameStateKojoHostRegistry(options: {
       }
       return { status: "unsupported", detail: `${name}:${indices.join(":")}` };
     },
-    // CHILD_ACT and similar string arrays do not yet have a modern state
-    // owner. Keep the capability explicit so native and VM routes report a
-    // missing host instead of silently selecting a random CASE arm.
-    readStringArray: ({ name, indices }) => ({
-      status: "unsupported",
-      detail: `${name}:${indices.join(":")}`,
-    }),
+    readStringArray: ({ name, indices }) => {
+      if (name === "CHILD_ACT" && indices.length === 2 && familyKojoRecord(options.state, indices[0]!, indices[1]!))
+        return supported(options.state.turnContext!.familyVisit!);
+      return { status: "unsupported", detail: `${name}:${indices.join(":")}` };
+    },
     readString: (name) => {
       if (name === "DISH_TASTE") {
         return options.state.dish

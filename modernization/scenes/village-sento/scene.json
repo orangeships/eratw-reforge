@@ -1,0 +1,18 @@
+{
+  "id": "village-sento",
+  "location": "人間之里:銭湯",
+  "displayName": "人間之里 銭湯",
+  "intro": "东大街的公共澡堂，汤气蒸腾，富士山壁画泛着水光。",
+  "exits": [
+    {
+      "commandNo": 12046,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    },
+    {
+      "commandNo": 12121,
+      "toLocation": "人間之里:貸切浴場",
+      "label": "前往 貸切浴場"
+    }
+  ]
+}

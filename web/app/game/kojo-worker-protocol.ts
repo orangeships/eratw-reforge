@@ -3,6 +3,7 @@ import type { KojoParseRequest, KojoParseResult } from "../../../modernization/r
 export interface KojoWorkerRequest {
   id: number;
   sourceUrl: string;
+  linkedUrls?: Record<string, string>;
   request: KojoParseRequest;
 }
 

@@ -1,0 +1,38 @@
+{
+  "id": "sanroku-752-room",
+  "location": "浅间净秽山:四季竖穴",
+  "displayName": "浅间净秽山 四季竖穴",
+  "intro": "浅间净秽山:四季竖穴。",
+  "exits": [
+    {
+      "commandNo": 70115,
+      "toLocation": "浅间净秽山:浅间净秽山",
+      "label": "前往 浅间净秽山"
+    },
+    {
+      "commandNo": 70116,
+      "toLocation": "浅间净秽山:浅间的房间",
+      "label": "前往 浅间的房间"
+    },
+    {
+      "commandNo": 70117,
+      "toLocation": "浅间净秽山:空房间(P754)",
+      "label": "前往 空房间"
+    },
+    {
+      "commandNo": 70118,
+      "toLocation": "浅间净秽山:化石丛林荒地",
+      "label": "前往 化石丛林荒地"
+    },
+    {
+      "commandNo": 70119,
+      "toLocation": "浅间净秽山:浴室",
+      "label": "前往 浴室"
+    },
+    {
+      "commandNo": 70120,
+      "toLocation": "浅间净秽山:空房间(P762)",
+      "label": "前往 空房间"
+    }
+  ]
+}

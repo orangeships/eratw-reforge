@@ -15,14 +15,17 @@ import type { ObservationEvent } from "../../schemas/types.js";
 import { createRng } from "../command/rng.js";
 import { charaDataOf } from "./chara-data.js";
 import { cloneGameState, type CharaSlot, type GameState } from "./game-state.js";
-import { addItem } from "./items.js";
+import { addItem, ITEM_ID } from "./items.js";
 import { grant, pay } from "./money.js";
 import { advanceTimeTicks } from "./settlement.js";
 import {
   STONE_CONTEST_DURATION_FRAMES,
   replayStoneOperations,
+  advanceStoneSimulation,
+  createStoneSimulation,
   stoneCandidate,
   stoneCandidateQueue,
+  stoneFit,
   normalizeStoneOperation,
   type StonePlacementOperation,
   type StoneReplayResult,
@@ -32,7 +35,7 @@ export const STONE_CONTEST_RANK_TALENT_ID = 274;
 export const STONE_CONTEST_FEE = 3_000;
 export const STONE_ITEM_TALC = 633;
 export const STONE_ITEM_MIRACLE = 530;
-export const STONE_ITEM_LAMENT = 407;
+export const STONE_ITEM_LAMENT = ITEM_ID.私達だけが知る哀嘆;
 
 export const STONE_CONTEST_THEMES = [
   "春", "盘子", "恐怖", "音乐", "童话", "布饰", "多彩", "夏", "中国风", "动物",
@@ -451,12 +454,18 @@ function appendScheduledPartnerOperations(state: GameState, targetFrame: number)
   const favor = stat(partner, "CFLAG", 2);
   const interval = clamp(82 - skill * 2 - Math.trunc(favor / 2_500), 43, 86);
   let index = session.operations.filter((entry) => entry.actor === "partner").length;
+  const config = stoneContestReplayConfig(state);
+  let simulation = createStoneSimulation(config);
   while (index < 80) {
     const rng = createRng((session.seed ^ Math.imul(index + 1, 2_654_435_761)) >>> 0);
     const frame = 58 + index * interval + rng.int(15) - 7;
     if (frame > targetFrame || frame >= STONE_CONTEST_DURATION_FRAMES) break;
     const candidateId = 100_000 + index;
-    const candidate = stoneCandidate(session.seed ^ session.partner, candidateId, stoneContestDifficulty(state));
+    const candidate = stoneCandidate(session.seed, candidateId, stoneContestDifficulty(state));
+    simulation = advanceStoneSimulation(simulation, session.operations, config, frame - 1);
+    const surface = simulation.bodies
+      .filter(body => body.failedAt === null && !body.sliding && body.state !== "returned").at(-1);
+    const rotation = -stoneFit(candidate, 0, surface).error / 5;
     const recent = session.operations.slice(-5);
     const anchor = recent.length ? Math.trunc(recent.reduce((sum, entry) => sum + entry.xQ, 0) / recent.length) : 5_000;
     const error = Math.max(55, 510 - skill * 25 - Math.min(230, Math.trunc(favor / 45)));
@@ -465,7 +474,7 @@ function appendScheduledPartnerOperations(state: GameState, targetFrame: number)
       frame,
       actor: "partner",
       xQ: clamp(anchor + rng.int(error * 2 + 1) - error, 1_400, 8_600),
-      rotationQ: clamp(rng.int(9) - 4, -12, 12),
+      rotationQ: clamp(rotation, -12, 12),
       sizeQ: candidate.sizeQ,
       motifQ: session.theme % 4,
       candidateId,

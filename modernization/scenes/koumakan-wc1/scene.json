@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-wc1",
+  "location": "紅魔館:一層廁所",
+  "displayName": "紅魔館 一層廁所",
+  "intro": "一楼的厕所，打扫得一尘不染。",
+  "exits": [
+    {
+      "commandNo": 13037,
+      "toLocation": "紅魔館:大廳",
+      "label": "前往 大廳"
+    }
+  ]
+}

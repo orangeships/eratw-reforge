@@ -1,0 +1,23 @@
+{
+  "id": "sanchou-817-room",
+  "location": "守矢神社:神奈子私室",
+  "displayName": "守矢神社 神奈子私室",
+  "intro": "守矢神社:神奈子私室。",
+  "exits": [
+    {
+      "commandNo": 80053,
+      "toLocation": "守矢神社:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 80054,
+      "toLocation": "守矢神社:諏訪子私室",
+      "label": "前往 諏訪子私室"
+    },
+    {
+      "commandNo": 80055,
+      "toLocation": "守矢神社:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

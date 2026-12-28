@@ -1,0 +1,28 @@
+{
+  "id": "moon-1020-room",
+  "location": "绵月亭:綿月亭・門",
+  "displayName": "绵月亭 綿月亭・門",
+  "intro": "绵月亭:綿月亭・門。",
+  "exits": [
+    {
+      "commandNo": 100038,
+      "toLocation": "绵月亭:綿月亭・玄関",
+      "label": "前往 綿月亭・玄関"
+    },
+    {
+      "commandNo": 100039,
+      "toLocation": "绵月亭:門番詰め所",
+      "label": "前往 門番詰め所"
+    },
+    {
+      "commandNo": 100040,
+      "toLocation": "绵月亭:玉兎食堂",
+      "label": "前往 玉兎食堂"
+    },
+    {
+      "commandNo": 100041,
+      "toLocation": "月之世界:月之都",
+      "label": "前往 月之都"
+    }
+  ]
+}

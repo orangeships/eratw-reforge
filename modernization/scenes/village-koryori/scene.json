@@ -1,0 +1,13 @@
+{
+  "id": "village-koryori",
+  "location": "人間之里:小料理屋",
+  "displayName": "人間之里 小料理屋",
+  "intro": "南大街的小料理屋，暖帘半卷，飘出炖菜的香气。",
+  "exits": [
+    {
+      "commandNo": 12034,
+      "toLocation": "人間之里:南大街",
+      "label": "前往 南大街"
+    }
+  ]
+}

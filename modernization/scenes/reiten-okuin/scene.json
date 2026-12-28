@@ -1,0 +1,23 @@
+{
+  "id": "reiten-okuin",
+  "location": "命蓮寺:後院",
+  "displayName": "命蓮寺 後院",
+  "intro": "寺內後院，種著花木，偶爾可見修行用的石燈。",
+  "exits": [
+    {
+      "commandNo": 11021,
+      "toLocation": "命蓮寺:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 11023,
+      "toLocation": "命蓮寺:庫房",
+      "label": "前往 庫房"
+    },
+    {
+      "commandNo": 11025,
+      "toLocation": "命蓮寺:墓地",
+      "label": "前往 墓地"
+    }
+  ]
+}

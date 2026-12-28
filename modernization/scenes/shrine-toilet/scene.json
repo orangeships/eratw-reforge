@@ -1,0 +1,10 @@
+{
+  "id": "shrine-toilet",
+  "location": "神社:廁所",
+  "displayName": "博麗神社 廁所",
+  "intro": "安静的厕所。",
+  "exits": [
+    { "commandNo": 10796, "toLocation": "神社:走廊", "label": "返回 走廊" }
+  ],
+  "backgroundImage": "scenes/shrine-toilet.webp"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "reiten-koudou",
+  "location": "命蓮寺:講堂",
+  "displayName": "命蓮寺 講堂",
+  "intro": "講堂內陳列著經卷，僧眾在此誦經研討。",
+  "exits": [
+    {
+      "commandNo": 11006,
+      "toLocation": "命蓮寺:境内",
+      "label": "前往 境内"
+    },
+    {
+      "commandNo": 11020,
+      "toLocation": "命蓮寺:本堂",
+      "label": "前往 本堂"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "reiten-reitoudai",
+  "location": "霊廟:霊廟大門",
+  "displayName": "霊廟 霊廟大門",
+  "intro": "神霊廟的大門，莊嚴肅穆，透著一股神秘氣息。",
+  "exits": [
+    {
+      "commandNo": 11069,
+      "toLocation": "霊廟:霊廟広場",
+      "label": "前往 霊廟広場"
+    },
+    {
+      "commandNo": 11071,
+      "toLocation": "命蓮寺:地蔵小路",
+      "label": "前往 地蔵小路"
+    }
+  ]
+}

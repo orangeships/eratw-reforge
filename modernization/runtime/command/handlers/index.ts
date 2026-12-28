@@ -70,6 +70,8 @@ import { apologizeHandlerEntry } from "./apologize.js";
 import { listenComplaintsHandlerEntry } from "./listen-complaints.js";
 import { cleaningHandlerEntry } from "./cleaning.js";
 import { gatheringHandlerEntry } from "./gathering.js";
+import { compoundingHandlerEntry } from "./compounding.js";
+import { materialPurchaseHandlerEntry } from "./material-purchase.js";
 import { stallHandlerEntry } from "./stall.js";
 import { chickenCoop499HandlerEntry } from "./chicken-coop-499.js";
 import { gropeButtHandlerEntry } from "./grope-butt.js";
@@ -80,7 +82,9 @@ import { clinic616HandlerEntry } from "./clinic-616.js";
 import { serveMealHandlerEntry } from "./serve-meal.js";
 import { serveDrinkHandlerEntry } from "./serve-drink.js";
 import { prayerHandlerEntry } from "./prayer.js";
-import { mushiBattle483HandlerEntry } from "./mushi-battle-483.js";
+import { family337HandlerEntry } from "./family-337.js";
+import { watermelon484HandlerEntry } from "./watermelon-484.js";
+import { mushiBattle483HandlerEntry, mushiTrainer497HandlerEntry } from "./mushi-battle-483.js";
 import { omikujiHandlerEntry } from "./omikuji.js";
 import { moriyaOmikujiHandlerEntry } from "./moriya-omikuji.js";
 import { whiteDayHandlerEntry } from "./white-day.js";
@@ -93,6 +97,7 @@ import {
   comf650HandlerEntry,
 } from "./sentinels.js";
 import { disabledStubEntries } from "./disabled-stubs.js";
+import { comf429WardrobeHandlerEntry } from "./player-wardrobe.js";
 import { comf425HandlerEntry } from "./deferred-kitchen.js";
 import { itemUse490HandlerEntry } from "./item-use.js";
 import {
@@ -102,6 +107,7 @@ import {
   comf634HandlerEntry,
 } from "./casino.js";
 import { comf480HandlerEntry } from "./danmaku.js";
+import { scouterHandlerEntry } from "./scouter.js";
 import { comf448HandlerEntry, comf449HandlerEntry } from "./bug-catching.js";
 import { comf621HandlerEntry } from "./fishing.js";
 import {
@@ -123,6 +129,7 @@ import { farm418HandlerEntry } from "./farm.js";
 import { sakeBug450HandlerEntry } from "./sake-bug.js";
 import { readingHandlerEntry } from "./reading.js";
 import { rukoto420HandlerEntry } from "./rukoto-420.js";
+import { miracleMallet428 } from "./miracle-mallet-428.js";
 import { tennokoe422HandlerEntry } from "./tennokoe-422.js";
 import { diary406HandlerEntry } from "./diary-406.js";
 import { villageShopEntries } from "./village-shop.js";
@@ -320,6 +327,8 @@ export function registerDailyHandlers(catalog: CommandCatalog): void {
   // (multi-map town shops); the QOL draw patch + MAGIC_DLC + participant
   // arms are deferred mod-layer/subsystems (see gathering.ts header).
   catalog.register(gatheringHandlerEntry);
+  catalog.register(compoundingHandlerEntry);
+  catalog.register(materialPurchaseHandlerEntry);
   // Phase 7.5 (§3C) — 露店 (C-tier bespoke; sells gathered 素材 ITEM →
   // MONEY, closing the 采集→売→MONEY loop's deferred sell half). COMF447
   // 露店を開く: the mechanism (sellable table / stall-spot / 商人パワー /
@@ -366,15 +375,14 @@ export function registerDailyHandlers(catalog: CommandCatalog): void {
   // refuse-noop. 鬼 race arm structural-but-inert (isOni→false pending race map).
   catalog.register(serveDrinkHandlerEntry);
   // Phase 7 — MONEY namespace (C-tier bespoke; spends the global yen pool
-  // via runtime/state/money.ts). 421 願掛け (option 2 心の平安 only — the
-  // other 14 options are IKENIE/ subsystem and deferred) + 434 おみくじ
+  // via runtime/state/money.ts). 421 願掛け (心の平安 and 万宝槌 relief) + 434 おみくじ
   // (base upstream 129-slip FORTUNE flow; optional richer DLC remains separate).
   // These unblock the家族 4 shrine tail + 家族 5 shop money-gated commands.
   catalog.register(prayerHandlerEntry);
-  // 斗虫: the battle engine is ported (`state/bug-battle.ts`), so 483 leaves the
-  // `unsupported` isolation the generated gate audit had assigned it. 497 ムシ合わせ
-  // stays unregistered — it is a separate command with its own flow.
   catalog.register(mushiBattle483HandlerEntry);
+  catalog.register(mushiTrainer497HandlerEntry);
+  catalog.register(family337HandlerEntry);
+  catalog.register(watermelon484HandlerEntry);
   catalog.register(omikujiHandlerEntry);
   catalog.register(moriyaOmikujiHandlerEntry);
   catalog.register(whiteDayHandlerEntry);
@@ -417,12 +425,14 @@ export function registerDailyHandlers(catalog: CommandCatalog): void {
   // …) are upstream dead code until the stub gate is lifted. Mirrors the
   // Wave-0 sentinel posture. Resolver-only; not in trial action menu.
   for (const entry of disabledStubEntries) catalog.register(entry);
+  catalog.register(comf429WardrobeHandlerEntry);
   // Phase 7 (Wave 2b) — casino/gambling minigame MVP stubs (631-634).
   // Portable gates + TIME/NARRATION; the minigame loops (CASINO_ENTRANCE /
   // BATTLE_SYSTEM / Stone_Entry contest / TOBA 賭場) are DEFERRED per the
   // plan's minigame posture. All four gate on unbuilt locations → live-
   // unreachable (like 364); settlement pinned by direct-call tests.
   catalog.register(comf480HandlerEntry);
+  catalog.register(scouterHandlerEntry);
   // 捕虫：448 诱捕装置与 449 主动捕虫共用虫笼/图鉴和权威时钟结算。
   catalog.register(comf448HandlerEntry);
   catalog.register(comf449HandlerEntry);
@@ -579,6 +589,7 @@ export function registerDailyHandlers(catalog: CommandCatalog): void {
   catalog.register(readingHandlerEntry);
   catalog.register(rukoto420HandlerEntry);
   catalog.register(tennokoe422HandlerEntry);
+  catalog.register(miracleMallet428);
   catalog.register(diary406HandlerEntry);
   // Route B + L3 — COMF500 UPDATE. Walks present TARGETs and invokes each
   // routable chara's `@M_KOJO_UPDATE_K{N}` body via the kojo router. Mirrors

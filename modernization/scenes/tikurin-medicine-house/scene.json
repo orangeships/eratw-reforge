@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-medicine-house",
+  "location": "迷途竹林:梅蒂欣的家",
+  "displayName": "迷途竹林 梅蒂欣的家",
+  "intro": "梅蒂欣·梅兰可莉的居所，弥漫着毒气的西式小屋。",
+  "exits": [
+    {
+      "commandNo": 14101,
+      "toLocation": "迷途竹林:無名之丘",
+      "label": "前往 無名之丘"
+    }
+  ]
+}

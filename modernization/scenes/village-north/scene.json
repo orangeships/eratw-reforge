@@ -1,0 +1,58 @@
+{
+  "id": "village-north",
+  "location": "人間之里:北大街",
+  "displayName": "人間之里 北大街",
+  "intro": "北大街通往稗田邸与警察署，相对幽静。",
+  "exits": [
+    {
+      "commandNo": 12008,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12036,
+      "toLocation": "人間之里:東大街",
+      "label": "前往 東大街"
+    },
+    {
+      "commandNo": 12051,
+      "toLocation": "人間之里:西大街",
+      "label": "前往 西大街"
+    },
+    {
+      "commandNo": 12053,
+      "toLocation": "人間之里:龍神像",
+      "label": "前往 龍神像"
+    },
+    {
+      "commandNo": 12055,
+      "toLocation": "人間之里:集会所",
+      "label": "前往 集会所"
+    },
+    {
+      "commandNo": 12057,
+      "toLocation": "人間之里:稗田邸",
+      "label": "前往 稗田邸"
+    },
+    {
+      "commandNo": 12059,
+      "toLocation": "人間之里:寺子屋",
+      "label": "前往 寺子屋"
+    },
+    {
+      "commandNo": 12061,
+      "toLocation": "人間之里:慧音宅",
+      "label": "前往 慧音宅"
+    },
+    {
+      "commandNo": 12063,
+      "toLocation": "人間之里:警察署",
+      "label": "前往 警察署"
+    },
+    {
+      "commandNo": 12065,
+      "toLocation": "人間之里:小兎姫私室",
+      "label": "前往 小兎姫私室"
+    }
+  ]
+}

@@ -21,11 +21,14 @@ import {
   STONE_CONTEST_DURATION_FRAMES,
   STONE_PLATFORM_LEFT_Q,
   STONE_PLATFORM_RIGHT_Q,
-  STONE_SPAWN_Y_Q,
   STONE_WORLD_WIDTH_Q,
   advanceStoneSimulation,
   createStoneSimulation,
   stoneCandidateQueue,
+  stoneFit,
+  stoneBalance,
+  stoneFaceAngle,
+  stoneWorldVertices,
   stoneOperationFromKeyboard,
   stoneOperationFromPointer,
   stoneReplayFromSimulation,
@@ -65,48 +68,50 @@ function polygonPath(ctx: CanvasRenderingContext2D, body: Pick<StoneBody, "verti
   ctx.closePath();
 }
 
+function topSupport(replay: StoneReplayResult | null | undefined) {
+  return replay?.bodies.reduce<StoneBody | undefined>((top, body) =>
+    body.stable && body.failedAt === null && body.state === "stacked" && (!top || top.yQ < body.yQ)
+      ? body : top, undefined);
+}
+
 function drawBody(ctx: CanvasRenderingContext2D, body: StoneBody, width: number, floorY: number, scale: number): void {
   const returned = body.state === "returned";
   const x = returned ? 62 + (body.id % 10) * Math.min(58, (width - 120) / 10) : width / 2 + (body.xQ - STONE_WORLD_WIDTH_Q / 2) * scale;
   const y = returned ? floorY + 72 + (body.id % 2) * 13 : floorY - body.yQ * scale;
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(body.angleQ * Math.PI / 1_800);
+  // The canvas Y axis points down, the simulation Y axis points up.
+  ctx.rotate(-body.angleQ * Math.PI / 1_800);
   ctx.beginPath();
   polygonPath(ctx, body, scale);
-  const color = returned
-    ? "rgba(73, 91, 90, .42)"
-    : body.actor === "partner"
-      ? body.stable ? "#d4a562" : "#f0bd72"
-      : body.stable ? "#69d7c6" : "#9dfff0";
-  ctx.fillStyle = color;
-  ctx.strokeStyle = returned ? "rgba(112,140,136,.35)" : body.actor === "partner" ? "#ffe0a5" : "#d8fff8";
-  ctx.lineWidth = returned ? 1 : 1.6;
-  ctx.shadowColor = returned ? "transparent" : color;
-  ctx.shadowBlur = returned ? 0 : body.state === "falling" ? 17 : 8;
+  const failed = body.failedAt !== null || !!body.sliding;
+  ctx.fillStyle = failed ? "#372426" : body.actor === "partner" ? "#152f33" : "#292934";
+  ctx.strokeStyle = returned ? "#4b5054" : failed ? "#f48965" : !body.stable ? "#eee7d6" : body.actor === "partner" ? "#7cdbcb" : "#efc77f";
+  ctx.lineWidth = body.stable ? 2 : 1.4;
   ctx.fill();
   ctx.stroke();
   ctx.clip();
-  const sheen = ctx.createLinearGradient(-body.widthQ * scale / 2, -body.heightQ * scale / 2, body.widthQ * scale / 2, body.heightQ * scale / 2);
-  sheen.addColorStop(0, "rgba(255,255,255,.26)");
-  sheen.addColorStop(.35, "rgba(255,255,255,.03)");
-  sheen.addColorStop(1, "rgba(0,0,0,.22)");
-  ctx.fillStyle = sheen;
-  ctx.fillRect(-body.widthQ * scale, -body.heightQ * scale, body.widthQ * scale * 2, body.heightQ * scale * 2);
+  // Small, fixed mineral flecks rotate with the actual collision polygon.
+  for (let i = 1; i <= 20; i++) {
+    ctx.fillStyle = i % 3 ? "#736b66" : "#464553";
+    const n = i + body.candidateId * 27;
+    ctx.fillRect(Math.round(Math.sin(n * 73) * body.widthQ * scale * .44),
+      Math.round(Math.cos(n * 25) * body.heightQ * scale * .42), 2 + i % 4, 2);
+  }
   ctx.restore();
 }
 
 function drawCandidateGhost(ctx: CanvasRenderingContext2D, candidate: StoneCandidate, x: number, y: number, rotationQ: number, scale: number): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(rotationQ * 5 * Math.PI / 180);
+  ctx.rotate(-rotationQ * 5 * Math.PI / 180);
   ctx.beginPath();
   polygonPath(ctx, { verticesQ: candidate.verticesQ }, scale);
   ctx.setLineDash([7, 7]);
   ctx.strokeStyle = "rgba(150, 255, 238, .78)";
   ctx.lineWidth = 1.3;
   ctx.shadowColor = "rgba(91, 245, 220, .45)";
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = 0;
   ctx.stroke();
   ctx.restore();
 }
@@ -117,7 +122,6 @@ function drawContest(
   cursorQ: number,
   rotationQ: number,
   candidate: StoneCandidate,
-  elapsedFrames: number,
 ): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -131,43 +135,84 @@ function drawContest(
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = "#010303";
+  ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, width, height);
-  const viewport = stoneContestViewport(width, height);
+  const viewport = stoneContestViewport(width, height, replay?.heightQ);
   const { floorY, scale } = viewport;
 
-  ctx.strokeStyle = "rgba(103, 226, 206, .055)";
-  ctx.lineWidth = 1;
-  for (let y = 54; y < floorY; y += 52) {
-    ctx.beginPath();
-    for (let x = -20; x <= width + 20; x += 16) {
-      const wave = y + Math.sin(x * .018 + elapsedFrames * .025 + y * .02) * 2.4;
-      if (x < 0) ctx.moveTo(x, wave); else ctx.lineTo(x, wave);
-    }
-    ctx.stroke();
+  ctx.font = "14px monospace";
+  for (let i = 1; i < 60; i++) {
+    ctx.fillStyle = i % 3 ? "#23434c" : "#376169";
+    ctx.fillText(i % 4 ? "~" : "≈", (i * 83) % width, floorY + Math.sin(i * 5) * 12 + 9);
   }
   const left = viewport.x(STONE_PLATFORM_LEFT_Q);
   const right = viewport.x(STONE_PLATFORM_RIGHT_Q);
-  const platform = ctx.createLinearGradient(left, 0, right, 0);
-  platform.addColorStop(0, "rgba(50,104,96,.4)");
-  platform.addColorStop(.5, "rgba(128,255,235,.82)");
-  platform.addColorStop(1, "rgba(50,104,96,.4)");
-  ctx.fillStyle = platform;
+  ctx.fillStyle = "#605750";
+  ctx.fillRect(left, floorY, right - left, 13);
+  ctx.fillStyle = "#ffe6b6";
   ctx.fillRect(left, floorY, right - left, 3);
-  ctx.fillStyle = "rgba(81, 160, 148, .1)";
-  ctx.fillRect(left, floorY + 3, right - left, 17);
-  ctx.strokeStyle = "rgba(125,255,235,.12)";
-  ctx.strokeRect(left, floorY + 26, right - left, height - floorY - 34);
-  ctx.fillStyle = "rgba(133,255,236,.36)";
-  ctx.font = "10px 'Cascadia Mono', monospace";
-  ctx.fillText("RETURN TRAY / 落石回收区", left + 8, floorY + 42);
-
+  ctx.fillRect(viewport.x(5000) - 1, floorY, 2, 9);
+  // Mark the load-bearing axis separately from the player's pending drop.
+  const support = topSupport(replay);
+  const fit = stoneFit(candidate, rotationQ, support);
+  const axis = replay?.bodies[0];
+  if (axis?.stable) {
+    const baseX = viewport.x(axis.xQ);
+    ctx.fillStyle = "#aa9773";
+    for (let y = floorY; y > height * .17; y -= 10) ctx.fillRect(baseX, y, 1, 3);
+  }
+  if (support) {
+    ctx.fillStyle = "#7cdbcb";
+    ctx.fillText("▼", viewport.x(support.xQ) - 6, floorY - (support.yQ + support.heightQ / 2) * scale - 6);
+  }
   for (const body of replay?.bodies ?? []) {
     if (body.state !== "returned") drawBody(ctx, body, width, floorY, scale);
   }
 
   const cursorX = viewport.x(cursorQ);
-  drawCandidateGhost(ctx, candidate, cursorX, floorY - (STONE_SPAWN_Y_Q + candidate.heightQ / 2) * scale, rotationQ, scale);
+  if (replay?.bodies.some(b => b.state === "falling" && b.failedAt === null && !b.sliding)) return;
+  const releaseY = viewport.releaseQ + candidate.heightQ / 2;
+  drawCandidateGhost(ctx, candidate, cursorX, floorY - releaseY * scale, fit.angle / 5, scale);
+  const markFace = (points: StoneBody["verticesQ"], index: number, color: string) => {
+    const a = points[index]!, b = points[index + 1]!;
+    ctx.beginPath();
+    ctx.moveTo(viewport.x(a.xQ), floorY - a.yQ * scale);
+    ctx.lineTo(viewport.x(b.xQ), floorY - b.yQ * scale);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  };
+  if (support) markFace(stoneWorldVertices(support), support.verticesQ.length / 2, "#ffc364");
+  markFace(stoneWorldVertices({ ...candidate, xQ: cursorQ, yQ: releaseY, angleQ: fit.angle * 10 }), 0,
+    fit.slips ? "#ff795a" : "#83f3c4");
+  if (support && width > 630) {
+    // Magnify both planes at the same scale, independent of camera zoom.
+    const cx = width * .78, cy = height * .32;
+    ctx.save();
+    ctx.font = "15px monospace";
+    const showAngle = (label: string, degrees: number, y: number, color: string) => {
+      const radians = degrees * Math.PI / 180;
+      const dx = Math.cos(radians) * 44, dy = Math.sin(radians) * 44;
+      ctx.fillStyle = color;
+      ctx.fillText(label, cx - 98, y + 5);
+      ctx.fillText(`${degrees}°`, cx + 58, y + 5);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - dx, y + dy);
+      ctx.lineTo(cx + dx, y - dy);
+      ctx.stroke();
+    };
+    showAngle("底面", fit.bottom, cy, fit.slips ? "#ff795a" : "#83f3c4");
+    showAngle("顶面", fit.top, cy + 52, "#ffc364");
+    ctx.restore();
+  }
+  const load = stoneBalance(replay?.bodies ?? []);
+  if (support) {
+    ctx.fillStyle = "#83f3c4";
+    ctx.fillText("◆", viewport.x(load.centreQ) - 6, floorY + 13);
+  }
   ctx.setLineDash([5, 9]);
   ctx.strokeStyle = "rgba(128,255,236,.19)";
   ctx.beginPath();
@@ -178,7 +223,8 @@ function drawContest(
 }
 
 function CandidateGlyph({ candidate }: { candidate: StoneCandidate }) {
-  const points = candidate.verticesQ.map((point) => `${50 + point.xQ / Math.max(1, candidate.widthQ) * 62},${30 - point.yQ / Math.max(1, candidate.heightQ) * 38}`).join(" ");
+  const scale = Math.min(72 / candidate.widthQ, 42 / candidate.heightQ);
+  const points = candidate.verticesQ.map(point => `${50 + point.xQ * scale},${30 - point.yQ * scale}`).join(" ");
   return <svg viewBox="0 0 100 60" aria-hidden="true"><polygon points={points} /></svg>;
 }
 
@@ -224,10 +270,15 @@ export default function StoneContestScreen({ state }: { state: GameState }) {
     : undefined;
   const partners = Object.values(state.charas).filter((slot) => slot.charaNum !== progress.clerkCharaNum && slot.location === state.master.location);
   const dateLocked = state.dateSession?.phase === "active";
-  const remainingSeconds = Math.max(0, Math.ceil((STONE_CONTEST_DURATION_FRAMES - session.elapsedFrames) * 20 / 1_000));
+  const remainingSeconds = Math.max(0, (STONE_CONTEST_DURATION_FRAMES - session.elapsedFrames) / 50);
+  const support = topSupport(replay);
   const standing = replay?.stableCount ?? 0;
   const returned = replay?.returnedCount ?? 0;
   const supportToleranceQ = stoneContestReplayConfig(state).supportToleranceQ;
+  const fit = stoneFit(candidate, rotationQ, support);
+  const predicted = stoneBalance(replay?.bodies ?? [], supportToleranceQ, difficulty,
+    { ...candidate, xQ: cursorQ, yQ: 0, angleQ: fit.angle * 10 });
+  const dropping = replay?.bodies.some(b => b.state === "falling" && b.failedAt === null && !b.sliding);
   const visualInputs = useRef({ session, config: stoneContestReplayConfig(state), candidate, cursorQ, rotationQ });
   visualInputs.current = { session, config: stoneContestReplayConfig(state), candidate, cursorQ, rotationQ };
 
@@ -254,7 +305,7 @@ export default function StoneContestScreen({ state }: { state: GameState }) {
       liveFrameRef.current = frame;
       const input = visualInputs.current;
       visualSimulation = advanceStoneSimulation(visualSimulation, input.session.operations, input.config, frame);
-      if (canvasRef.current) drawContest(canvasRef.current, stoneReplayFromSimulation(visualSimulation, input.session.operations), input.cursorQ, input.rotationQ, input.candidate, frame);
+      if (canvasRef.current) drawContest(canvasRef.current, stoneReplayFromSimulation(visualSimulation, input.session.operations), input.cursorQ, input.rotationQ, input.candidate);
       if (frame - lastCommitted >= 5 || frame === STONE_CONTEST_DURATION_FRAMES) {
         lastCommitted = frame;
         advanceClock(frame);
@@ -266,13 +317,15 @@ export default function StoneContestScreen({ state }: { state: GameState }) {
   }, [advanceClock, session.bout, session.id, session.phase, session.round]);
 
   useEffect(() => {
-    if (session.phase !== "round" && canvasRef.current && candidate) drawContest(canvasRef.current, replay, cursorQ, rotationQ, candidate, session.elapsedFrames);
+    if (session.phase !== "round" && canvasRef.current && candidate) drawContest(canvasRef.current, replay, cursorQ, rotationQ, candidate);
   }, [candidate, cursorQ, replay, rotationQ, session.elapsedFrames, session.phase]);
 
   const place = useCallback((operation: StonePlacementOperation) => {
-    if (session.phase !== "round") return;
+    if (session.phase !== "round" || dropping) return;
     appendPlacement(operation);
-  }, [appendPlacement, session.phase]);
+    setRotationQ(0);
+    setCandidateSlot(0);
+  }, [appendPlacement, session.phase, dropping]);
 
   const releaseKeyboard = useCallback(() => {
     place(stoneOperationFromKeyboard(
@@ -288,13 +341,15 @@ export default function StoneContestScreen({ state }: { state: GameState }) {
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
-      if (session.phase !== "round") return;
+      if (session.phase !== "round" || confirmForfeit || historyOpen || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.target instanceof HTMLButtonElement && event.code === "Enter") return;
+      if (event.code === "Space" && event.repeat) { event.preventDefault(); return; }
       if (["ArrowLeft", "ArrowRight", "Space", "Enter", "Escape", "KeyA", "KeyD", "KeyQ", "KeyE", "Digit1", "Digit2", "Digit3"].includes(event.code)) event.preventDefault();
       if (event.code === "Escape") { setConfirmForfeit(true); return; }
-      if (event.code === "ArrowLeft" || event.code === "KeyA") setCursorQ((value) => Math.max(500, value - 230));
-      if (event.code === "ArrowRight" || event.code === "KeyD") setCursorQ((value) => Math.min(9_500, value + 230));
-      if (event.code === "KeyQ") setRotationQ((value) => Math.max(-12, value - 1));
-      if (event.code === "KeyE") setRotationQ((value) => Math.min(12, value + 1));
+      if (event.code === "ArrowLeft" || event.code === "KeyA") setCursorQ((value) => Math.max(500, value - 80));
+      if (event.code === "ArrowRight" || event.code === "KeyD") setCursorQ((value) => Math.min(9_500, value + 80));
+      if (!dropping && support && event.code === "KeyQ") setRotationQ((value) => Math.min(12, value + 1));
+      if (!dropping && support && event.code === "KeyE") setRotationQ((value) => Math.max(-12, value - 1));
       if (event.code === "Digit1") setCandidateSlot(0);
       if (event.code === "Digit2") setCandidateSlot(1);
       if (event.code === "Digit3") setCandidateSlot(2);
@@ -302,11 +357,11 @@ export default function StoneContestScreen({ state }: { state: GameState }) {
     };
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
-  }, [releaseKeyboard, session.phase]);
+  }, [releaseKeyboard, session.phase, confirmForfeit, historyOpen, support, dropping]);
 
   const updatePointer = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const viewport = stoneContestViewport(rect.width, rect.height);
+    const viewport = stoneContestViewport(rect.width, rect.height, replay?.heightQ);
     setCursorQ(Math.max(0, Math.min(STONE_WORLD_WIDTH_Q, Math.round((event.clientX - rect.left - viewport.left) / viewport.scale))));
   };
 
@@ -314,7 +369,7 @@ export default function StoneContestScreen({ state }: { state: GameState }) {
     if (session.phase !== "round") return;
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
-    const viewport = stoneContestViewport(rect.width, rect.height);
+    const viewport = stoneContestViewport(rect.width, rect.height, replay?.heightQ);
     const operation = stoneOperationFromPointer(
       liveFrameRef.current,
       event.clientX,
@@ -334,13 +389,15 @@ export default function StoneContestScreen({ state }: { state: GameState }) {
   const settleAndLeave = () => { commitSettlement(); setScreen("mainGame"); };
   const chosenPartner = dateLocked ? state.dateSession!.partner : partner;
   const result = session.pendingSettlement?.roundResult;
+  const pending = session.pendingSettlement;
+  const score = pending?.coupleScore;
 
   return (
     <main className={`stone-contest stone-contest--${session.phase}`} data-testid="stone-contest-screen">
       <header className="stone-contest__header">
-        <div><small>SAI NO KAWARA / 彼岸</small><h1>STONE STACK // 积石竞赛</h1></div>
+        <div><small>彼岸 · 赛之河原</small><h1>积石竞赛</h1></div>
         <div className="stone-contest__clerk"><strong>{clerk?.callName ?? progress.clerkName}</strong><span>好感 {clerkRelationship?.favor ?? 0} · 信赖 {clerkRelationship?.trust ?? 0}</span></div>
-        <button type="button" onClick={() => setHistoryOpen((value) => !value)}>LOG / 记录</button>
+        <button type="button" onClick={() => setHistoryOpen((value) => !value)}>记录</button>
       </header>
 
       {session.phase === "lobby" ? (
@@ -403,31 +460,42 @@ export default function StoneContestScreen({ state }: { state: GameState }) {
           <canvas ref={canvasRef} aria-label="积石重力碰撞赛场" onPointerMove={updatePointer} onPointerDown={onCanvasPointerDown} />
           <div className="stone-contest__scoreboard">
             <span>{session.mode === "solo" ? `ROUND ${Math.min(session.round + 1, session.maxRounds)} / ${session.maxRounds}` : `THEME / ${STONE_CONTEST_THEMES[session.theme - 1]}`}</span>
-            <strong className={remainingSeconds <= 5 ? "is-danger" : ""}>{remainingSeconds.toString().padStart(2, "0")}.0</strong>
-            <span>STACKED <b>{standing}</b> · RETURNED {returned}</span>
+            <strong className={remainingSeconds <= 5 ? "is-danger" : ""}>{remainingSeconds.toFixed(1).padStart(4, "0")}</strong>
+            <span>稳定 <b>{standing}</b> · 回库 {returned}</span>
           </div>
           {session.phase === "round" && session.elapsedFrames < 34 && <div className="stone-contest__count-in">READY<br /><strong>30 SEC</strong></div>}
           <div className="stone-contest__candidate-rack" aria-label="石头库：候选石与回库石">
             {candidates.map((entry, index) => (
               <button key={entry.candidateId} className={candidate.candidateId === entry.candidateId ? "is-active" : ""} type="button" onClick={() => setCandidateSlot(index)}>
-                <small>{index < 3 ? `0${index + 1}` : "回库"}</small><CandidateGlyph candidate={entry} /><span>不规则 {entry.irregularityQ}</span>
+                <small>{index < 3 ? `0${index + 1}` : "回库"}</small><CandidateGlyph candidate={entry} /><span>{entry.widthQ > 1250 ? "宽" : entry.widthQ < 1000 ? "窄" : "中"} · {!support ? "基" : `${stoneFaceAngle(entry, true) - stoneFaceAngle(entry, false)}°`}</span>
               </button>
             ))}
           </div>
           <div className="stone-contest__controls">
-            <button type="button" onClick={() => setRotationQ((value) => Math.max(-12, value - 1))}>Q ↶</button>
-            <button className="stone-contest__drop" type="button" onClick={releaseKeyboard}>DROP / 放下</button>
-            <button type="button" onClick={() => setRotationQ((value) => Math.min(12, value + 1))}>↷ E</button>
+            <button type="button" disabled={!support || dropping} onClick={() => setRotationQ((value) => Math.min(12, value + 1))}>Q 左旋</button>
+            <button className="stone-contest__drop" type="button" disabled={dropping} onClick={releaseKeyboard}>{dropping ? "落石中" : `放下　${fit.bottom}°`}</button>
+            <button type="button" onClick={() => setCursorQ(support?.xQ ?? 5000)}>对中</button>
+            <button type="button" disabled={!support || dropping} onClick={() => setRotationQ((value) => Math.max(-12, value - 1))}>右旋 E</button>
           </div>
           <aside className="stone-contest__subtitles" aria-live="polite">
-            <small>LIVE OPPONENT FEED</small>
+            <small>{session.mode === "couple" ? "搭档动态" : "对手动态"}</small>
+            <p>{!support ? "基石自动放平 · 从第二块起 Q / E 旋转，A / D 微调" :
+              `上石底面 ${fit.bottom}°　下石顶面 ${fit.top}°`}<br />
+              {dropping ? "等待落稳…" : fit.slips ? (fit.error > 0 ? "E 右旋 · 两面未平行" : "Q 左旋 · 两面未平行")
+                : predicted.margin <= 0 ? `重心偏${predicted.drift > 0 ? "右" : "左"} · 第${predicted.joint + 1}层将倾覆`
+                : support ? `两面平行 · ${predicted.margin < 75 ? "重心靠边" : "重心稳定"}` : "金虚线标记基轴，◆ 标记整塔重心"}</p>
             {opponentStatus ? <p>{opponentStatus.text}</p> : <p>{state.charas[session.partner]?.callName ?? "搭档"} 正在自动挑选候选石，并与你交替共筑。</p>}
             {replay?.rescued && <p>小石帽介入：一枚落石被送回投放线上。</p>}
             {(replay?.failedCount ?? 0) > 0 && <p>发生倒塌：失败的石头不计分，落地两秒后回到石头库。</p>}
             {returned > 0 && <p>已回收 {returned} 次落石，可在石头库重新选择。</p>}
           </aside>
           {session.phase === "between-rounds" && <div className="stone-contest__modal"><small>ROUND CLEAR</small><h2>本场胜利</h2>{result && <div className="stone-contest__versus"><span>我方<strong>{result.playerTotal}</strong></span><i>VS</i><span>对方<strong>{result.opponentTotal}</strong></span></div>}<button type="button" onClick={continueContest}>继续下一场</button><button type="button" onClick={withdrawContest}>结束并退还参赛费</button></div>}
-          {session.phase === "settlement" && <div className="stone-contest__modal stone-contest__modal--result"><small>TIME UP / RESULT</small><h2>{session.pendingSettlement?.outcome === "champion" ? "锦标赛冠军" : session.pendingSettlement?.outcome === "couple" ? "双人赛结算" : "比赛结束"}</h2>{result && <div className="stone-contest__versus"><span>我方共堆<strong>{result.playerTotal}</strong><em>块</em></span><i>VS</i><span>对方共堆<strong>{result.opponentTotal}</strong><em>块</em></span></div>}{session.pendingSettlement?.coupleScore && <p>主题评分 {session.pendingSettlement.coupleScore.total} · {session.pendingSettlement.coupleScore.award}</p>}<button type="button" onClick={settleAndLeave}>确认结算并返回</button></div>}
+          {session.phase === "settlement" && <div className="stone-contest__modal stone-contest__modal--result"><small>TIME UP / RESULT</small><h2>{session.pendingSettlement?.outcome === "champion" ? "锦标赛冠军" : session.pendingSettlement?.outcome === "couple" ? "双人赛结算" : "比赛结束"}</h2>{result && <div className="stone-contest__versus"><span>我方共堆<strong>{result.playerTotal}</strong><em>块</em></span><i>VS</i><span>对方共堆<strong>{result.opponentTotal}</strong><em>块</em></span></div>}{score && <>
+            <p>技巧 {score.technique}　配合 {score.cooperation}　主题 {score.theme}</p>
+            <p>合计 {score.total} · {({ "champion-perfect": "满分冠军", champion: "冠军", "runner-up": "亚军", third: "季军", none: "未获奖" })[score.award]}</p>
+          </>}
+          {pending && <p>奖金 {pending.prize.toLocaleString()} 円　·　用时 {pending.timeMinutes} 分钟</p>}
+          <button type="button" onClick={settleAndLeave}>确认结算并返回</button></div>}
         </section>
       )}
 

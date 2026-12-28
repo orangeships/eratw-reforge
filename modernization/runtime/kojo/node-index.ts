@@ -22,6 +22,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KojoCache } from "./kojo-cache.js";
+import { checkedKojoPath, decodeKojoFile } from "./source-file.js";
 import type { KojoCommandIndex } from "./types.js";
 
 // .../modernization/runtime/kojo/node-index.ts
@@ -55,12 +56,12 @@ export function loadKojoCommandIndex(indexPath: string = defaultIndexPath()): Ko
  * file at `filePath` (relative to `ERB/口上・メッセージ関連/`) and strips UTF-8 BOM.
  */
 export function readNodeKojoTextSync(filePath: string, projectRoot: string): string {
-  const fullPath = join(projectRoot, ...KOJO_SUBDIR, ...filePath.split(/[\\/]/));
-  const buf = readFileSync(fullPath);
-  if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
-    return buf.toString("utf-8", 3);
-  }
-  return buf.toString("utf-8");
+  return readNodeKojoFileSync(filePath, projectRoot).text;
+}
+
+export function readNodeKojoFileSync(filePath: string, projectRoot: string) {
+  const fullPath = join(projectRoot, ...KOJO_SUBDIR, ...checkedKojoPath(filePath).split(/[\\/]/));
+  return decodeKojoFile(readFileSync(fullPath));
 }
 
 /** Structural view of one `charas.bundle.json` entry (callName only). */
@@ -119,7 +120,7 @@ export function createKojoRuntime(opts: CreateKojoRuntimeOptions = {}): KojoRunt
   const cache = new KojoCache(index, projectRoot, {
     nameResolver: (n) => callNames[n],
     masterName: opts.masterName,
-    readText: readNodeKojoTextSync,
+    readText: readNodeKojoFileSync,
   });
   return { cache, callNames };
 }

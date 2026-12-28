@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-empty-hut",
+  "location": "迷途竹林:空的小屋",
+  "displayName": "迷途竹林 空的小屋",
+  "intro": "竹林中的一间空小屋，有人住进来便会整理一新。",
+  "exits": [
+    {
+      "commandNo": 14110,
+      "toLocation": "迷途竹林:斜角的竹林",
+      "label": "前往 斜角的竹林"
+    },
+    {
+      "commandNo": 14111,
+      "toLocation": "迷途竹林:夜雀的小攤",
+      "label": "前往 夜雀的小攤"
+    }
+  ]
+}

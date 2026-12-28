@@ -1,0 +1,13 @@
+{
+  "id": "meikai-648-room",
+  "location": "畜生界:八千慧宅の寝室",
+  "displayName": "畜生界 八千慧宅の寝室",
+  "intro": "畜生界:八千慧宅の寝室。",
+  "exits": [
+    {
+      "commandNo": 60123,
+      "toLocation": "畜生界:八千慧宅の生活間",
+      "label": "前往 八千慧宅の生活間"
+    }
+  ]
+}

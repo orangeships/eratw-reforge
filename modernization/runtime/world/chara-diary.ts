@@ -27,11 +27,11 @@
  *     night-settlement orchestrator AFTER ONANISM (AFTERTRA.ERB:650).
  */
 import type { GameState } from "../state/game-state.js";
-import type { DialogueRouter } from "../kojo/types.js";
+import type { DialogueRouter, InteractiveKojoResolution } from "../kojo/types.js";
 import type { Rng } from "../command/types.js";
 import {
   applyKojoEffects,
-  resolveDiaryKojoAndApply,
+  resolveDiaryPassage,
 } from "../kojo/effects.js";
 import type { ObservationEvent } from "../../schemas/types.js";
 import {
@@ -96,6 +96,29 @@ export function runCharaDiaryBeforeCheck(
   return next;
 }
 
+function afterCheck(
+  state: GameState, router: Pick<DialogueRouter, "resolveDiaryHook">, charaNum: number, rng: Rng,
+): GameState {
+  const after = router.resolveDiaryHook?.(charaNum, "after-check", state, rng);
+  return after?.status === "resolved" && after.effects.length ? applyKojoEffects(state, after.effects) : state;
+}
+
+/** The pending menu owns its page until its final answer. Preserve the
+ * live game (which may already be at dawn) and recheck the queued flag. */
+export function completeNightlyDiaryPage(
+  state: GameState, router: Pick<DialogueRouter, "resolveDiaryHook">, charaNum: number,
+  page: number, slot: number, rng: Rng, result: InteractiveKojoResolution,
+): GameState {
+  if (result.pending || result.status !== "resolved" || !result.lines.some(line => line.text.trim()) ||
+      readDiaryFlag(state, charaNum, page) !== 2) return state;
+  const picked = pickPageSetting(state, charaNum, page);
+  if (!picked.slot || picked.slot !== slot) return state;
+  let next = result.effects.length ? applyKojoEffects(picked.state, result.effects) : picked.state;
+  next = writeDiaryFlag(next, charaNum, page, 1);
+  next = resetOtherAutoPages(next, charaNum, page);
+  return afterCheck(next, router, charaNum, rng);
+}
+
 /**
  * Run nightly AFTERTRAIN: for each chara with DIARY kojo, find the
  * FIRST page flagged `2` (auto-fire) → set its PAGESET slot → render
@@ -107,7 +130,7 @@ export function runCharaDiaryBeforeCheck(
  */
 export function runCharaDiaryAfterTrain(
   state: GameState,
-  router: Pick<DialogueRouter, "hasDiaryKojo" | "resolveDiaryHook" | "resolveDiaryKojo" | "resolveDiaryKojoDetailed">,
+  router: Pick<DialogueRouter, "hasDiaryKojo" | "resolveDiaryHook" | "resolveDiaryKojo" | "resolveDiaryKojoDetailed" | "resolveDiaryKojoInteractive">,
   rng: Rng,
   charas: ReadonlyArray<number>,
   now: () => number,
@@ -118,61 +141,29 @@ export function runCharaDiaryAfterTrain(
   for (const charaNum of charas) {
     if (!router.hasDiaryKojo?.(charaNum, next, rng)) continue;
 
-    // Find the FIRST page flagged 2 (auto-fire).
     const page = findFirstUnreadAutoPage(next, charaNum);
-    if (page === 0) continue;
-
-    // PAGESET — pick a slot if not already reserved.
-    if (!next.diaryPageSet?.[charaNum]?.[page]) {
-      const picked = pickPageSetting(next, charaNum, page);
-      next = picked.state;
+    if (!page) {
+      next = afterCheck(next, router, charaNum, rng);
+      continue;
     }
-
-    // Find the slot for this page (PAGESET mapping).
-    const slot =
-      Object.entries(next.diaryPageSet?.[charaNum] ?? {}).find(
-        ([, p]) => p === page,
-      )?.[0] ?? "0";
-    const slotNum = Number(slot) || 0;
-
-    // Render TEXT kojo with mode="デイリー".
-    const lines = resolveDiaryKojoAndApply(
-      router,
-      next,
-      charaNum,
-      page,
-      rng,
-      [page, slotNum],
-      "デイリー",
-    );
-
-    // Header: "%CALLNAME:CHARA%的日记" (faithful CHARA_DIARY.ERB:64)
+    // A page number and a PAGESET slot need not coincide. Speculatively
+    // reserve the slot for TEXT and commit only after a successful read.
+    const picked = pickPageSetting(next, charaNum, page);
+    if (!picked.slot) continue;
+    const result = resolveDiaryPassage(router, picked.state, charaNum, page, rng, [page, picked.slot], "デイリー");
+    if (result.pending) {
+      for (const line of result.lines) {
+        events.push({ kind: "DIALOGUE_LINE", timestamp: now(), charaNum, text: line.text, form: line.form });
+      }
+      continue;
+    }
+    if (result.status !== "resolved" || !result.lines.some(line => line.text.trim())) continue;
+    next = completeNightlyDiaryPage(next, router, charaNum, page, picked.slot, rng, result);
     const charaName = next.charas[charaNum]?.callName ?? `#${charaNum}`;
-    events.push({
-      kind: "NARRATION" as const,
-      timestamp: now(),
-      text: `▼${charaName}的日记　PAGE.${slotNum} ─────`,
-    });
-    for (const line of lines) {
-      events.push({
-        kind: "NARRATION" as const,
-        timestamp: now(),
-        text: line.text,
-      });
-    }
-    events.push({
-      kind: "NARRATION" as const,
-      timestamp: now(),
-      text: "───────────────",
-    });
-
-    // Mark the page as read (DIARY == 1), reset other queued pages.
-    next = writeDiaryFlag(next, charaNum, page, 1);
-    next = resetOtherAutoPages(next, charaNum, page);
-    const after = router.resolveDiaryHook?.(charaNum, "after-check", next, rng);
-    if (after?.status === "resolved" && after.effects.length > 0) {
-      next = applyKojoEffects(next, after.effects);
-    }
+    const emit = (text: string) => events.push({ kind: "NARRATION", timestamp: now(), charaNum, text });
+    emit(`▼${charaName}的日记　PAGE.${picked.slot} ─────`);
+    for (const line of result.lines) emit(line.text);
+    emit("───────────────");
   }
 
   return { state: next, events };

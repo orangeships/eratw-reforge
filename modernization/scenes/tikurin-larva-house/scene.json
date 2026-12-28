@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-larva-house",
+  "location": "迷途竹林:拉尔瓦的家",
+  "displayName": "迷途竹林 拉尔瓦的家",
+  "intro": "拉尔瓦的家，花田旁一间朴素的小屋。",
+  "exits": [
+    {
+      "commandNo": 14106,
+      "toLocation": "迷途竹林:太陽花田",
+      "label": "前往 太陽花田"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "id": "sanroku-707-room",
+  "location": "妖怪之山・山麓:山道・分岐点",
+  "displayName": "妖怪之山・山麓 山道・分岐点",
+  "intro": "妖怪之山・山麓:山道・分岐点。",
+  "exits": [
+    {
+      "commandNo": 70019,
+      "toLocation": "妖怪之山・山麓:厄神的家",
+      "label": "前往 厄神的家"
+    },
+    {
+      "commandNo": 70020,
+      "toLocation": "妖怪之山・山麓:大蛤蟆之池",
+      "label": "前往 大蛤蟆之池"
+    },
+    {
+      "commandNo": 70021,
+      "toLocation": "妖怪之山・山麓:猫之里",
+      "label": "前往 猫之里"
+    },
+    {
+      "commandNo": 70022,
+      "toLocation": "妖怪之山・山麓:休憩所",
+      "label": "前往 休憩所"
+    },
+    {
+      "commandNo": 70023,
+      "toLocation": "妖怪之山・山麓:帚木",
+      "label": "前往 帚木"
+    },
+    {
+      "commandNo": 70024,
+      "toLocation": "圣域:圣域入口",
+      "label": "前往 圣域入口"
+    },
+    {
+      "commandNo": 70025,
+      "toLocation": "妖怪之山・山麓:山道・中腹",
+      "label": "前往 山道・中腹"
+    }
+  ]
+}

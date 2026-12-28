@@ -1,0 +1,13 @@
+{
+  "id": "village-cafe",
+  "location": "人間之里:咖啡館",
+  "displayName": "人間之里 咖啡館",
+  "intro": "南大街的咖啡馆，咖啡的焦香混着闲聊声。",
+  "exits": [
+    {
+      "commandNo": 12028,
+      "toLocation": "人間之里:南大街",
+      "label": "前往 南大街"
+    }
+  ]
+}

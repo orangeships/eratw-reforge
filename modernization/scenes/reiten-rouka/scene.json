@@ -1,0 +1,43 @@
+{
+  "id": "reiten-rouka",
+  "location": "霊廟:廊下",
+  "displayName": "霊廟 廊下",
+  "intro": "神霊廟的走廊，連接著各個房間，燈光昏暗。",
+  "exits": [
+    {
+      "commandNo": 11084,
+      "toLocation": "霊廟:屠自古私室",
+      "label": "前往 屠自古私室"
+    },
+    {
+      "commandNo": 11086,
+      "toLocation": "霊廟:道場",
+      "label": "前往 道場"
+    },
+    {
+      "commandNo": 11088,
+      "toLocation": "霊廟:布都私室",
+      "label": "前往 布都私室"
+    },
+    {
+      "commandNo": 11090,
+      "toLocation": "霊廟:神子私室",
+      "label": "前往 神子私室"
+    },
+    {
+      "commandNo": 11092,
+      "toLocation": "霊廟:客間",
+      "label": "前往 客間"
+    },
+    {
+      "commandNo": 11095,
+      "toLocation": "霊廟:枯山水",
+      "label": "前往 枯山水"
+    },
+    {
+      "commandNo": 11097,
+      "toLocation": "霊廟:調薬室",
+      "label": "前往 調薬室"
+    }
+  ]
+}

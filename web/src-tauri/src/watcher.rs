@@ -4,13 +4,12 @@
 //! `notify` crate to watch `<root>/{CSV,ERB,resources}` recursively. On
 //! any fs event, we shell out to `node build-manifests.mjs` (via the
 //! tauri-plugin-shell) which re-runs the importer pipeline and writes
-//! fresh JSON to `modernization/out/`.
+//! fresh JSON to the application cache for that project.
 //!
 //! Latency collapse: an `in_flight` flag prevents the rebuild queue
 //! from running more than one rebuild at a time. Burst saves (which
 //! trigger several fs events in a row) collapse to 1-2 rebuilds, not N.
-//! A debounce timer is a follow-up optimization (2.4 ships the simpler
-//! "in-flight skip" — see Risks in phase-2-4-plan.md).
+//! A write during compilation requests a new scan before notification.
 //!
 //! Event flow:
 //!   notify::recommended_watcher → handle_fs_event → trigger_rebuild
@@ -24,7 +23,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
@@ -48,15 +47,14 @@ pub struct WatchHandle(pub Mutex<Option<ActiveWatch>>);
 pub struct ActiveWatch {
     pub project_root: PathBuf,
     pub _watcher: RecommendedWatcher,
-    /// Set to `true` while a rebuild is running. New events arriving
-    /// during a rebuild are dropped (the rebuild is reading the same
-    /// files; we don't need a second pass until it's done).
+    /// Set to `true` while a rebuild is running. Later writes are coalesced
+    /// using event_generation, including an editor's temp-file replacement.
     pub in_flight: Mutex<bool>,
     /// Bumped on every fs event. Used to make sure only the latest
     /// "should rebuild" intention triggers a rebuild when bursts occur.
     /// Even though the in_flight check is the primary mechanism, this
     /// counter helps with race conditions.
-    pub event_generation: AtomicU64,
+    pub event_generation: Arc<AtomicU64>,
 }
 
 #[derive(Serialize, Clone)]
@@ -86,8 +84,12 @@ pub fn start_watch(
     project_root: String,
 ) -> Result<(), String> {
     let root = PathBuf::from(&project_root);
-    if !root.is_dir() {
+    if !root.is_absolute() || !root.is_dir() {
         return Err(format!("invalid project root: {}", project_root));
+    }
+
+    if !trusted_manifest_script()?.is_file() {
+        return Err("口上热更新工具未安装，继续使用已有索引".into());
     }
 
     // 1. Drop any existing watcher.
@@ -102,14 +104,18 @@ pub fn start_watch(
     // 2. Create a new notify watcher. Callback runs on notify's own
     //    thread; we just need to send a "should rebuild" signal back to
     //    the Tauri app to trigger the rebuild.
+    let generation = Arc::new(AtomicU64::new(0));
+    let callback_generation = generation.clone();
     let app_for_cb = app.clone();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         match res {
+            Ok(event) if matches!(event.kind, notify::EventKind::Access(_)) => {}
             Ok(_event) => {
                 // Bump the generation counter; trigger_rebuild checks this.
                 if let Some(state) = app_for_cb.try_state::<WatchHandle>() {
                     if let Ok(guard) = state.0.lock() {
                         if let Some(active) = guard.as_ref() {
+                            if !Arc::ptr_eq(&active.event_generation, &callback_generation) { return; }
                             active.event_generation.fetch_add(1, Ordering::SeqCst);
                         }
                     }
@@ -150,13 +156,16 @@ pub fn start_watch(
         project_root: root,
         _watcher: watcher,
         in_flight: Mutex::new(false),
-        event_generation: AtomicU64::new(0),
+        event_generation: generation,
     };
     let mut guard = state
         .0
         .lock()
         .map_err(|e| format!("watch handle lock: {}", e))?;
     *guard = Some(active);
+    drop(guard);
+    // A project can have been edited while the Studio was closed.
+    trigger_rebuild(&app);
     Ok(())
 }
 
@@ -171,23 +180,9 @@ pub fn stop_watch(state: State<'_, WatchHandle>) -> Result<(), String> {
     Ok(())
 }
 
-/// Trigger a rebuild. Called from the notify callback. Honors `in_flight`:
-/// if a rebuild is already running, this call is a no-op (the next fs
-/// event after the running rebuild finishes will trigger another pass,
-/// picking up any new state).
+/// Trigger a rebuild. The completing task picks up writes made mid-scan.
 fn trigger_rebuild(app: &AppHandle) {
-    let project_root = {
-        let state: State<'_, WatchHandle> = app.state();
-        let guard = match state.0.lock() {
-            Ok(g) => g,
-            Err(_) => return,
-        };
-        let Some(active) = guard.as_ref() else { return };
-        active.project_root.clone()
-    };
-
-    // In-flight check.
-    {
+    let (project_root, origin, generation) = {
         let state: State<'_, WatchHandle> = app.state();
         let guard = match state.0.lock() {
             Ok(g) => g,
@@ -202,7 +197,8 @@ fn trigger_rebuild(app: &AppHandle) {
             return;
         }
         *inflight = true;
-    }
+        (active.project_root.clone(), active.event_generation.clone(), active.event_generation.load(Ordering::SeqCst))
+    };
 
     // Spawn the rebuild. The `in_flight` flag is cleared in the spawned
     // task regardless of success/failure, so the watcher keeps working.
@@ -213,18 +209,19 @@ fn trigger_rebuild(app: &AppHandle) {
         let result = run_rebuild(&app_for_task, &root_for_task).await;
         let duration_ms = started.elapsed().as_millis() as u64;
 
-        // Clear in_flight. If the user switched projects mid-rebuild,
-        // there's no active watcher anymore — that's fine, we just
-        // unconditionally clear.
-        {
+        // A previous project's scan must never replace the current cache.
+        let superseded = {
             let state: State<'_, WatchHandle> = app_for_task.state();
-            if let Ok(guard) = state.0.lock() {
-                if let Some(active) = guard.as_ref() {
-                    if let Ok(mut b) = active.in_flight.lock() {
-                        *b = false;
-                    }
-                }
-            };
+            let Ok(guard) = state.0.lock() else { return };
+            let Some(active) = guard.as_ref() else { return };
+            if !Arc::ptr_eq(&active.event_generation, &origin) { return; }
+            let Ok(mut busy) = active.in_flight.lock() else { return };
+            *busy = false;
+            active.event_generation.load(Ordering::SeqCst) != generation
+        };
+        if superseded {
+            trigger_rebuild(&app_for_task);
+            return;
         }
 
         match result {
@@ -262,110 +259,58 @@ enum RebuildOutcome {
     },
 }
 
-/// Resolve the absolute path of `modernization/scripts/build-manifests.mjs`
-/// given the project root. The script lives one directory up from the
-/// eraTW tree (i.e. as a sibling of the `eratw-sub-modding-main/` folder
-/// the user picks in ProjectPicker).
-///
-/// We can't pass a relative path because Tauri's spawned process inherits
-/// the cwd from `pnpm tauri dev`, which is `aigame/web/`. From there,
-/// `modernization/scripts/build-manifests.mjs` resolves to a non-existent
-/// path. Compute the absolute path and pass that instead.
-fn absolute_script_path(project_root: &Path) -> Option<PathBuf> {
-    project_root.parent().map(|sibling| {
-        sibling
-            .join("modernization")
-            .join("scripts")
-            .join("build-manifests.mjs")
-    })
+/// Never derive a program to execute from the selected data folder. Dev
+/// builds trust this checkout, installed builds can ship a companion tool
+/// next to the executable. The packaged player does not start a watcher.
+fn manifest_script_from(tool_root: &Path) -> PathBuf {
+    tool_root.join("modernization").join("scripts").join("build-manifests.mjs")
+}
+
+fn trusted_manifest_script() -> Result<PathBuf, String> {
+    #[cfg(debug_assertions)]
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).map(Path::to_path_buf);
+    #[cfg(not(debug_assertions))]
+    let base = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
+    base.map(|dir| manifest_script_from(&dir))
+        .ok_or_else(|| "找不到口上热更新工具".to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    //! Phase 3 audit P3 — script path derivation tests.
-    //!
-    //! `absolute_script_path` is the bridge between a user-picked project
-    //! root and the node subprocess that rebuilds manifests. A wrong
-    //! derivation silently breaks hot-reload — the watcher would emit
-    //! "rebuilt" but the subprocess would fail to find its script.
-    //!
-    //! Pre-audit: 0 Rust tests. Post-audit: 3 tests pinning the happy
-    //! path, the dev-tree layout, and the no-parent edge case.
-
     use super::*;
 
     #[test]
-    fn resolves_dev_tree_layout() {
-        // The real dev layout: project root is
-        // `<repo>/eratw-sub-modding-main`, so the script lives at
-        // `<repo>/modernization/scripts/build-manifests.mjs`. We don't
-        // pin the full absolute path (CI runs on different paths);
-        // we pin the suffix.
-        let root = Path::new(
-            "/repo/eratw-sub-modding-main",
-        );
-        let script = absolute_script_path(root)
-            .expect("path with parent must derive a script path");
+    fn uses_only_the_application_tool_directory() {
+        let script = trusted_manifest_script().unwrap();
+        assert!(script.is_absolute());
         assert!(script.ends_with("modernization/scripts/build-manifests.mjs"));
+        #[cfg(debug_assertions)]
+        assert_eq!(script, manifest_script_from(
+            Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap()
+        ));
     }
 
     #[test]
-    fn resolves_windows_path() {
-        // The real Windows dev layout — the project root is
-        // `F:\...\aigame\eratw-sub-modding-main`, and the script
-        // is at `F:\...\aigame\modernization\scripts\build-manifests.mjs`.
-        let root = Path::new(
-            "F:\\mattest\\self-llm\\claude playground\\aigame\\eratw-sub-modding-main",
-        );
-        let script = absolute_script_path(root)
-            .expect("windows path with parent must derive a script path");
-        // The path's tail component is the platform-independent part.
-        let tail: PathBuf = ["modernization", "scripts", "build-manifests.mjs"]
-            .iter()
-            .collect();
-        assert!(script.ends_with(&tail));
-    }
-
-    #[test]
-    fn returns_none_for_filesystem_root() {
-        // A filesystem root has no parent. The function must return
-        // None so the caller can surface a clear error instead of
-        // spawning a subprocess with a wrong path.
-        #[cfg(unix)]
-        let root = Path::new("/");
-        #[cfg(windows)]
-        let root = Path::new("C:\\");
-        let script = absolute_script_path(root);
-        assert!(
-            script.is_none(),
-            "filesystem root has no parent; expected None"
-        );
+    fn project_caches_are_separate() {
+        use crate::game_state::project_root_hash;
+        assert_ne!(project_root_hash("A"), project_root_hash("B"));
     }
 }
 
-/// Actually spawn the node subprocess. Returns Ok if exit code is 0.
 async fn run_rebuild(app: &AppHandle, project_root: &Path) -> RebuildOutcome {
-    let script_path = match absolute_script_path(project_root) {
-        Some(p) => p.to_string_lossy().into_owned(),
-        None => {
-            return RebuildOutcome::Failed {
-                stderr_tail: format!(
-                    "cannot derive script path: project_root has no parent: {}",
-                    project_root.display()
-                ),
-                exit_code: None,
-            };
-        }
-    };
     let root_str = project_root.to_string_lossy().into_owned();
-
+    let script_path = match trusted_manifest_script() {
+        Ok(p) => p.to_string_lossy().into_owned(),
+        Err(stderr_tail) => return RebuildOutcome::Failed { stderr_tail, exit_code: None },
+    };
+    let out = match crate::manifest::watched_manifest_dir(app, &root_str) {
+        Ok(p) => p,
+        Err(stderr_tail) => return RebuildOutcome::Failed { stderr_tail, exit_code: None },
+    };
     let shell = app.shell();
-    // The capability scope gates these args. We pass them verbatim.
-    // The script path is an absolute path; the scope's first arg validator
-    // accepts anything matching `modernization[/\]scripts[/\]build-manifests.mjs`,
-    // which the absolute path's tail portion still matches.
     let cmd = shell
         .command("node")
+        .env("ERATW_DEV_MANIFEST_DIR", out)
         .args([&script_path, "--project-root", &root_str]);
 
     match cmd.output().await {

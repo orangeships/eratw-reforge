@@ -1,0 +1,13 @@
+{
+  "id": "bamboo",
+  "location": "迷いの竹林",
+  "displayName": "迷いの竹林",
+  "intro": "竹影婆娑，风过处沙沙作响。这片竹林深处尚无人居住。",
+  "exits": [
+    {
+      "commandNo": 10701,
+      "toLocation": "神社",
+      "label": "返回 神社"
+    }
+  ]
+}

@@ -35,17 +35,17 @@
  * **DEFERRED (documented; off in this slice):**
  *   - The COM332 handler owns the interactive picker and 说服 INPUT flow;
  *     this state module remains the deterministic alcohol calculation layer.
- *   - `PREVCOM == SELECTCOM` 反感=100 (no PREVCOM tracking).
  *   - 鬼 race (`CHECK_CHARA"鬼"`) — `isOni` returns false pending a race map;
  *     鬼杀酒's ×3 / TASTE=30 鬼 arms are structural-but-inert. 神霊/調合知識/
  *     薬毒耐性/体型/幼児 TALENT arms ARE faithful (plain TALENT reads).
- *   - `TFLAG:信頼度管理` consumer, `M_TFLAG:时间因子类型` — set-but-unconsumed.
+ *   - `M_TFLAG:时间因子类型` remains a DLC concern.
  *   - The ~44 un-encoded `@酒データ{N}` terminals (same pattern; full import
  *     deferred). `酒造` brewing minigame, 醸造数/変化先, MAGIC_DLC arms.
  *   - `IS_DATING_WITH_PLAYER` / `AT_HOME` / `BATHCHECK` execCheck gates — no
  *     dating/ROOMDATA layer; documented in the handler.
  */
 
+import { allowOriginalEffects } from "./original-effects.js";
 import type { CharaSlot, GameState } from "./game-state.js";
 import {
   ABL_ID,
@@ -54,9 +54,9 @@ import {
   SOURCE_ID,
   TCVAR_ID,
   TALENT_ID,
-  recoverBase,
-  times,
-} from "./settlement.js";
+} from "./settlement-ids.js";
+import { times } from "./settlement-math.js";
+import { recoverBase } from "./base-recovery.js";
 import { kigenChange } from "./dish.js";
 import { TFLAG_ID, getTflag, setTflag } from "./tflag.js";
 
@@ -304,6 +304,20 @@ export function isAlcohol(itemId: number): boolean {
 /** `ALC_NAME` — the alcohol's display name (ITEMNAME). */
 export function alcoholName(itemId: number): string {
   return ALCOHOL[itemId]?.name ?? "";
+}
+
+/** ITEMPRICE for every drinkable alcohol, from CSV/Item.csv. */
+const ALCOHOL_PRICE: Readonly<Record<number, number>> = {
+  51: 3000, 52: 10000, 53: 15000, 54: 10000, 55: 15000, 56: 500, 58: 15000, 59: 20000,
+  513: 25000, 560: 18000, 561: 10000, 562: 11000, 563: 35000, 564: 30000, 565: 50000,
+  566: 80000, 567: 11000, 568: 50000, 569: 15000, 570: 50000, 571: 30000, 572: 80000,
+  573: 300000, 574: 10000, 575: 30000, 577: 20000, 578: 20000, 579: 25000, 580: 60000,
+  581: 18000, 582: 30000, 583: 30000, 584: 60000, 585: 100000, 586: 4000, 587: 10000,
+  588: 30000, 589: 12000, 590: 10000, 591: 18000, 592: 15000, 593: 10000,
+};
+
+export function alcoholPrice(itemId: number): number | undefined {
+  return ALCOHOL_PRICE[itemId];
 }
 
 /** Return every drinkable alcohol currently available, in stable item order. */
@@ -601,7 +615,9 @@ export function computeDrinkSources(
   // 味補正 = ALCOHOL_TASTE (ERB 159-170). 下戸 who has been persuaded still
   // gets the upstream small-sip correction; the counter value is read after
   // the persuasion success increment from COM332.
-  let taste = alcoholTaste(state, charaNum, itemId);
+  const original = allowOriginalEffects(state);
+  const rawTaste = alcoholTaste(state, charaNum, itemId);
+  let taste = rawTaste;
   if (talent(slot, TALENT_ID.酒耐性) === -2 && taste < 15) {
     const wontDrink = slot.state.CFLAG[CFLAG_ID.不會喝酒] ?? 0;
     if (wontDrink < 3) taste = Math.trunc(taste / 2);
@@ -614,7 +630,9 @@ export function computeDrinkSources(
   judou = Math.trunc((judou * taste) / 10);
 
   // TFLAG:信頼度管理 = taste/10 (ERB 177).
-  let trust = Math.trunc(taste / 10);
+  // COM332:172-186 only scales SOURCE for a small sip. Trust uses the full flavour.
+  const opinion = original ? rawTaste : taste;
+  let trust = Math.trunc(opinion / 10);
   let favorBias = 0;
 
   // taste<10 arm (ERB 179-185): 下戸 (酒耐性==-2) → 不會喝酒--, 好感度减少=1,
@@ -622,7 +640,7 @@ export function computeDrinkSources(
   //   non-下戸 drinker with taste<10 (e.g. 鬼杀酒 TASTE=5) only the flavor
   //   text fires — no counter change. We model the 下戸 sub-arm faithfully
   //   (it is reachable if a -2 chara ever reaches here via future 说服).
-  if (taste < 10) {
+  if (opinion < 10) {
     if (talent(slot, TALENT_ID.酒耐性) === -2) {
       const w = slot.state.CFLAG[CFLAG_ID.不會喝酒] ?? 0;
       slot.state.CFLAG[CFLAG_ID.不會喝酒] = w - 1;
@@ -630,15 +648,16 @@ export function computeDrinkSources(
       trust = -1;
       favorBias = 1; // TFLAG:好感度减少 → applySourceCheck favorBias
     }
-  } else if (taste >= 15) {
+  } else if (opinion >= 15) {
     // taste>=15 arm (ERB 186-206): 不會喝酒<5 → ++, KIGEN_CHANGE(40,1).
     //   (513 一夜奇稻田 special text — flavor only, no mechanical difference.)
     const w = slot.state.CFLAG[CFLAG_ID.不會喝酒] ?? 0;
     if (w < 5) slot.state.CFLAG[CFLAG_ID.不會喝酒] = w + 1;
-    kigenChange(slot, 40, 1, rng);
+    kigenChange(slot, 40, 1, rng, state);
   }
 
   const sources: Record<number, number> = {};
+  if (original && state.turnContext?.prevCom === 332) sources[SOURCE_ID.反感] = 100;
   if (karaku) sources[SOURCE_ID.歓楽] = karaku;
   if (judou) sources[SOURCE_ID.受動] = judou;
   if (seifuku) sources[SOURCE_ID.征服] = seifuku;

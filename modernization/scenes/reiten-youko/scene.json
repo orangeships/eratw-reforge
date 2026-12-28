@@ -1,0 +1,18 @@
+{
+  "id": "reiten-youko",
+  "location": "命蓮寺:響子私室",
+  "displayName": "命蓮寺 響子私室",
+  "intro": "響子的私室，樂器聲時不時傳來。",
+  "exits": [
+    {
+      "commandNo": 11100,
+      "toLocation": "命蓮寺:廊下(別館)",
+      "label": "前往 廊下(別館)"
+    },
+    {
+      "commandNo": 11101,
+      "toLocation": "命蓮寺:鵺私室",
+      "label": "前往 鵺私室"
+    }
+  ]
+}

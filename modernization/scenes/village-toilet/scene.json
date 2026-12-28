@@ -1,0 +1,13 @@
+{
+  "id": "village-toilet",
+  "location": "人間之里:公用廁所",
+  "displayName": "人間之里 公用廁所",
+  "intro": "村里的公共厕所，还算整洁。",
+  "exits": [
+    {
+      "commandNo": 12102,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    }
+  ]
+}

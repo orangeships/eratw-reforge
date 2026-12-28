@@ -1,0 +1,14 @@
+{
+  "$comment": [
+    "外部立绘包清单。放在 user-assets/packs/ 下,图片放 user-assets/sheets/。",
+    "key 可以是数字角色号(字符串)或 'role:<名字>'(作者添加的居民)。",
+    "role: 形式的好处:老存档里角色槽位号会变,稳定 role 键不会被收养/迁移弄丢立绘。",
+    "rect 省略时按整张图处理(工具自己读图片尺寸),单张立绘不需要填任何数字。",
+    "variants / commands 都可以省略;填了就额外提供表情表 / 命令姿势图。"
+  ],
+  "key": "role:kourindou-shopkeeper",
+  "sprite": "立絵_服_通常_霖之助",
+  "standing": {
+    "clothed": { "image": "kourindou-shopkeeper.png" }
+  }
+}

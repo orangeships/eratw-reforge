@@ -28,6 +28,8 @@ export interface FinalizeElapsedActionOptions {
 export interface FinalizeElapsedActionResult {
   state: GameState;
   events: ObservationEvent[];
+  scheduleStart: number;
+  scheduleCount: number;
   transitions: DomainTransition[];
 }
 
@@ -98,6 +100,8 @@ export function finalizeElapsedAction(
   return {
     state: postState,
     events: [...umbrellaEvents, ...scheduleEvents, ...collapseEvents],
+    scheduleStart: umbrellaEvents.length,
+    scheduleCount: scheduleEvents.length,
     transitions: detectDomainTransitions(beforePost, postState),
   };
 }

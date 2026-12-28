@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-terrace-genmukan",
+  "location": "夢幻館:露台",
+  "displayName": "夢幻館 露台",
+  "intro": "幽香室外的露台，与花田遥遥相望。",
+  "exits": [
+    {
+      "commandNo": 14155,
+      "toLocation": "夢幻館:幽香私室",
+      "label": "前往 幽香私室"
+    }
+  ]
+}

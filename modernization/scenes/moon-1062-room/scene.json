@@ -1,0 +1,13 @@
+{
+  "id": "moon-1062-room",
+  "location": "纯狐邸:廚房",
+  "displayName": "纯狐邸 廚房",
+  "intro": "纯狐邸:廚房。",
+  "exits": [
+    {
+      "commandNo": 100104,
+      "toLocation": "纯狐邸:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

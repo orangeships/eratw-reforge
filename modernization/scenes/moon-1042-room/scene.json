@@ -1,0 +1,13 @@
+{
+  "id": "moon-1042-room",
+  "location": "绵月亭:依姫私室",
+  "displayName": "绵月亭 依姫私室",
+  "intro": "绵月亭:依姫私室。",
+  "exits": [
+    {
+      "commandNo": 100080,
+      "toLocation": "绵月亭:二階回廊",
+      "label": "前往 二階回廊"
+    }
+  ]
+}

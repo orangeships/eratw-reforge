@@ -1,0 +1,38 @@
+{
+  "id": "reiten-reitohiroba",
+  "location": "霊廟:霊廟広場",
+  "displayName": "霊廟 霊廟広場",
+  "intro": "神霊廟的中心廣場，四通八達，通往各個房間。",
+  "exits": [
+    {
+      "commandNo": 11070,
+      "toLocation": "霊廟:霊廟大門",
+      "label": "前往 霊廟大門"
+    },
+    {
+      "commandNo": 11073,
+      "toLocation": "霊廟:道場",
+      "label": "前往 道場"
+    },
+    {
+      "commandNo": 11075,
+      "toLocation": "霊廟:湯殿",
+      "label": "前往 湯殿"
+    },
+    {
+      "commandNo": 11077,
+      "toLocation": "霊廟:蔵",
+      "label": "前往 蔵"
+    },
+    {
+      "commandNo": 11079,
+      "toLocation": "霊廟:鐘楼",
+      "label": "前往 鐘楼"
+    },
+    {
+      "commandNo": 11081,
+      "toLocation": "霊廟:邪仙楼",
+      "label": "前往 邪仙楼"
+    }
+  ]
+}

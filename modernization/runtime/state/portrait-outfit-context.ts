@@ -6,8 +6,11 @@ import {
   TCVAR_ID,
   TEQUIP_ID,
 } from "./settlement.js";
-import { readTequip } from "./tequip.js";
-import { portraitKindOf } from "./portrait-kind.js";
+import { banquetOutfit } from "../world/banquet-outfit.js";
+import { readTequip, readTequipOptional } from "./tequip.js";
+import { clothingExposure } from "./clothing-write.js";
+import { getTflag, TFLAG_ID } from "./tflag.js";
+import { portraitKindOf, type PortraitKind } from "./portrait-kind.js";
 import { portraitVariantOf } from "./portrait-variant.js";
 import { festivalNow } from "../world/calendar.js";
 import { timeZoneOf } from "../world/time-of-day.js";
@@ -175,30 +178,33 @@ function sleepingCheckOf(state: GameState, charaNum: number, chara: CharaSlot | 
  * SIF BATHROOM(CFLAG:CHARA:現在位置) && !TFLAG:泡風呂 → 1
  * 否则 0
  * ```
- * 前两条只依赖 `TEQUIP:0/1`（`clothing-write.ts:163 recomputeExposure` 维护），
- * 可以照抄。第三条依赖逐字符的浴室设施表，未接入 → false（少图）。
- *
- * 注意别用 `isNaked()` 顶替：那是「所有衣服都脱了」，语义比 CHECK_NUDE 宽，
- * 两者判定集合不同（例如顔絵模式下 CHECK_NUDE 允许下半身仍穿着）。
- *
- * ⚠️ **也别用 `describeClothing().naked` 顶替** —— 那个要求上下衣 + 两种内衣
- * **全空**，而 CHECK_NUDE **根本不看内衣**。「只穿内衣、其它全裸」时两者
- * 结论相反。渲染层过去用的是 `describeClothing().naked`（`HSessionView`），
- * 那个偏差**在换装之前就存在**；本函数导出后，底图与换装用同一个判断。
+ * 初始角色和导入档可能缺少一个或两个着衣标记。只补算缺失位，
+ * 明确写入的 0 仍然有效。不可在渲染过程中回写角色。
  */
-export function checkNude(state: GameState, charaNum: number): boolean {
+export function checkNude(state: GameState, charaNum: number, kind = portraitKindOf(state)): boolean {
   const chara = charaNum === 0 ? state.master : state.charas[charaNum];
-  return checkNudeOf(state, chara);
+  return checkNudeOf(state, portraitClothingSlot(chara), kind);
 }
 
-function checkNudeOf(state: GameState, chara: CharaSlot | undefined): boolean {
+function portraitClothingSlot(chara: CharaSlot | undefined): CharaSlot | undefined {
+  if (!chara) return undefined;
+  const lower = readTequipOptional(chara, TEQUIP_ID.下半身着衣状況);
+  const upper = readTequipOptional(chara, TEQUIP_ID.上半身着衣状況);
+  if (lower !== undefined && upper !== undefined) return chara;
+  const derived = clothingExposure(chara);
+  return { ...chara, state: { ...chara.state, TEQUIP: {
+    ...chara.state.TEQUIP,
+    [TEQUIP_ID.下半身着衣状況]: lower ?? derived.lower,
+    [TEQUIP_ID.上半身着衣状況]: upper ?? derived.upper,
+  } } };
+}
+
+function checkNudeOf(state: GameState, chara: CharaSlot | undefined, kind: PortraitKind): boolean {
   if (!chara) return false;
-  const face = portraitKindOf(state) === "face";
   const upperOff = readTequip(chara, TEQUIP_ID.上半身着衣状況) === 0;
   const lowerOff = readTequip(chara, TEQUIP_ID.下半身着衣状況) === 0;
-  if (face && upperOff) return true;
-  if (!face && upperOff && lowerOff) return true;
-  return false;
+  if (upperOff && (kind === "face" || lowerOff)) return true;
+  return inHome(chara.location) && bathCheck(state, chara.location) && !getTflag(state, TFLAG_ID.泡風呂);
 }
 
 /**
@@ -214,7 +220,7 @@ function checkNudeOf(state: GameState, chara: CharaSlot | undefined): boolean {
  * 补上它会让「穿裙子的裸体角色」裸露度变化，换一批立绘 —— 与上游不一致。
  * **这里刻意保留这个 bug。**
  */
-function nudityCheckOf(chara: CharaSlot | undefined): number {
+export function nudityCheckOf(chara: CharaSlot | undefined): number {
   if (!chara) return 0;
   const at = (slot: number): boolean => (chara.state.EQUIP[slot] ?? 0) > 0;
   const S = EQUIP_SLOT;
@@ -268,7 +274,7 @@ function isBunnyOf(clothesSet: number): boolean {
  * 极少数状态，落回第 4 支 = 少一条图。**绝不能拿一个「随便的套装」兜底** ——
  * 那会让角色穿错衣服。
  */
-function currentClothesSetOf(chara: CharaSlot | undefined): number {
+export function currentClothesSetOf(chara: CharaSlot | undefined): number {
   if (!chara) return 0;
   // 支 1：TCVAR:911 EVENT_CLOTHING_SET
   const eventSet = chara.state.TCVAR[TCVAR_ID.EVENT_CLOTHING_SET] ?? 0;
@@ -276,6 +282,10 @@ function currentClothesSetOf(chara: CharaSlot | undefined): number {
   // 支 2：CFLAG:656 衣装一時変更 ∈ [1, 99]
   const temp = chara.state.CFLAG[CFLAG_ID.衣装一時変更] ?? 0;
   if (temp >= 1 && temp <= 99) return temp;
+  // 宴会服决定: temporary portrait projection only. A selected costume
+  // keeps precedence and no equipment or saved outfit is overwritten.
+  const formal = banquetOutfit(chara);
+  if (formal) return formal.id;
   // 支 3 未实现（见上方说明）→ 直接落支 4
   return chara.state.CFLAG[CFLAG_ID.基本服装SET] ?? 0;
 }
@@ -406,11 +416,13 @@ function shirahuOf(state: GameState, chara: CharaSlot | undefined): number {
  * `CHARA_HOLIDAY(ARG, ARG:1=0)` —— `MOVEMENTS/JOB_仕事内容.ERB:9-21`。
  * 0 = 工作日，1 = 休息日。
  */
-function charaHolidayOf(
+export function charaHolidayOf(
   chara: CharaSlot | undefined,
   minutesNow: number,
+  scheduleOnly = false,
 ): boolean {
   if (!chara) return true; // 无角色 → 当休息日（fail-closed 的安全侧）
+  if (scheduleOnly) return chara.state.TCVAR[TCVAR_ID.工作開始] === -1;
   if ((chara.state.BASE[BASE_ID.工作量] ?? 0) <= 0) return true;
   const end = chara.state.TCVAR[TCVAR_ID.工作結束] ?? 0;
   if (end > 0 && minutesNow > end) return true;
@@ -472,27 +484,21 @@ function bathrobeSwitchOf(state: GameState): boolean {
 /**
  * 装配一个角色当前帧的换装判定上下文。
  *
- * `charaNum` 传的是**实际画的是谁**（变身时是变身后的角色），与上游
- * `VIS_C` 一致。
+ * 角色状态来自当事人，立绘种类和包号可以由预览或固定头像指定。
+ * 变身时资源与换装规则表由表现层按 VIS_C 选取。
  */
 export function buildOutfitContext(
   state: GameState,
   charaNum: number,
+  kind = portraitKindOf(state),
+  variant = portraitVariantOf(state, charaNum),
 ): OutfitContext {
-  const chara = charaNum === 0 ? state.master : state.charas[charaNum];
+  const chara = portraitClothingSlot(charaNum === 0 ? state.master : state.charas[charaNum]);
   const clothesSet = currentClothesSetOf(chara);
-  const kind = portraitKindOf(state);
   const cflag: Record<number, number> = { ...(chara?.state.CFLAG ?? {}) };
   // 替换包 id 走专用字段 `variant`，同时也放进 cflag 让
   // `CFLAG:CHARA:差し替え適用` 形态的规则也能读到。
-  const variant = portraitVariantOf(state, charaNum);
-  if (variant !== 0) cflag[CFLAG_ID.差し替え適用] = variant;
-
-  const ctl: Record<string, number> = {};
-  if (state.flagStore[FLAG_ID.立絵種類] !== undefined) {
-    ctl["立絵種類"] = state.flagStore[FLAG_ID.立絵種類]!;
-    ctl["立ち絵種類"] = state.flagStore[FLAG_ID.立絵種類]!;
-  }
+  cflag[CFLAG_ID.差し替え適用] = variant;
 
   return {
     charaNum,
@@ -501,7 +507,7 @@ export function buildOutfitContext(
     // 抽取器只保留最后一个候选（实测当前数据全是单候选），所以等价于相等。
     groupMatch: (value, group) => value === group,
     portraitKindFace: kind === "face",
-    checkNude: checkNudeOf(state, chara),
+    checkNude: checkNudeOf(state, chara, kind),
     clothesSet,
     nudityCheck: nudityCheckOf(chara),
     checkClo: checkCloOf(chara, clothesSet),
@@ -513,7 +519,7 @@ export function buildOutfitContext(
     tcvar: tcvarLookup(chara),
     day: dayArray(state),
     time: timeArray(state),
-    flag: flagLookup(state),
+    flag: kind === portraitKindOf(state) ? flagLookup(state) : { ...flagLookup(state), [FLAG_ID.立絵種類]: kind === "face" ? 1 : 0 },
     cflag,
     masterCflag: { ...(state.master.state.CFLAG ?? {}) },
     talent: talentLookup(chara),

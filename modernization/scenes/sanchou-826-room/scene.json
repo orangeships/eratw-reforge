@@ -1,0 +1,33 @@
+{
+  "id": "sanchou-826-room",
+  "location": "守矢神社:廊下",
+  "displayName": "守矢神社 廊下",
+  "intro": "守矢神社:廊下。",
+  "exits": [
+    {
+      "commandNo": 80082,
+      "toLocation": "守矢神社:本殿",
+      "label": "前往 本殿"
+    },
+    {
+      "commandNo": 80083,
+      "toLocation": "守矢神社:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 80084,
+      "toLocation": "守矢神社:居間",
+      "label": "前往 居間"
+    },
+    {
+      "commandNo": 80085,
+      "toLocation": "守矢神社:早苗私室",
+      "label": "前往 早苗私室"
+    },
+    {
+      "commandNo": 80086,
+      "toLocation": "守矢神社:土間",
+      "label": "前往 土間"
+    }
+  ]
+}

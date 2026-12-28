@@ -1,0 +1,23 @@
+{
+  "id": "tikurin-genmukan-garden",
+  "location": "夢幻館:庭",
+  "displayName": "夢幻館 庭",
+  "intro": "梦幻馆的庭院，与太阳花田相连。",
+  "exits": [
+    {
+      "commandNo": 14164,
+      "toLocation": "夢幻館:玄関",
+      "label": "前往 玄関"
+    },
+    {
+      "commandNo": 14165,
+      "toLocation": "迷途竹林:太陽花田",
+      "label": "前往 太陽花田"
+    },
+    {
+      "commandNo": 14166,
+      "toLocation": "夢幻館:陽台",
+      "label": "前往 陽台"
+    }
+  ]
+}

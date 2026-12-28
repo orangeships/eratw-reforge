@@ -1,0 +1,23 @@
+{
+  "id": "chitei-926-room",
+  "location": "地灵殿:中庭",
+  "displayName": "地灵殿 中庭",
+  "intro": "地灵殿:中庭。",
+  "exits": [
+    {
+      "commandNo": 90050,
+      "toLocation": "地灵殿:一階廊下",
+      "label": "前往 一階廊下"
+    },
+    {
+      "commandNo": 90051,
+      "toLocation": "地灵殿:食堂",
+      "label": "前往 食堂"
+    },
+    {
+      "commandNo": 90052,
+      "toLocation": "旧地狱:灼熱地獄跡",
+      "label": "前往 灼熱地獄跡"
+    }
+  ]
+}

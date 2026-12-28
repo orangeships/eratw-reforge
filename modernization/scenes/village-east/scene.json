@@ -1,0 +1,58 @@
+{
+  "id": "village-east",
+  "location": "人間之里:東大街",
+  "displayName": "人間之里 東大街",
+  "intro": "东大街两旁排着甜品店与寺子屋，孩子们的笑声不断。",
+  "exits": [
+    {
+      "commandNo": 12006,
+      "toLocation": "人間之里:中央広場",
+      "label": "前往 中央広場"
+    },
+    {
+      "commandNo": 12024,
+      "toLocation": "人間之里:南大街",
+      "label": "前往 南大街"
+    },
+    {
+      "commandNo": 12035,
+      "toLocation": "人間之里:北大街",
+      "label": "前往 北大街"
+    },
+    {
+      "commandNo": 12037,
+      "toLocation": "人間之里:鈴奈庵",
+      "label": "前往 鈴奈庵"
+    },
+    {
+      "commandNo": 12039,
+      "toLocation": "人間之里:甜品店",
+      "label": "前往 甜品店"
+    },
+    {
+      "commandNo": 12041,
+      "toLocation": "人間之里:集会所",
+      "label": "前往 集会所"
+    },
+    {
+      "commandNo": 12043,
+      "toLocation": "人間之里:寺子屋",
+      "label": "前往 寺子屋"
+    },
+    {
+      "commandNo": 12045,
+      "toLocation": "人間之里:銭湯",
+      "label": "前往 銭湯"
+    },
+    {
+      "commandNo": 12047,
+      "toLocation": "人間之里:慧音宅",
+      "label": "前往 慧音宅"
+    },
+    {
+      "commandNo": 12049,
+      "toLocation": "人間之里:八百屋",
+      "label": "前往 八百屋"
+    }
+  ]
+}

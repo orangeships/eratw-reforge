@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { GameState } from "../../../modernization/runtime/state/index.js";
 import { NARRATIVE_PLAYER_INTENT_MAX_LENGTH } from "../../../modernization/runtime/story/types.js";
-import { unavailableNarrativeIntentCharacters } from "../../../modernization/runtime/story/director.js";
 import { useGameStateStore } from "../state/game-state-store.js";
 import { useAiStore } from "./store.js";
 import NarrativeStatusPanel from "./NarrativeStatusPanel.js";
@@ -27,7 +26,6 @@ export default function ManualNarrativePanel({
   const directorStatus = useGameStateStore(s => s.narrativeDirectorStatus);
   const settings = useAiStore(s => s.settings);
   const busy = triggering || directorStatus !== null;
-  const unavailableNames = unavailableNarrativeIntentCharacters(state, playerIntent);
   const enabled = settings.enabled && settings.narrativeEnabled && settings.apiKey.trim().length > 0
     && state.agentRuntime?.settings.masterEnabled === true;
 
@@ -38,7 +36,7 @@ export default function ManualNarrativePanel({
       const intent = playerIntent.trim();
       const success = await onTriggerNarrative(intent || undefined);
       if (success) {
-        setResult("候选故事方向已生成（这一步不会创建剧情事件）。请在下方选择方向，继续生成开场与剧情结构；实际结果以下方状态为准。");
+        setResult("挑一个开头，故事才会正式开始。");
       } else {
         const latest = useAiStore.getState().debugEntries.find(entry => entry.feature === "narrative-director");
         setResult(`本次未生成候选方向：${latest?.error ?? latest?.skipReason ?? "请求未提交，请查看下方组件状态与请求记录。"}`);
@@ -53,13 +51,12 @@ export default function ManualNarrativePanel({
   return (
     <div className="manual-narrative" data-testid="manual-narrative-panel">
       <p className="morning-menu__message">
-        手动触发 L3 叙事导演。你可以输入想要构建的故事意图，AI 会根据你的想法和当前情况生成叙事事件。
-        如果不输入意图，AI 会自行拟定候选方向供你选择。
+        想和谁在什么地方做点什么？写下一句话，或留空看看大家今天在忙什么。
       </p>
       <p className="morning-menu__note">当前地点：{state.master.location}</p>
 
       <label>
-        <span className="manual-narrative__label">你的故事意图（可选）</span>
+        <span className="manual-narrative__label">故事的开头（可选）</span>
         <textarea
           data-testid="manual-narrative-intent"
           className="manual-narrative__textarea"
@@ -74,13 +71,8 @@ export default function ManualNarrativePanel({
         <span id="manual-narrative-intent-count" className="morning-menu__note">{playerIntent.length} / {NARRATIVE_PLAYER_INTENT_MAX_LENGTH} 字符</span>
       </label>
 
-      {unavailableNames.length > 0 && <p className="morning-menu__note" role="status">
-        输入提到的 {unavailableNames.join("、")} 不在当前活跃角色名单中，不能参与本幕。若是核心角色，请先调整角色名单；候选不能用其他人替代这段互动。
-      </p>}
-
       <p className="morning-menu__note">
-        流程：生成候选方向 → 你选择方向 → 生成开场 → 生成剧情结构 → 校验并创建事件。
-        空白意图时 AI 会拟定候选方向，仍需你选择。结果与错误会显示在下方，无需先起床。
+        先挑一个感兴趣的开头，再决定要不要去赴约。
       </p>
 
       {result && (
@@ -100,7 +92,7 @@ export default function ManualNarrativePanel({
           disabled={busy || !enabled}
           onClick={handleTrigger}
         >
-          {triggering ? "正在生成候选方向…" : "生成故事候选方向"}
+          {triggering ? "正在构思…" : "看看有哪些故事"}
         </button>
         <button
           type="button"

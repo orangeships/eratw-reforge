@@ -224,7 +224,7 @@ export function evictFromPrivateRoom(
 
   const evicted: string[] = [];
   for (const guest of guests) {
-    if (relationOf(owner.charaNum, guest.charaNum) > 100) continue;
+    if (relationOf(owner.charaNum, guest.charaNum, state) > 100) continue;
     setSlotLocation(guest, dest);
     guest.state.TCVAR[TCVAR_ID.なるべく動かない] = 1;
     evicted.push(guest.callName ?? `#${guest.charaNum}`);

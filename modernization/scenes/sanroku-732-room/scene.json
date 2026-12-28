@@ -1,0 +1,18 @@
+{
+  "id": "sanroku-732-room",
+  "location": "妖怪之山・山麓:通向山頂的路",
+  "displayName": "妖怪之山・山麓 通向山頂的路",
+  "intro": "妖怪之山・山麓:通向山頂的路。",
+  "exits": [
+    {
+      "commandNo": 70030,
+      "toLocation": "妖怪之山・山麓:休憩所",
+      "label": "前往 休憩所"
+    },
+    {
+      "commandNo": 70031,
+      "toLocation": "妖怪之山・山麓:間欠泉地下中樞",
+      "label": "前往 間欠泉地下中樞"
+    }
+  ]
+}

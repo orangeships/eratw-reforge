@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-cellar",
+  "location": "紅魔館:倉庫",
+  "displayName": "紅魔館 倉庫",
+  "intro": "地下室的仓库，存放着酒类和其他物资。",
+  "exits": [
+    {
+      "commandNo": 13065,
+      "toLocation": "紅魔館:地下走廊",
+      "label": "前往 地下走廊"
+    }
+  ]
+}

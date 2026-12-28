@@ -1,0 +1,10 @@
+{
+  "id": "shrine-ruined-hut",
+  "location": "神社:破舊小屋",
+  "displayName": "博麗神社 破舊小屋",
+  "intro": "境内角落的破旧小屋，勉强能住人，附有简陋的厨房与床铺。",
+  "exits": [
+    { "commandNo": 10798, "toLocation": "神社:境内", "label": "返回 境内" }
+  ],
+  "backgroundImage": "scenes/shrine-ruined-hut.webp"
+}

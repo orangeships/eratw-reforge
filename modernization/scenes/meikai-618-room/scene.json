@@ -1,0 +1,13 @@
+{
+  "id": "meikai-618-room",
+  "location": "是非曲直厅:空的部屋",
+  "displayName": "是非曲直厅 空的部屋",
+  "intro": "是非曲直厅:空的部屋。",
+  "exits": [
+    {
+      "commandNo": 60042,
+      "toLocation": "是非曲直厅:是非曲直庁廊下",
+      "label": "前往 是非曲直庁廊下"
+    }
+  ]
+}

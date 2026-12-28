@@ -1,0 +1,13 @@
+{
+  "id": "tikurin-eientei-2f-empty",
+  "location": "永遠亭:二階空的部屋",
+  "displayName": "永遠亭 二階空的部屋",
+  "intro": "二层的一间空房，已经收拾整齐。",
+  "exits": [
+    {
+      "commandNo": 14077,
+      "toLocation": "永遠亭:二階廊下",
+      "label": "前往 二階廊下"
+    }
+  ]
+}

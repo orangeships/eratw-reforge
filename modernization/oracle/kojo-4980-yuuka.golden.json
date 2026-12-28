@@ -1,0 +1,1451 @@
+{
+  "inputs": {
+    "version": "4.980",
+    "files": {
+      "Emuera_LazyLoadingV3.0_x64.exe": "0bc0e0145d5199ed211154ec16d21d04910d158693b1989188764f4f19c9e609",
+      "ERB/DIM.ERH": "041f6de9c52b4197a9ac25d2459f8abe9f7e8b546eff15a8cb645781fccb4eec",
+      "ERB/口上・メッセージ関連/KOJO_MESSAGE.ERB": "29bb79c342655812492a0c0dc5a111ea7d1de7eb72b660cb88a2ac27509b5c4e",
+      "ERB/口上・メッセージ関連/個人口上/068 Yuuka [幽香]/幽香南风天/M_KOJO_K68_2_COUNTER系.ERB": "a9a1d488577c5130bbf1b1d2c7b1e10bb0a0860e565f299246d5374cf0550792",
+      "ERB/口上・メッセージ関連/個人口上/068 Yuuka [幽香]/幽香南风天/M_KOJO_K68_2_CUSTOM_CHECKS.ERB": "41a50f9643bad699b8fcea76a6fa69254f92a9f7557ff04afe80846cc7c56586",
+      "ERB/口上・メッセージ関連/個人口上/068 Yuuka [幽香]/幽香南风天/M_KOJO_K68_2_New_Api.ERB": "e3617d86c542c62a667d7e58f5372da497e925ecf79f928fdaafb6a7afc91653",
+      "ERB/口上・メッセージ関連/個人口上/068 Yuuka [幽香]/幽香南风天/M_KOJO_K68_2_事件系.ERB": "66dcb35715520a38d682498d23530092511d819215d32d64dbf8f8009f1d6cf9",
+      "ERB/口上・メッセージ関連/個人口上/068 Yuuka [幽香]/幽香南风天/M_KOJO_K68_2_字符画.ERB": "8b7868b5f219861690ef90b8580d548605aee96e0a6f21e2cc30a036a840cea4",
+      "ERB/口上・メッセージ関連/個人口上/068 Yuuka [幽香]/幽香南风天/M_KOJO_K68_2_弾幕勝負.ERB": "9e4590fe0294a5ef3e211cac44dd109e96811539574a7a35d7aeba9db724c266",
+      "ERB/口上・メッセージ関連/個人口上/068 Yuuka [幽香]/幽香南风天/M_KOJO_K68_2_日常系指令.ERB": "fe1f59706839f8d04427a10bae350a01a62276f0535cd2b03bcb601dd7f469d3",
+      "ERB/口上・メッセージ関連/個人口上/068 Yuuka [幽香]/幽香南风天/M_KOJO_K68_2_重复事件.ERB": "76a58a66004300974a7ca96edb67b0758bfc4058b2c64879d5d26d7f4f85dcae"
+    },
+    "title": "de857b8880e1b0643033504e61358ebd68018789fe438ca860f05516a2d14053",
+    "nativeLogic": [
+      [
+        "1 || 0 && 0",
+        0
+      ],
+      [
+        "0 && 1 || 1",
+        1
+      ],
+      [
+        "1 || (0 && 0)",
+        1
+      ],
+      [
+        "(1 || 0) && 0",
+        0
+      ]
+    ],
+    "watch": [
+      1001,
+      1003,
+      1301,
+      1401,
+      1201,
+      1202,
+      1210,
+      1103,
+      2,
+      4
+    ]
+  },
+  "cases": [
+    {
+      "id": "met7",
+      "category": "EVENT",
+      "timing": 31,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        7,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3500,
+        750
+      ],
+      "after": [
+        8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3500,
+        750
+      ],
+      "screen": [
+        "00a163ce044c3c2675396d1207d72e3f5d385c34208069b3f4cb695e133668dc",
+        "9922b3647f3c73a38e63f05b48079503a4418352d22af913d7db527db2ccf5f9"
+      ],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "met5cap",
+      "category": "EVENT",
+      "timing": 31,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        5,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        3500,
+        750
+      ],
+      "after": [
+        5,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        3500,
+        750
+      ],
+      "screen": [
+        "00a163ce044c3c2675396d1207d72e3f5d385c34208069b3f4cb695e133668dc",
+        "9922b3647f3c73a38e63f05b48079503a4418352d22af913d7db527db2ccf5f9"
+      ],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "met10cap",
+      "category": "EVENT",
+      "timing": 31,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        3500,
+        750
+      ],
+      "after": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        3500,
+        750
+      ],
+      "screen": [
+        "00a163ce044c3c2675396d1207d72e3f5d385c34208069b3f4cb695e133668dc",
+        "9922b3647f3c73a38e63f05b48079503a4418352d22af913d7db527db2ccf5f9"
+      ],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "notmet7a",
+      "category": "EVENT",
+      "timing": 31,
+      "args": [
+        7,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        9,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        9,
+        0,
+        0,
+        7,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "00a163ce044c3c2675396d1207d72e3f5d385c34208069b3f4cb695e133668dc",
+        "9922b3647f3c73a38e63f05b48079503a4418352d22af913d7db527db2ccf5f9"
+      ],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "notmet7b",
+      "category": "EVENT",
+      "timing": 31,
+      "args": [
+        7,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        10,
+        0,
+        1,
+        7,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "00a163ce044c3c2675396d1207d72e3f5d385c34208069b3f4cb695e133668dc",
+        "9922b3647f3c73a38e63f05b48079503a4418352d22af913d7db527db2ccf5f9",
+        "96b40b0f5136000ec5e6792c5511f0499b1373f7e8173710754ddc61babff556",
+        "e070fe39a268671fbf86896db0c9532eb18e58097aa11bbeb207e4b7abc9b735"
+      ],
+      "prose": [
+        "96b40b0f5136000ec5e6792c5511f0499b1373f7e8173710754ddc61babff556",
+        "e070fe39a268671fbf86896db0c9532eb18e58097aa11bbeb207e4b7abc9b735"
+      ],
+      "menu": []
+    },
+    {
+      "id": "notmet6",
+      "category": "EVENT",
+      "timing": 31,
+      "args": [
+        6,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        10,
+        0,
+        0,
+        6,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "00a163ce044c3c2675396d1207d72e3f5d385c34208069b3f4cb695e133668dc",
+        "9922b3647f3c73a38e63f05b48079503a4418352d22af913d7db527db2ccf5f9"
+      ],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "spevent2yes",
+      "category": "SP_EVENT",
+      "timing": 2,
+      "args": [
+        1,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        7,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        8,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "0f3a7ce20998a3a3b6ea3b8a9bd7e5f44aa5cdae66f5ea62e3dd1c56e829e1e6",
+        "b8d7b8cf49bd58de8bffb09857b2c9704e6d4ed83d4cce481d891692102f3eaf",
+        "d67e08073b4c9275314ade5bf52d5cec4f7d8755c5b45230c4289d12a9a61600",
+        "298e33b6e952c45317115f4c83eff1957a77d7fdb4104621722e5cb821b72039",
+        "2464db007bb818ba3a453b4f22fb5185c823e058b422368ded87bc3fcfd80ffe",
+        "353fb066541b5132d7ba20080d6da0d8beb219bd8d877ebc2833ec2f0a86fcfb",
+        "298010c105262600f14ed147bad255fe12924b549e005d5a7e5dd23e6be6edea",
+        "483da10be8c609ad36fe50f6ea79db0a661076324ff5af9bc742798742264fbd",
+        "e89c092ea59ebb54c341e5da1b529512809c893ec70bc6f6f5dd5f6b30f8ed4b",
+        "ca4752a99f1577fcef381f61ea536324db7cf5589f69dc1ce7fa1ea0978f6fca",
+        "2b5ee49f4d498523d64ed27591cf20ea17a987d1b8604b2e122bce030229ec4f",
+        "81a437599a20e9eaf8c10178c7b930d1da4abfafb9ddb1dd4e17b9b670a82726",
+        "ee761a8c36386a8dcf71ffa56764bf19acebd604f72803ff85c85a3a1fe916ea",
+        "bcc362ec6a2b51bec913385bdba3a846c2b19bf84f70b7529a53d8755cdc32c6",
+        "12f17ec5c793b3e1a94429a616657385994b49ec53ea6d3371731dbd1ad0f204",
+        "c9b4c8d3a7dbf294c7a4521acab4faa6cc1646da8c4696a6c786beaa4bc63d6b"
+      ],
+      "prose": [
+        "0f3a7ce20998a3a3b6ea3b8a9bd7e5f44aa5cdae66f5ea62e3dd1c56e829e1e6",
+        "b8d7b8cf49bd58de8bffb09857b2c9704e6d4ed83d4cce481d891692102f3eaf",
+        "d67e08073b4c9275314ade5bf52d5cec4f7d8755c5b45230c4289d12a9a61600",
+        "298e33b6e952c45317115f4c83eff1957a77d7fdb4104621722e5cb821b72039",
+        "2464db007bb818ba3a453b4f22fb5185c823e058b422368ded87bc3fcfd80ffe",
+        "353fb066541b5132d7ba20080d6da0d8beb219bd8d877ebc2833ec2f0a86fcfb",
+        "298010c105262600f14ed147bad255fe12924b549e005d5a7e5dd23e6be6edea",
+        "483da10be8c609ad36fe50f6ea79db0a661076324ff5af9bc742798742264fbd",
+        "e89c092ea59ebb54c341e5da1b529512809c893ec70bc6f6f5dd5f6b30f8ed4b",
+        "ca4752a99f1577fcef381f61ea536324db7cf5589f69dc1ce7fa1ea0978f6fca",
+        "2b5ee49f4d498523d64ed27591cf20ea17a987d1b8604b2e122bce030229ec4f",
+        "81a437599a20e9eaf8c10178c7b930d1da4abfafb9ddb1dd4e17b9b670a82726",
+        "ee761a8c36386a8dcf71ffa56764bf19acebd604f72803ff85c85a3a1fe916ea",
+        "bcc362ec6a2b51bec913385bdba3a846c2b19bf84f70b7529a53d8755cdc32c6",
+        "12f17ec5c793b3e1a94429a616657385994b49ec53ea6d3371731dbd1ad0f204",
+        "c9b4c8d3a7dbf294c7a4521acab4faa6cc1646da8c4696a6c786beaa4bc63d6b"
+      ],
+      "menu": []
+    },
+    {
+      "id": "spevent2no",
+      "category": "SP_EVENT",
+      "timing": 2,
+      "args": [
+        2,
+        0
+      ],
+      "stringArgs": [],
+      "choice": 0,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        7,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0
+      ],
+      "screen": [
+        "71845b023fb4b85bfeee85f70e53133ff2028878b66f6bc5668385849ad07616",
+        "40cf6961a778a46bd1f3d83e870a65fd70a83d6dd5374c7615fa3258e43a9585",
+        "ee29a2dd6a338c5ee32256c8a7dc2033ebe023c4abe901ba21d067f9b60eaefa",
+        "87e88aef3c6aa0658de2251ce5ffdab6e7120e7bb7cd7fda036f11d9ff846391",
+        "04af8928991d3f86c732493776965b6100314ac699422a6189729e6a397670fc",
+        "057692353f3bbd427f1879d612f8c46ac133dee16628783d74d7ce1ec33c1b27",
+        "8b2da1aeb2f12947cba168b4bbe33c1b08114c24f8bbfa45d09f1aaf469d01ec",
+        "d9f955ed1e3d5c020f815605e199963f34ed9de03d89c07defdedd63ef914d7b",
+        "06022413094ca662d07966491bcd3ed0780f7c6649e0f9c208c6ccb6e652f6cf",
+        "7f52c0025d23ba327ccdf7a30c77ab6ccaac51fe11305af5f3acee284dbcff2f",
+        "8004dfdff04fafae0598c7ef51fe33b80252a4d1a9f809b65e1b37e5eeb2a618",
+        "a6e5b3c01057095b19c3fdb0b042defa89e0ca08f008bdb8a304bafb727f5c95",
+        "66d848141f643db241ba5fd3a0ea4ee2bcc7f40f5826672d94b9ec5e795743dc",
+        "d53eeecda163cb522464baed4c537741edbe02c8b17ccb62ef8d675cfadea232",
+        "6fde73b679ad69967e1f21ae934affaa4711a05b3b1af180d83427b4057e603e",
+        "7a40ff79c4be0e906bfe079f9df01bb0f03f74243eb3c5cc2ff4c7ce5e3d9eac",
+        "0411e8f38c476392fc0de85d55f4ff36a02d193a6d770f5078faff988638098a"
+      ],
+      "prose": [
+        "71845b023fb4b85bfeee85f70e53133ff2028878b66f6bc5668385849ad07616",
+        "40cf6961a778a46bd1f3d83e870a65fd70a83d6dd5374c7615fa3258e43a9585",
+        "ee29a2dd6a338c5ee32256c8a7dc2033ebe023c4abe901ba21d067f9b60eaefa",
+        "87e88aef3c6aa0658de2251ce5ffdab6e7120e7bb7cd7fda036f11d9ff846391",
+        "04af8928991d3f86c732493776965b6100314ac699422a6189729e6a397670fc",
+        "d9f955ed1e3d5c020f815605e199963f34ed9de03d89c07defdedd63ef914d7b",
+        "06022413094ca662d07966491bcd3ed0780f7c6649e0f9c208c6ccb6e652f6cf",
+        "7f52c0025d23ba327ccdf7a30c77ab6ccaac51fe11305af5f3acee284dbcff2f",
+        "8004dfdff04fafae0598c7ef51fe33b80252a4d1a9f809b65e1b37e5eeb2a618",
+        "a6e5b3c01057095b19c3fdb0b042defa89e0ca08f008bdb8a304bafb727f5c95",
+        "66d848141f643db241ba5fd3a0ea4ee2bcc7f40f5826672d94b9ec5e795743dc",
+        "d53eeecda163cb522464baed4c537741edbe02c8b17ccb62ef8d675cfadea232",
+        "6fde73b679ad69967e1f21ae934affaa4711a05b3b1af180d83427b4057e603e",
+        "7a40ff79c4be0e906bfe079f9df01bb0f03f74243eb3c5cc2ff4c7ce5e3d9eac",
+        "0411e8f38c476392fc0de85d55f4ff36a02d193a6d770f5078faff988638098a"
+      ],
+      "menu": [
+        {
+          "position": 5,
+          "value": 0,
+          "label": "ca4beff892d96d7da36c19d3e5c2466e0ab5ca6d956826da3b6c103de1a68872"
+        },
+        {
+          "position": 5,
+          "value": 1,
+          "label": "ace3643e31b5d4a8b972f9323728c3e70dca8b1f1a643e94d765b18ed519ee6a"
+        }
+      ]
+    },
+    {
+      "id": "talk0",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 5,
+      "before": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "talk5",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 10,
+      "before": [
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "talk10",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 0,
+      "before": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "4874ecdf04827afbd66d3b181f4ca9243e86a2d94d563b903a0546f44a3fc805",
+        "6b8ec7fad80af13e09f1114715b67a03b0e3e0e4495000ed5ee65a2439ba16d3",
+        "727e4b25c2a6ae98fdca3fc648d74c132420bafff9d1e23ae459d3a1e17432de",
+        "3d0ca6de1e51d7b536952ea78eb532d3ea62ca31dc44cc8498043ec51578a402",
+        "04d2d9823ef924c19d858f1abd980f39c6a965f305ced342b542e84d9d916042",
+        "f1bacddf051f1e60cebec177f3b9290300ad352c50dc6c3794d04b2f01c67df9",
+        "f03b8bcb21fc8002af1ae97013ab1bd01058a57175386a177a07f48d2f4344cf"
+      ],
+      "prose": [
+        "4874ecdf04827afbd66d3b181f4ca9243e86a2d94d563b903a0546f44a3fc805",
+        "6b8ec7fad80af13e09f1114715b67a03b0e3e0e4495000ed5ee65a2439ba16d3",
+        "727e4b25c2a6ae98fdca3fc648d74c132420bafff9d1e23ae459d3a1e17432de",
+        "3d0ca6de1e51d7b536952ea78eb532d3ea62ca31dc44cc8498043ec51578a402",
+        "04d2d9823ef924c19d858f1abd980f39c6a965f305ced342b542e84d9d916042",
+        "f1bacddf051f1e60cebec177f3b9290300ad352c50dc6c3794d04b2f01c67df9",
+        "f03b8bcb21fc8002af1ae97013ab1bd01058a57175386a177a07f48d2f4344cf"
+      ],
+      "menu": []
+    },
+    {
+      "id": "talk15",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 0,
+      "before": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "4874ecdf04827afbd66d3b181f4ca9243e86a2d94d563b903a0546f44a3fc805",
+        "6b8ec7fad80af13e09f1114715b67a03b0e3e0e4495000ed5ee65a2439ba16d3",
+        "727e4b25c2a6ae98fdca3fc648d74c132420bafff9d1e23ae459d3a1e17432de",
+        "3d0ca6de1e51d7b536952ea78eb532d3ea62ca31dc44cc8498043ec51578a402",
+        "04d2d9823ef924c19d858f1abd980f39c6a965f305ced342b542e84d9d916042",
+        "f1bacddf051f1e60cebec177f3b9290300ad352c50dc6c3794d04b2f01c67df9",
+        "f03b8bcb21fc8002af1ae97013ab1bd01058a57175386a177a07f48d2f4344cf"
+      ],
+      "prose": [
+        "4874ecdf04827afbd66d3b181f4ca9243e86a2d94d563b903a0546f44a3fc805",
+        "6b8ec7fad80af13e09f1114715b67a03b0e3e0e4495000ed5ee65a2439ba16d3",
+        "727e4b25c2a6ae98fdca3fc648d74c132420bafff9d1e23ae459d3a1e17432de",
+        "3d0ca6de1e51d7b536952ea78eb532d3ea62ca31dc44cc8498043ec51578a402",
+        "04d2d9823ef924c19d858f1abd980f39c6a965f305ced342b542e84d9d916042",
+        "f1bacddf051f1e60cebec177f3b9290300ad352c50dc6c3794d04b2f01c67df9",
+        "f03b8bcb21fc8002af1ae97013ab1bd01058a57175386a177a07f48d2f4344cf"
+      ],
+      "menu": []
+    },
+    {
+      "id": "talk20",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 0,
+      "before": [
+        20,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        20,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "4874ecdf04827afbd66d3b181f4ca9243e86a2d94d563b903a0546f44a3fc805",
+        "6b8ec7fad80af13e09f1114715b67a03b0e3e0e4495000ed5ee65a2439ba16d3",
+        "727e4b25c2a6ae98fdca3fc648d74c132420bafff9d1e23ae459d3a1e17432de",
+        "3d0ca6de1e51d7b536952ea78eb532d3ea62ca31dc44cc8498043ec51578a402",
+        "04d2d9823ef924c19d858f1abd980f39c6a965f305ced342b542e84d9d916042",
+        "f1bacddf051f1e60cebec177f3b9290300ad352c50dc6c3794d04b2f01c67df9",
+        "f03b8bcb21fc8002af1ae97013ab1bd01058a57175386a177a07f48d2f4344cf",
+        "530eee5c4bae9aa05a7361378d34cabab55f1f228f9279c6523fce6497e64de6",
+        "b4a2b40c89dfa45b27446a84834b02d93db0ae3de45d2d88b898a12f61ad7eb6",
+        "a745808b673bc3fc2d6205ec54590e43535a4c9acf0df09dfc6518302afd086c"
+      ],
+      "prose": [
+        "4874ecdf04827afbd66d3b181f4ca9243e86a2d94d563b903a0546f44a3fc805",
+        "6b8ec7fad80af13e09f1114715b67a03b0e3e0e4495000ed5ee65a2439ba16d3",
+        "727e4b25c2a6ae98fdca3fc648d74c132420bafff9d1e23ae459d3a1e17432de",
+        "3d0ca6de1e51d7b536952ea78eb532d3ea62ca31dc44cc8498043ec51578a402",
+        "04d2d9823ef924c19d858f1abd980f39c6a965f305ced342b542e84d9d916042",
+        "f1bacddf051f1e60cebec177f3b9290300ad352c50dc6c3794d04b2f01c67df9",
+        "f03b8bcb21fc8002af1ae97013ab1bd01058a57175386a177a07f48d2f4344cf",
+        "530eee5c4bae9aa05a7361378d34cabab55f1f228f9279c6523fce6497e64de6",
+        "b4a2b40c89dfa45b27446a84834b02d93db0ae3de45d2d88b898a12f61ad7eb6",
+        "a745808b673bc3fc2d6205ec54590e43535a4c9acf0df09dfc6518302afd086c"
+      ],
+      "menu": []
+    },
+    {
+      "id": "spno1",
+      "category": "SP_EVENT",
+      "timing": 2,
+      "args": [
+        2,
+        0
+      ],
+      "stringArgs": [],
+      "choice": 1,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        7,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        200,
+        100
+      ],
+      "screen": [
+        "71845b023fb4b85bfeee85f70e53133ff2028878b66f6bc5668385849ad07616",
+        "40cf6961a778a46bd1f3d83e870a65fd70a83d6dd5374c7615fa3258e43a9585",
+        "ee29a2dd6a338c5ee32256c8a7dc2033ebe023c4abe901ba21d067f9b60eaefa",
+        "87e88aef3c6aa0658de2251ce5ffdab6e7120e7bb7cd7fda036f11d9ff846391",
+        "04af8928991d3f86c732493776965b6100314ac699422a6189729e6a397670fc",
+        "057692353f3bbd427f1879d612f8c46ac133dee16628783d74d7ce1ec33c1b27",
+        "8b2da1aeb2f12947cba168b4bbe33c1b08114c24f8bbfa45d09f1aaf469d01ec",
+        "a39b6f80736bd988e6213658a26c2f145e86141c9f5457d92fe0ed143e0be439",
+        "238abe2264083d961d8fbcf17bba65f3b184ae935821d7c6d04a56bbffe5e92f",
+        "afa734c7dfb7b94faa39578290077bf60a4f0057ad253deecc617c34694a63e9"
+      ],
+      "prose": [
+        "71845b023fb4b85bfeee85f70e53133ff2028878b66f6bc5668385849ad07616",
+        "40cf6961a778a46bd1f3d83e870a65fd70a83d6dd5374c7615fa3258e43a9585",
+        "ee29a2dd6a338c5ee32256c8a7dc2033ebe023c4abe901ba21d067f9b60eaefa",
+        "87e88aef3c6aa0658de2251ce5ffdab6e7120e7bb7cd7fda036f11d9ff846391",
+        "04af8928991d3f86c732493776965b6100314ac699422a6189729e6a397670fc",
+        "a39b6f80736bd988e6213658a26c2f145e86141c9f5457d92fe0ed143e0be439",
+        "238abe2264083d961d8fbcf17bba65f3b184ae935821d7c6d04a56bbffe5e92f",
+        "afa734c7dfb7b94faa39578290077bf60a4f0057ad253deecc617c34694a63e9"
+      ],
+      "menu": [
+        {
+          "position": 5,
+          "value": 0,
+          "label": "ca4beff892d96d7da36c19d3e5c2466e0ab5ca6d956826da3b6c103de1a68872"
+        },
+        {
+          "position": 5,
+          "value": 1,
+          "label": "ace3643e31b5d4a8b972f9323728c3e70dca8b1f1a643e94d765b18ed519ee6a"
+        }
+      ]
+    },
+    {
+      "id": "chain1",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 5,
+      "before": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "chain2",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": "chain1",
+      "seed": 3,
+      "dispatcherReturn": 10,
+      "before": [
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "chain3",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": "chain2",
+      "seed": 3,
+      "dispatcherReturn": 15,
+      "before": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "chain4",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": "chain3",
+      "seed": 3,
+      "dispatcherReturn": 20,
+      "before": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        20,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "chain5",
+      "category": "COMMAND",
+      "timing": 300,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [],
+      "choice": null,
+      "previous": "chain4",
+      "seed": 3,
+      "dispatcherReturn": 25,
+      "before": [
+        20,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        25,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [],
+      "prose": [],
+      "menu": []
+    },
+    {
+      "id": "dan4",
+      "category": "DANMAKU",
+      "timing": 0,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [
+        "戦闘後"
+      ],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        4,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        5,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "prose": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "menu": []
+    },
+    {
+      "id": "dan5",
+      "category": "DANMAKU",
+      "timing": 0,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [
+        "戦闘後"
+      ],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        5,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        5,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "prose": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "menu": []
+    },
+    {
+      "id": "dan14",
+      "category": "DANMAKU",
+      "timing": 0,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [
+        "戦闘後"
+      ],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        14,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        15,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "prose": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "menu": []
+    },
+    {
+      "id": "dan15",
+      "category": "DANMAKU",
+      "timing": 0,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [
+        "戦闘後"
+      ],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        15,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        15,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "prose": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "menu": []
+    },
+    {
+      "id": "dan19",
+      "category": "DANMAKU",
+      "timing": 0,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [
+        "戦闘後"
+      ],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        19,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        20,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "prose": [
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "menu": []
+    },
+    {
+      "id": "dan20",
+      "category": "DANMAKU",
+      "timing": 0,
+      "args": [
+        0,
+        0
+      ],
+      "stringArgs": [
+        "戦闘後"
+      ],
+      "choice": null,
+      "previous": null,
+      "seed": 3,
+      "dispatcherReturn": 1,
+      "before": [
+        20,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        20,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "screen": [
+        "d2c8d902ef96ec378ddaa6db7fae465ff67143ee214ef923bb66eb123ec00b49",
+        "2c20f627c36257fbb70be62bfe12d18c5bdb03b9c0a5e7ce391e663772477f58",
+        "2b54f0ff0bf2afdd5ef687adbdb822813df56ca535a2e3985cbb1c8430e04dd1",
+        "45b7f2478f71057fb7e6b841c0636a1638ba1fb93d830ee80d198cc32597a632",
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "prose": [
+        "d2c8d902ef96ec378ddaa6db7fae465ff67143ee214ef923bb66eb123ec00b49",
+        "2c20f627c36257fbb70be62bfe12d18c5bdb03b9c0a5e7ce391e663772477f58",
+        "2b54f0ff0bf2afdd5ef687adbdb822813df56ca535a2e3985cbb1c8430e04dd1",
+        "45b7f2478f71057fb7e6b841c0636a1638ba1fb93d830ee80d198cc32597a632",
+        "533dea6134ef3dcf528e9fd6558e3d3f465272a8cb0b7324adc2aa01716d820a",
+        "ef8d8b137ebc4e6493143efd70aeeebd1d063b55bd96f798c2473d22cf5087fa",
+        "67cc9cfafca56b852eac29de2718de6d6f03d99903f5ae8fe50477ea35a92b10",
+        "f1597f6a331ed191dc17f45789ceec4781de83e462fabc40350d7a5728d418cf",
+        "1b0f06236045ff20abda000c5350199db7764a870bb0398b1b698bea936c89a8",
+        "0bc6f2606d1b258a407fea2af0d15589020f2a529fd59303e91c906e2f882ddd",
+        "6f5516b3dcf0eb44dd55f3df9912fad4a70810f34275f5dcd3ac4ddc3748ff1a",
+        "d35b1493275761f766cdfb2447749e9eb53565da515b331661531cc67f5cd798",
+        "579c9334b70e4aef080761ba07b3826d8a6a13cdd5088b45dbb9c311b64efca7",
+        "9bd8c1f72f83951ef5b5e4b66a020e3d13d1fd9d1120fe18538945b24a906cc7",
+        "3d2cd7fab6f1c15d8d89d8573288363e468ecde27c0700edc5dcc0d3ea085ce0",
+        "4ebd8b0c1657c14051a61f933f9efc70ff36af01113f02b65bb223ba65dc1d8e",
+        "bbaac689da86fd11576179585477f0cfdc65c1b508e787770163d579ffd5ce13"
+      ],
+      "menu": []
+    }
+  ]
+}

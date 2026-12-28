@@ -1,3 +1,5 @@
+import { restockShrineResident } from "./shrine-supplies.js";
+import { offerMorningReply } from "./morning-reply.js";
 /**
  * DAY-CYCLE-PLAN §S1 — the morning-phase table.
  *
@@ -39,15 +41,18 @@ import type { GameState } from "../state/game-state.js";
 import type { ObservationEvent } from "../../schemas/types.js";
 import type { DialogueRouter } from "../kojo/types.js";
 import type { Rng } from "../command/rng.js";
-import { CFLAG_ID, setMasterCflag, TALENT_ID } from "../state/settlement.js";
+import { KAGEROU } from "../state/kagerou.js";
+import { greetKagerouOvernight } from "./kagerou-night.js";
+import { CFLAG_ID, setMasterCflag, TALENT_ID, TCVAR_ID } from "../state/settlement.js";
 import { TFLAG_ID, getTflag, setTflag } from "../state/tflag.js";
 import { snapshotCharaStates } from "../state/game-state.js";
 import { mapKeyOf, chkDateNow } from "./location-predicates.js";
+import { settleMalletMorning } from "./miracle-mallet.js";
 import { setSlotLocation } from "./room-id-location.js";
 import { pinClockToMinute } from "./clock.js";
 import { endDate } from "./date-session.js";
 import { leaveOdekake } from "./odekake.js";
-import { runOutingReturnEvents } from "./outing-events.js";
+import { collectAnimalVisit, runOutingReturnEvents } from "./outing-events.js";
 import { generateMorningDateIntentions } from "./date-appointments.js";
 import { selectDayEvent, executeDayEvent } from "./dayevent.js";
 import { computeVisitFlags } from "./visit-flags.js";
@@ -55,9 +60,10 @@ import { runEncounterMorning } from "./encounter.js";
 import { runCommissionMorning, type CommissionGenerationHooks } from "../state/commission.js";
 import { settleInsectForagingMorning } from "../state/insect-foraging.js";
 import { runPersonalHistoryReconciliation } from "../state/chara-info-state.js";
-import { resolveEventKojoAndApply } from "../kojo/effects.js";
+import { applyKojoEffectsInPlace, resolveEventKojoAndApply } from "../kojo/effects.js";
 import { ensureWorkRuntime } from "./work/work-system.js";
 import { projectScheduledLocations } from "./scheduler.js";
+import { advanceChildActivities } from "./child-activity.js";
 import { replenishPantyGap } from "../state/panty-collection.js";
 import {
   syncRabbitDayOutfits,
@@ -134,12 +140,10 @@ export const MORNING_PHASES: readonly MorningPhase[] = [
     needs: [],
     run(state, deps) {
       const refill = replenishPantyGap(state);
-      if (refill.amount <= 0) return [];
-      return [{
-        kind: "NARRATION",
-        timestamp: deps.now(),
-        text: `☆多多的补充了收藏隙间（现在：${refill.total}个）`,
-      }];
+      const events: ObservationEvent[] = [];
+      if (refill.amount > 0) events.push({ kind: "NARRATION", timestamp: deps.now(), text: `☆多多的补充了收藏隙间（现在：${refill.total}个）` });
+      if (refill.bookAmount > 0) events.push({ kind: "NARRATION", timestamp: deps.now(), text: `☆多多的补充了易书（现在：${refill.bookTotal}个）` });
+      return events;
     },
   },
   {
@@ -200,11 +204,13 @@ export const MORNING_PHASES: readonly MorningPhase[] = [
     upstream: "BEFORETRAIN.ERB:157 CALL 来訪フラグ",
     needs: ["rng"],
     run(state, deps) {
+      const greeting = greetKagerouOvernight(state, deps.now);
       const visit = computeVisitFlags(state, deps.rng!);
       // `IF 来訪者数>0 && AT_HOME(MASTER)` — the master wakes at base so
       // AT_HOME holds; emit the heads-up overview narration.
-      if (!visit.anyVisitor) return [];
+      if (!visit.anyVisitor) return greeting;
       return [
+        ...greeting,
         {
           kind: "NARRATION",
           timestamp: deps.now(),
@@ -245,6 +251,16 @@ export const MORNING_PHASES: readonly MorningPhase[] = [
             },
           }
         : {};
+      hooks.onNoReport = (current, slot) => {
+        const route = deps.router?.resolveIraiKojoDetailed?.(
+          slot.clientId, "NO_REPORT", "依頼報告不要", slot.iraiId, current, deps.rng!,
+        );
+        if (!route || route.status !== "resolved") return [];
+        applyKojoEffectsInPlace(current, route.effects);
+        return route.lines.map(line => ({
+          kind: "DIALOGUE_LINE", timestamp: deps.now(), charaNum: slot.clientId, text: line.text, form: line.form,
+        }));
+      };
       return runCommissionMorning(state, deps.rng!, deps.now, hooks);
     },
   },
@@ -255,6 +271,12 @@ export const MORNING_PHASES: readonly MorningPhase[] = [
     run(state, deps) {
       return settleInsectForagingMorning(state, deps.rng!, deps.now);
     },
+  },
+  {
+    id: "miracle-mallet",
+    upstream: "BEFORETRAIN.ERB:472 CALL KODUCHI",
+    needs: [],
+    run: (state, deps) => settleMalletMorning(state, deps.now),
   },
   {
     id: "rabbit-day-outfit",
@@ -271,7 +293,10 @@ export const MORNING_PHASES: readonly MorningPhase[] = [
     needs: ["router", "rng"],
     run(state, deps) {
       const sel = selectDayEvent(state, "day", deps.rng!, deps.router);
-      return sel ? executeDayEvent(state, sel, deps.router!, deps.rng!, deps.now) : [];
+      if (!sel) return [];
+      const events = executeDayEvent(state, sel, deps.router!, deps.rng!, deps.now);
+      if (events.length) offerMorningReply(state, sel);
+      return events;
     },
   },
   {
@@ -288,6 +313,7 @@ export const MORNING_PHASES: readonly MorningPhase[] = [
         : null;
       for (const slot of Object.values(state.charas)) {
         if (candidates && !candidates.has(slot.charaNum)) continue;
+        if (slot.charaNum === KAGEROU && slot.state.TCVAR[TCVAR_ID.K63_留宿问候]) continue;
         if (slot.location !== here) continue;
         const targetInitial = slot.state.CFLAG[CFLAG_ID.初期位置];
         const cohabiting = Number.isFinite(masterInitial) &&
@@ -351,6 +377,8 @@ function phaseReady(phase: MorningPhase, deps: DayCycleDeps): boolean {
 export function runMorning(state: GameState, deps: DayCycleDeps): ObservationEvent[] {
   if (state.morningRanDay === state.time.dayIndex) return [];
   state.morningRanDay = state.time.dayIndex;
+  delete state.morningReply;
+  if (state.turnContext) delete state.turnContext.dayEvent;
   // GOODMORNING starts with SET_TOGETHER(0) for the whole roster. Without
   // this reset an imported or interrupted co-sleep flag survives wake-up,
   // keeping the movement lock and sleep-only command visible after waking.
@@ -363,6 +391,7 @@ export function runMorning(state: GameState, deps: DayCycleDeps): ObservationEve
     if (!phaseReady(phase, deps)) continue;
     events.push(...phase.run(state, deps));
   }
+  events.push(...collectAnimalVisit(state, deps.now));
   // Personal History 对账（DAY-CYCLE-PLAN §P9 / QoL_DetailedInfo）— not a
   // router/rng-gated MORNING_PHASE: it takes no deps and emits no events, it
   // just stamps `charasInfo[chara][cat] = 今日` the first morning each milestone's
@@ -376,6 +405,13 @@ export function runMorning(state: GameState, deps: DayCycleDeps): ObservationEve
   // Re-project at the same tick so stale imported occupants leave the room
   // and awake NPCs begin the day at their deterministic work/home location.
   projectScheduledLocations(state);
+  advanceChildActivities(state);
+  for (const key of Object.keys(state.npcSupplyDays ?? {})) {
+    const actor = Number(key);
+    const text = restockShrineResident(state, actor);
+    if (text && state.charas[actor]?.location === state.master.location && !state.charas[actor]?.state.CFLAG[CFLAG_ID.睡眠])
+      events.push({ kind: "NARRATION", timestamp: deps.now(), charaNum: actor, presentation: "ambient", text });
+  }
   return events;
 }
 
@@ -414,7 +450,6 @@ export function openEyes(state: GameState, deps: DayCycleDeps): ObservationEvent
   events.push(...clock.events.filter((e) => e.kind === "NARRATION"));
   // Master wakes in the chosen 私室 (covers a 搬家 done from the morning menu).
   const wakeLocation = state.homeLocation ?? state.master.location;
-  setSlotLocation(state.master, wakeLocation);
   state.sleepSession = null;
   setMasterCflag(state, CFLAG_ID.睡眠, 0);
   // Waking up ends any date that was still "active" — you're back at your base,
@@ -423,14 +458,11 @@ export function openEyes(state: GameState, deps: DayCycleDeps): ObservationEvent
   // 626) keep showing in the everyday menu (`chkDateNow` / the mid-stroll gate
   // stay true forever). leaveOdekake also sends any date-partner home.
   const ordinaryOuting = state.outing != null && state.dateSession == null;
-  if (ordinaryOuting && deps.rng) {
+  if (ordinaryOuting && deps.rng && !state.outingEventSession) {
     // COM405 outings have no date mirrors. Run the return channel while the
-    // outing context is still present, then apply its cloned state in place.
-    // The morning ritual has no UI to surface an interactive-event choice
-    // prompt, so we synthesize an "accept" choice to keep the time-advance
-    // and authored aftermath path deterministic. The web store handles the
-    // explicit pause-and-resolve flow separately via `outingEventSession`.
-    const returned = runOutingReturnEvents(state, deps.rng, { eventId: 2, value: "accept" });
+    // outing context is still present. Keep the pending frame so the player
+    // can answer on returning to GameClient, even after a forced night out.
+    const returned = runOutingReturnEvents(state, deps.rng);
     Object.assign(state, returned.state);
     events.push(...returned.events);
   }
@@ -442,6 +474,9 @@ export function openEyes(state: GameState, deps: DayCycleDeps): ObservationEvent
   if (ordinaryOuting && state.outing) {
     leaveOdekake(state, state.homeLocation ?? state.master.location);
   }
+  // Keep the departure location until the return gate and its ranking have
+  // been evaluated. Teleporting first used the home map for village events.
+  setSlotLocation(state.master, wakeLocation);
   // NEMUKE() authority: anchor the last-wake stamp to this wake tick so the
   // 402 就寝 / 417 昼寝 sleepiness gates read correctly on the [100] 睁开眼睛 path
   // too (finishPlayerSleep already does this on the sleep-through path).

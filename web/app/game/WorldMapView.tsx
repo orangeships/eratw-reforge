@@ -14,7 +14,9 @@
 
 import { type FC, useState, useRef, useLayoutEffect } from "react";
 import coloredMaps from "./colored-maps.bundle.json";
+import { cellEmWidth } from "./map-cell-width.js";
 import { resolvePageColors } from "./map-palettes.js";
+import { AsciiSpinner } from "./ascii/AsciiEffects.js";
 import {
   REGIONS,
   regionByMapId,
@@ -36,11 +38,16 @@ interface Props {
   currentLocation: string;
   onTravel: (commandNo: number) => void;
   onClose: () => void;
+  travellingTo?: number;
+  travelError?: string;
   /** P2-b: current season (1..4) to recolor the field terrain. Default spring. */
   season?: number;
 }
 
-const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, season = 1 }) => {
+const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, travellingTo, travelError, season = 1 }) => {
+  const [preview, setPreview] = useState<number | null>(null);
+  const waiting = travellingTo !== undefined;
+  const highlighted = travellingTo ?? preview;
   const currentMapId = currentMapIdForLocation(currentLocation);
   const fieldPages = MAPS.FIELD;
   const fieldPage = fieldPages?.[0];
@@ -51,10 +58,11 @@ const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, season = 
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el || !fieldPage) return;
-    const cols = fieldPage.chars[0]?.length ?? 32;
+    const cols = Math.max(1, ...fieldPage.chars.map(row => row.reduce((n, ch) => n + cellEmWidth(ch), 0)));
     const update = (): void => {
-      const w = el.clientWidth - 16;
-      setCellPx(Math.max(6, Math.min(22, Math.floor(w / cols))));
+      const w = (el.clientWidth - 10) / cols;
+      const h = (el.clientHeight - 10) / fieldPage.chars.length;
+      setCellPx(Math.max(6, Math.min(25, Math.floor(Math.min(w, h)))));
     };
     update();
     if (typeof ResizeObserver === "undefined") return; // jsdom guard
@@ -77,19 +85,21 @@ const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, season = 
       : fieldPage?.colors ?? [];
 
   return (
-    <section className="world-map" data-testid="world-map" ref={wrapRef}>
+    <section className="world-map" data-testid="world-map" aria-busy={waiting}>
       <header className="world-map__header">
         <h2>幻想郷 地图</h2>
         <button
           type="button"
           className="world-map__close"
           data-testid="world-map-close"
+          disabled={waiting}
           onClick={onClose}
         >
           [返回场景]
         </button>
       </header>
 
+      <div className="world-map__sheet" ref={wrapRef}>
       {fieldPage ? (
         <div
           className="colored-map__grid world-map__field"
@@ -104,7 +114,7 @@ const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, season = 
                 const region = isRegionCell ? regionByMapId(mapId!) : undefined;
                 const isCurrent = region != null && region.mapId === currentMapId;
                 const clickable =
-                  !!region && region.built && !isCurrent;
+                  !!region && region.built && !isCurrent && !waiting;
                 const ch = glyph === "" || glyph === " " ? "　" : glyph;
                 // Region cells use a readable highlight (like ColoredMapView's
                 // room cells); terrain keeps the seasonal color.
@@ -124,9 +134,12 @@ const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, season = 
                       (isCurrent ? " colored-map__cell--current" : "") +
                       (clickable ? " colored-map__cell--clickable" : "")
                     }
+                    onMouseEnter={isRegionCell && !waiting ? () => setPreview(mapId) : undefined}
+                    data-preview={isRegionCell && mapId === highlighted || undefined}
                     data-region={isRegionCell ? String(mapId) : undefined}
                     data-testid={isRegionCell ? "world-map-region" : undefined}
                     style={{
+                      width: `${cellEmWidth(glyph)}em`,
                       color,
                       cursor: clickable ? "pointer" : undefined,
                     }}
@@ -156,11 +169,20 @@ const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, season = 
         <p className="world-map__hint">全局地图资产未生成。</p>
       )}
 
-      <p className="world-map__hint">选择要前往的区域。</p>
+      </div>
+      <aside className="world-map__index">
+      {waiting ? (
+        <p className="world-map__hint" role="status"><AsciiSpinner label={`正在前往${regionByMapId(travellingTo)?.label ?? "目的地"}`} /></p>
+      ) : travelError ? (
+        <p className="world-map__hint" role="alert">{travelError}</p>
+      ) : (
+        <p className="world-map__hint">{preview === null ? "选择要前往的区域。" :
+          `${regionByMapId(preview)?.label}　·　${preview === currentMapId ? "当前区域" : regionByMapId(preview)?.built ? "点击前往" : "未实装"}`}</p>
+      )}
       <div className="world-map__regions" aria-label="可前往的区域">
         {REGIONS.map((r) => {
           const isCurrent = r.mapId === currentMapId;
-          const disabled = isCurrent || !r.built;
+          const disabled = waiting || isCurrent || !r.built;
           return (
             <button
               key={r.mapId}
@@ -169,6 +191,9 @@ const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, season = 
                 "world-map__region" +
                 (isCurrent ? " world-map__region--current" : "")
               }
+              onMouseEnter={() => setPreview(r.mapId)}
+              onFocus={() => setPreview(r.mapId)}
+              data-preview={r.mapId === highlighted || undefined}
               data-testid="world-map-region-list"
               data-region={r.mapId}
               disabled={disabled}
@@ -177,12 +202,13 @@ const WorldMapView: FC<Props> = ({ currentLocation, onTravel, onClose, season = 
             >
               <strong>[{String(r.mapId).padStart(2, "0")}] {r.label}</strong>
               <span>
-                {isCurrent ? "（当前）" : r.built ? "前往" : "（未实装）"}
+                {isCurrent ? "（当前）" : r.mapId === travellingTo ? "前往中" : r.built ? "前往" : "（未实装）"}
               </span>
             </button>
           );
         })}
       </div>
+      </aside>
     </section>
   );
 };

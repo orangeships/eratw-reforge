@@ -1,0 +1,23 @@
+{
+  "id": "koumakan-guard",
+  "location": "紅魔館:守衛小屋",
+  "displayName": "紅魔館 守衛小屋",
+  "intro": "正门旁的小小的门卫小屋，咲夜正坐在里面值班。",
+  "exits": [
+    {
+      "commandNo": 13006,
+      "toLocation": "紅魔館",
+      "label": "前往 正門"
+    },
+    {
+      "commandNo": 13014,
+      "toLocation": "紅魔館:庭",
+      "label": "前往 庭"
+    },
+    {
+      "commandNo": 13019,
+      "toLocation": "紅魔館:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

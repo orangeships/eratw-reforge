@@ -7,7 +7,7 @@
  * pass separately when needed).
  *
  * **Handled substitutions**:
- *   - `%CALLNAME:TARGET%` / `%CALLNAME:NN%` (N≠0) → chara callName (calleeName)
+ *   - `%CALLNAME:TARGET%` / `%CALLNAME:NN%` (N is the speaker) → chara callName (calleeName)
  *   - `%TALENT:xxx%` → `` (predicate-like tokens defensively stripped from dialogue)
  *   - Unknown `%X%` tokens → `[X]` (preserved as visible, won't crash UI)
  *
@@ -47,6 +47,11 @@ export interface SubstituteContext {
    * They must survive parse-time substitution for the resolver's final text
    * rendering pass. */
   deferredCallNameAliases?: readonly string[];
+  /** Only names declared in this function may survive as local references. */
+  namedStringLocals?: ReadonlySet<string>;
+  /** Linked callers substitute ARGS in the active frame. Keep unknown
+   * formatters intact so validation can reject the branch. */
+  linked?: boolean;
 }
 
 /** Default context — used when the bundle is loaded standalone (e.g.
@@ -97,9 +102,10 @@ export function substitute(text: string, ctx: SubstituteContext): string {
   // Callee-side tokens first; the player-caller tokens deliberately pass
   // through unmodified so the runtime can resolve them against live state.
   out = out.replace(/%CALLNAME:TARGET%/g, ctx.calleeName);
-  // Callee-specific number — match `%CALLNAME:1%`, `:14%`, etc. MUST skip
-  // `%CALLNAME:0%` (the master-keyed token, resolved at runtime).
-  out = out.replace(/%CALLNAME:[1-9]\d*%/g, ctx.calleeName);
+  // Numeric references may point at someone else. Keep those for the
+  // live-state renderer (renames and NPCs outside the active roster).
+  out = out.replace(/%CALLNAME:([1-9]\d*)%/g, (token, raw: string) =>
+    Number(raw) === ctx.calleeCharaNum ? ctx.calleeName : token);
   // Strip the KOJO's `TALENT:`, `CFLAG:`, `ABL:` references that may
   // have leaked through (these are predicate strings, not dialogue;
   // they should not appear in PRINTFORM text but defensively neutralise).
@@ -112,16 +118,18 @@ export function substitute(text: string, ctx: SubstituteContext): string {
   // `resolveKojoNode → substituteKojoCallNames` pass can replace them with
   // the live `state.master.callName`.
   out = out.replace(UNKNOWN_TOKEN_RE, (m, body: string) => {
-    if (CALLER_TOKEN_RE.test(m)) return m;
+    // Keep calls intact for the runtime renderer. An unknown call must
+    // reach strict validation, never become a printable "[HELPER()]" label.
+    if (body.includes("(") || CALLER_TOKEN_RE.test(m)) return m;
     if (RUNTIME_FORMATTER_TOKEN_RE.test(m)) return m;
-    if (STRING_LOCAL_TOKEN_RE.test(m)) return m;
+    if (STRING_LOCAL_TOKEN_RE.test(m) || ctx.namedStringLocals?.has(body.split(":")[0]!)) return m;
     if (STRING_STATE_TOKEN_RE.test(m)) return m;
     if (DIARY_NUMERIC_LOCAL_TOKEN_RE.test(m)) return m;
     const callName = /^CALLNAME:([^%\r\n]+)$/.exec(body);
-    if (callName && ctx.deferredCallNameAliases?.includes(callName[1]!.trim())) {
+    if (callName && (/^\d+$/.test(callName[1]!) || ctx.deferredCallNameAliases?.includes(callName[1]!.trim()))) {
       return m;
     }
-    return `[${body}]`;
+    return ctx.linked ? m : `[${body}]`;
   });
 
   return out;

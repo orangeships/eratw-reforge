@@ -1,0 +1,48 @@
+{
+  "id": "moon-1061-room",
+  "location": "纯狐邸:居間",
+  "displayName": "纯狐邸 居間",
+  "intro": "纯狐邸:居間。",
+  "exits": [
+    {
+      "commandNo": 100096,
+      "toLocation": "纯狐邸:純狐邸・空的部屋",
+      "label": "前往 純狐邸・空的部屋"
+    },
+    {
+      "commandNo": 100097,
+      "toLocation": "纯狐邸:克勞恩皮絲私室",
+      "label": "前往 克勞恩皮絲私室"
+    },
+    {
+      "commandNo": 100098,
+      "toLocation": "纯狐邸:庫房",
+      "label": "前往 庫房"
+    },
+    {
+      "commandNo": 100099,
+      "toLocation": "纯狐邸:純狐邸・脱衣所",
+      "label": "前往 純狐邸・脱衣所"
+    },
+    {
+      "commandNo": 100100,
+      "toLocation": "纯狐邸:屋上",
+      "label": "前往 屋上"
+    },
+    {
+      "commandNo": 100101,
+      "toLocation": "纯狐邸:純狐邸・玄関",
+      "label": "前往 純狐邸・玄関"
+    },
+    {
+      "commandNo": 100102,
+      "toLocation": "纯狐邸:廚房",
+      "label": "前往 廚房"
+    },
+    {
+      "commandNo": 100103,
+      "toLocation": "纯狐邸:純狐邸・中庭",
+      "label": "前往 純狐邸・中庭"
+    }
+  ]
+}

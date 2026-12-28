@@ -15,12 +15,17 @@ export function selectedBranchTranscript(session: DialogueSession, label: string
   if (!option || lines.length !== option.lines.length || lines.some((line, index) => line.kind !== "DIALOGUE_LINE"
     || line.charaNum !== session.aiCharaNum || line.text !== option.lines[index]!.text
     || (line.form ?? "PRINTFORML") !== option.lines[index]!.form)) return null;
+  return replyTranscript(session, label, option.lines, timestamp);
+}
+
+export function replyTranscript(session: DialogueSession, label: string,
+  lines: readonly Pick<AiGeneratedLine, "text" | "form">[], timestamp: number): ObservationEvent[] {
   return [...session.transcript.map(event => {
     if (event.kind !== "DIALOGUE_LINE") return event;
     const { aiChoice: _choice, ...line } = event;
     return line;
   }), { kind: "DIALOGUE_LINE", charaNum: 0, text: label, form: "PRINTFORMDL", origin: "ai", timestamp },
-  ...option.lines.map(line => ({ kind: "DIALOGUE_LINE" as const, charaNum: session.aiCharaNum!,
+  ...lines.map(line => ({ kind: "DIALOGUE_LINE" as const, charaNum: session.aiCharaNum!,
     text: line.text, form: line.form, origin: "ai" as const, timestamp }))];
 }
 

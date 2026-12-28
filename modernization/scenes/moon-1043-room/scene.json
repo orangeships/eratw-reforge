@@ -1,0 +1,13 @@
+{
+  "id": "moon-1043-room",
+  "location": "绵月亭:書斎",
+  "displayName": "绵月亭 書斎",
+  "intro": "绵月亭:書斎。",
+  "exits": [
+    {
+      "commandNo": 100081,
+      "toLocation": "绵月亭:二階回廊",
+      "label": "前往 二階回廊"
+    }
+  ]
+}

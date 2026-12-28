@@ -1,107 +1,50 @@
 /**
- * Slice O2 — COMF617 甘味処へ誘う (invite to sweet shop).
- *
- * Modern equivalent of `@COM617` (`ERB/コマンド関連/COMF/外出系/COMF617 甘味処へ誘う.ERB`).
- * A date-meal variant of COMF610: same RAND:100 success-tier shape + identical
- * SOURCE assembly (歓楽/情愛 + 欲望/奉仕精神/好感度 ladders + 受動/征服), but
- * with smaller RECOVER_PERMIL (100/400/50‰ vs 610's 150/300/100) and
- * `満腹度上昇 "甜点"` (dessert hunger clock) instead of "主食". Costs
- * 3000円 (same as 610).
- *
- * Reachability:
- *   - `CHK_DATENOW(CFLAG:12)` — must be on a date map (set by 405 / O1).
- *   - `!TARGET` → block (needs a co-present date target).
- *   - `@SWEETS_SHOP(MASTER:現在位置)` — must be at a sweet shop location.
- *     Upstream arms: 広場 (P201=人間の里 gate, room 215 in our strings)
- *     + 魔界都市 (unbuilt, out of scope) + 217 甜品店 + 1106 魔界商贸城
- *     (unbuilt). MVP implements the human-village arms; defer the unbuilt
- *     arms rather than fabricating locations.
- *   - `!TIME_PROGRESS(TCVAR:甜点空腹時刻)` — must be hungry for sweets.
- *   - `MONEY >= 3000` (single date) / MOREDATE money gate deferred.
- *   - `!睡眠` / `!FLAG:時間停止` (FLAG:70).
- *
- * Source assembly: identical to 610 (歓楽/情愛 ladder, 好感度 ladder, 受動/
- * 征服). The only meaningful structural difference from 610 is RECOVER +
- * 満腹度. Reuses `compute610Tier` + `compute610Sources` from date-meal.ts;
- * a small local `apply617Tier` mirrors 610's tier TIMES + 情緒BONUS (no
- * talent:15 (機嫌) write — 617 doesn't bump it, that's 610's 大成功 bonus
- * in the ERB).
- *
- * DEFERRED:
- *   - `MOREDATE` group-date arm → `MOREDATES_COM617` (faithful; gates
- *     `MONEY >= 1500 + 1500*NumberOfDates` upstream).
- *   - MAGIC_DLC_大成功相关 `LOCAL:2 += SQRT(ABL:亲密) + MAGIC_SuccessRate/20`
- *     great-success boost.
- *   - 広場 vs SWEETS_SHOP_PICKER variation: upstream `MOREDATE` and 616
- *     special-cases — none in MVP.
- *   - `SWEETS_SHOP` 魔界都市 / 1106 魔界商贸城 arms (unbuilt).
+ * COM617 甘味処へ誘う. The date requirement is commented out in 4.980.
+ * A non-date visit requires an available partner physically at the shop.
+ * The modern AI path retains its date gate, locations and previous meal timer.
+ * MOREDATE and MAGIC_DLC are separate extensions.
  */
 
 import type { GameState, CharaSlot } from "../../state/game-state.js";
 import type { HandlerEntry } from "../types.js";
 import { cloneGameState } from "../../state/game-state.js";
 import { applySourceCheck } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import { isHungryFor, riseFullness } from "../../state/dish.js";
 import { canAfford, pay } from "../../state/money.js";
 import {
-  ABL_ID,
   BASE_ID,
   CFLAG_ID,
   EXP_ID,
   FLAG_ID,
   SOURCE_ID,
-  TALENT_ID,
-  TCVAR_ID,
   advanceTimeTicks,
-  palamLevel,
   recoverPermil,
   times,
 } from "../../state/settlement.js";
-import { chkDateNow } from "../../world/location-predicates.js";
+import { atPlayerBase, chkDateNow, placeFlagsOf } from "../../world/location-predicates.js";
+import { hasPlace, PLACE_PRIVATE } from "../../world/place-flags.js";
+import { locationToRoomId } from "../../world/room-id-location.js";
+import { villageZoneOf } from "../../world/odekake-village.js";
 import {
+  dateSuccessRate,
   compute610Tier,
   compute610Sources,
 } from "./date-meal.js";
-import { TFLAG_ID, setTflag } from "../../state/tflag.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { TFLAG_ID, getTflag, isCommandActionPhase, setTflag } from "../../state/tflag.js";
 
 const SWEETS_COST = 3000; // 円 — same as 610.
-const DESSERT_FULLNESS = 360; // 主食 = 360; desserts use the same 満腹度 base.
 
-// ---------------------------------------------------------------------------
-// SWEETS_SHOP — faithful arm subset (人間之里 only; 魔界 deferred).
-// ---------------------------------------------------------------------------
-
-/**
- * `@SWEETS_SHOP(ARG)` (COMF617.ERB:170) — the set of locations where the
- * 甘味処 is available. Upstream arms: 広場 (P201=人間の里 gate) / 217
- * 甜品店 (in-home) / 魔界都市 (unbuilt) / 1106 魔界商贸城 (in-home,
- * unbuilt). MVP implements the two human-village arms; the unbuilt arms
- * are documented deferrals (not silent stubs — the predicate returns
- * `false` so 617 blocks faithfully outside the modeled locations).
- */
-export function sweetsShop(location: string): boolean {
-  if (location === "人間之里") return true; // 広場 / P201 gate
-  if (location === "人間之里:甜品店") return true; // 217
-  return false;
-  // 魔界都市 + 1106 魔界商贸城 arms deferred (地底/魔界 map out of narrowed
-  // scope, same posture as the location-predicates.ts placeSento arm).
-}
-
-// ---------------------------------------------------------------------------
-// Reused helpers (also live in date-meal.ts but kept private there; the
-// sweets-variant needs its own applyTier to avoid leaking the aliasing).
-// ---------------------------------------------------------------------------
-
-/**
- * `GET_SUCCESS_RATE(chara)` non-DLC branch — copied from date-meal.ts so
- * this file is self-contained (the upstream 公式 is small + identical).
- */
-function getSuccessRate(slot: CharaSlot): number {
-  let r = 0;
-  r += Math.min(slot.state.ABL[ABL_ID.親密] ?? 0, 10) * 5;
-  r += palamLevel(slot.state.PALAM[10 /* 恭順 */] ?? 0, 5) * 3;
-  r += (slot.state.TALENT[TALENT_ID.心情] ?? 0) * 15;
-  return r;
+/** SWEETS_SHOP: explicit shops at home, public outing zones while away. */
+export function sweetsShop(location: string, state?: GameState): boolean {
+  if (location === "人間之里" || location === "人間之里:甜品店") return true;
+  if (!state || !allowOriginalEffects(state)) return false;
+  const id = locationToRoomId(location);
+  if (id === 217 || id === 1106 || location === "魔界都市") return true;
+  if (atPlayerBase(state, 0) || hasPlace(placeFlagsOf(location), PLACE_PRIVATE)) return false;
+  return villageZoneOf(location) === "広場"
+    || (id !== null && ((id >= 1101 && id <= 1152) || id === 1185 || id === 1186));
 }
 
 /** `RECOVER_PERMIL_BOTH` — recover chara + master. */
@@ -160,10 +103,21 @@ function check617Eligible(
     return { ok: false, reason: { kind: "precondition", message: "没有一起吃甜点的对象。" } };
   }
   const tSlot = state.charas[target]!;
-  if (!chkDateNow(tSlot.state.CFLAG[CFLAG_ID.约会中] ?? 0)) {
+  const dating = chkDateNow(tSlot.state.CFLAG[CFLAG_ID.约会中]);
+  if (allowOriginalEffects(state)) {
+    const phase = getTflag(state, TFLAG_ID.COMABLE管理);
+    const partner = state.dateSession?.partner ?? state.flagStore[FLAG_ID.デート相手] ?? 0;
+    if (!isCommandActionPhase(state) || phase === 2 || phase === 3 || state.flagStore[FLAG_ID.潜伏]) {
+      return { ok: false, reason: { kind: "precondition", message: "现在不方便去吃甜点。" } };
+    }
+    if (state.master.location !== tSlot.location || (partner && partner !== target)
+        || (!dating && (partner || chkDateNow(state.master.state.CFLAG[CFLAG_ID.约会中])))) {
+      return { ok: false, reason: { kind: "precondition", message: "现在不能和对方一起去吃甜点。" } };
+    }
+  } else if (!dating) {
     return { ok: false, reason: { kind: "precondition", message: "不在约会中。" } };
   }
-  if (!sweetsShop(state.master.location)) {
+  if (!sweetsShop(state.master.location, state)) {
     return { ok: false, reason: { kind: "precondition", message: "这里不是甘味処。" } };
   }
   if (!isHungryFor(state, target, true)) {
@@ -203,8 +157,9 @@ export const sweetsShop617HandlerEntry: HandlerEntry = {
       };
     }
 
-    const sr = getSuccessRate(tSlot);
+    const sr = dateSuccessRate(next, tSlot);
     const tier = compute610Tier(ctx.rng, sr);
+    setTflag(next, TFLAG_ID.SELECTCOM的分岐, tier);
 
     // 大成功 EXP (ERB 27-31): master 会話+1, master/target 約會+1.
     if (tier === 1) {
@@ -215,7 +170,7 @@ export const sweetsShop617HandlerEntry: HandlerEntry = {
     }
 
     // DOWNBASE:気力 += 10 (ERB 42) — bare = TARGET (char-completion ON).
-    tSlot.state.BASE[BASE_ID.気力] = (tSlot.state.BASE[BASE_ID.気力] ?? 0) - 10;
+    const targetCosts = payBaseCosts(tSlot, { [BASE_ID.気力]: 10 });
 
     // SOURCE + tier TIMES (ERB 45-112). 617's SOURCE assembly is identical
     // to 610 — reuse `compute610Sources` and apply 617's tier TIMES.
@@ -237,8 +192,9 @@ export const sweetsShop617HandlerEntry: HandlerEntry = {
     // 約會経験++ (ERB 120-121) + 満腹度上昇 "甜点" (ERB 122-123).
     bumpDateExp(next.master);
     bumpDateExp(tSlot);
-    riseFullness(next, target, "甜点", DESSERT_FULLNESS);
-    riseFullness(next, 0, "甜点", DESSERT_FULLNESS);
+    const minutes = allowOriginalEffects(next) ? 180 : 360;
+    riseFullness(next, target, "甜点", minutes);
+    riseFullness(next, 0, "甜点", minutes);
 
     // MONEY -= 3000 (ERB 124).
     pay(next, SWEETS_COST);
@@ -246,11 +202,8 @@ export const sweetsShop617HandlerEntry: HandlerEntry = {
     // TFLAG:授乳コマンド = 1 (ERB 134) — same as 610 (post-meal state).
     setTflag(next, TFLAG_ID.授乳コマンド, 1);
 
-    const settled = applySourceCheck(next, target, sources, 0);
-
-    // Touch the dessert-clock TCVAR id so the doc-link is live and the
-    // test imports stay complete.
-    void TCVAR_ID.甜点空腹時刻;
+    if (allowOriginalEffects(next)) setTflag(next, TFLAG_ID.信頼度管理, getTflag(next, TFLAG_ID.信頼度管理) + 1);
+    const settled = applySourceCheck(next, target, sources, 0, 0, { target: targetCosts });
 
     const tierWord =
       tier === 1 ? "甜点大受好评！" : tier === -1 ? "甜点不合口味……" : "";

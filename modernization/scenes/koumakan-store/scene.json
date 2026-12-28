@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-store",
+  "location": "紅魔館:仓库",
+  "displayName": "紅魔館 仓库",
+  "intro": "红魔馆后院的仓库，堆放着各种物资。",
+  "exits": [
+    {
+      "commandNo": 13023,
+      "toLocation": "紅魔館:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

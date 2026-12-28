@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<DocumentElement>
+  <bbas_dataset>
+    <id>1</id>
+    <name>靈夢</name>
+    <嘴型>真面目</嘴型>
+    <髮色>4531748</髮色>
+    <代表色1>13838113</代表色1>
+  </bbas_dataset>
+  <bbas_dataset>
+    <id>2</id>
+    <name>留琴</name>
+    <髮色>2809943</髮色>
+  </bbas_dataset>
+  <bbas_dataset>
+    <id>3</id>
+    <name>卡娜</name>
+  </bbas_dataset>
+</DocumentElement>

@@ -1,0 +1,13 @@
+{
+  "id": "meikai-615-room",
+  "location": "是非曲直厅:映姫的房間",
+  "displayName": "是非曲直厅 映姫的房間",
+  "intro": "是非曲直厅:映姫的房間。",
+  "exits": [
+    {
+      "commandNo": 60039,
+      "toLocation": "是非曲直厅:是非曲直庁等候室",
+      "label": "前往 是非曲直庁等候室"
+    }
+  ]
+}

@@ -42,8 +42,7 @@
  *   - READING_EXP += ABL:教養 (DLC 等級重置, ERB 8-12).
  *   - 小薄本 RECOVER (ERB 230-232) — RECOVER helper deferred; modeled as
  *     direct BASE add (精力+100, 勃起+100) on the master.
- *   - IS_WISEMAN 祈願内容==201 arm (deferred); only the 精力-depleted arm.
- *   - HAS_PENIS gate on IS_WISEMAN (deferred → treated as false → TIME+60).
+ *   - With AI enabled, keep the existing prayer-only duration rule.
  *   - M_TFLAG:时间因子类型 (time-factor categorization, no consumer).
  *   - 図書館 (P310) + off-shrine IS_LIBRARY rooms (multi-map).
  */
@@ -65,6 +64,8 @@ import {
   setMasterBase,
 } from "../../state/settlement.js";
 import { applySourceCheck } from "../source-check.js";
+import { isWiseman } from "../../state/original-bond.js";
+import { allowOriginalEffects } from "../../state/original-effects.js";
 import { TFLAG_ID, setTflag } from "../../state/tflag.js";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi));
@@ -92,18 +93,8 @@ const SHRINE_LIBRARY_ROOMS = new Set([
   "神社:夢幻遺跡・第二資料室",
 ]);
 
-function isLibrary(location: string): boolean {
+export function isLibrary(location: string): boolean {
   return SHRINE_LIBRARY_ROOMS.has(location);
-}
-
-/** `IS_WISEMAN()` (ERB 184-190) — 精力 depleted (×10 ≤ MAX). HAS_PENIS +
- *  祈願内容==201 arms deferred → only the 精力 arm, gated on HAS_PENIS
- *  (deferred → false → never wise in trial, faithful to a non-DLC start). */
-function isWiseman(state: GameState): boolean {
-  // HAS_PENIS deferred → return false (a fresh trial master is not 贤者).
-  // Kept as a function so the DLC arm can plug in later.
-  void state;
-  return false;
 }
 
 /**
@@ -281,7 +272,7 @@ export const readingHandlerEntry: HandlerEntry = {
     }
 
     // TIME += 60 (or +45 if 贤者タイム, ERB 362-369).
-    const wise = isWiseman(next);
+    const wise = allowOriginalEffects(next) ? isWiseman(next) : next.flagStore[FLAG_ID.祈願内容] === 201;
     advanceTimeTicks(next, wise ? 45 : 60);
 
     const wiseNote = wise ? "（烦恼消失，学习效率提高）" : "";

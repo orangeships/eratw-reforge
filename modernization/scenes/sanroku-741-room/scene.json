@@ -1,0 +1,18 @@
+{
+  "id": "sanroku-741-room",
+  "location": "圣域:猿猴通路",
+  "displayName": "圣域 猿猴通路",
+  "intro": "圣域:猿猴通路。",
+  "exits": [
+    {
+      "commandNo": 70090,
+      "toLocation": "圣域:美天居所",
+      "label": "前往 美天居所"
+    },
+    {
+      "commandNo": 70091,
+      "toLocation": "圣域:圣域入口",
+      "label": "前往 圣域入口"
+    }
+  ]
+}

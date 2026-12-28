@@ -1,0 +1,28 @@
+{
+  "id": "forest-530-room",
+  "location": "人偶的洋馆:人偶洋館・二階",
+  "displayName": "人偶的洋馆 人偶洋館・二階",
+  "intro": "人偶的洋馆:人偶洋館・二階。",
+  "exits": [
+    {
+      "commandNo": 50057,
+      "toLocation": "人偶的洋馆:人偶洋館・生活間",
+      "label": "前往 人偶洋館・生活間"
+    },
+    {
+      "commandNo": 50058,
+      "toLocation": "人偶的洋馆:人偶洋館・倉庫",
+      "label": "前往 人偶洋館・倉庫"
+    },
+    {
+      "commandNo": 50059,
+      "toLocation": "人偶的洋馆:人偶洋館・露台",
+      "label": "前往 人偶洋館・露台"
+    },
+    {
+      "commandNo": 50060,
+      "toLocation": "人偶的洋馆:人偶洋館・空的部屋",
+      "label": "前往 人偶洋館・空的部屋"
+    }
+  ]
+}

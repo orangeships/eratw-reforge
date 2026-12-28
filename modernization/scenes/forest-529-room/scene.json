@@ -1,0 +1,18 @@
+{
+  "id": "forest-529-room",
+  "location": "人偶的洋馆:人偶洋館・露台",
+  "displayName": "人偶的洋馆 人偶洋館・露台",
+  "intro": "人偶的洋馆:人偶洋館・露台。",
+  "exits": [
+    {
+      "commandNo": 50055,
+      "toLocation": "人偶的洋馆:人偶洋館・生活間",
+      "label": "前往 人偶洋館・生活間"
+    },
+    {
+      "commandNo": 50056,
+      "toLocation": "人偶的洋馆:人偶洋館・二階",
+      "label": "前往 人偶洋館・二階"
+    }
+  ]
+}

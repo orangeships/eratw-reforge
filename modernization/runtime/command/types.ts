@@ -23,11 +23,20 @@ import type { DomainTransition } from "../state/domain-transition.js";
 
 export interface CommandKojoChoiceSession {
   kind: "command";
+  /** Replayed selections keep the same GETTIME observation as the initial menu. */
+  kojoTimeMs?: number;
+  /** Transient pre-dialogue snapshot. The answer commits only new script
+   * effects, never this snapshot or a second command / battle settlement. */
+  replay?: {
+    state: Readonly<GameState>;
+    sourceRevision?: string;
+    danmaku?: { remaining: number; masterRemaining: number };
+  };
   charaNum: number;
   commandNo: number;
   seed: number;
   choices: readonly number[];
-  options: readonly { label: string }[];
+  options: readonly { label: string; disabled?: boolean }[];
   /** Opaque in-memory KojoVM continuation. It is deliberately not part of
    * saved GameState and is cancelled when its owning dialogue session closes. */
   continuationId?: string;
@@ -98,12 +107,16 @@ export interface CommandContext {
    * without its input) or auto-defaults per its own design.
    */
   readonly promptAnswer?: import("./prompt.js").PromptAnswer;
+  /** Optional timed COM449 attempt. Omit for the original quick catch. */
+  readonly netCast?: import("../state/bug-catching.js").NetCast;
 }
 
 /** Seedable RNG surface. See `rng.ts` for the implementation. */
 export interface Rng {
   /** Float in `[0, 1)`. */
   next(): number;
+  /** Seed at the next draw. No state advance. Optional for custom sources. */
+  checkpoint?(): number;
   /** Integer in `[0, max)` — matches ERA BASIC `RAND n` (inclusive-exclusive). */
   int(max: number): number;
   /** One element of `arr`, chosen uniformly. */

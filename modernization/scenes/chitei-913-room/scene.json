@@ -1,0 +1,28 @@
+{
+  "id": "chitei-913-room",
+  "location": "地灵殿:食堂",
+  "displayName": "地灵殿 食堂",
+  "intro": "地灵殿:食堂。",
+  "exits": [
+    {
+      "commandNo": 90022,
+      "toLocation": "地灵殿:一階廊下",
+      "label": "前往 一階廊下"
+    },
+    {
+      "commandNo": 90023,
+      "toLocation": "地灵殿:厨房",
+      "label": "前往 厨房"
+    },
+    {
+      "commandNo": 90024,
+      "toLocation": "地灵殿:後院",
+      "label": "前往 後院"
+    },
+    {
+      "commandNo": 90025,
+      "toLocation": "地灵殿:中庭",
+      "label": "前往 中庭"
+    }
+  ]
+}

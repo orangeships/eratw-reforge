@@ -3,6 +3,7 @@ import type { DialogueRouter } from "../../../modernization/runtime/kojo/types.j
 import type { AmbientInitiativeOpportunity } from "../../../modernization/runtime/world/ambient-initiative.js";
 import { familyIdOf } from "../game/command-families.js";
 import { buildSceneAmbientCompletion } from "./ambient-context.js";
+import { formatCompletionPrompt } from "./completion-messages.js";
 import { useSceneAmbientStore } from "./ambient-store.js";
 import { parsePartialSceneAmbientResponse, parseSceneAmbientResponse } from "./ambient-validator.js";
 import { cachedAuthoredVoiceSamples, collectAuthoredVoiceSamplesAsync } from "./kojo-runtime.js";
@@ -146,7 +147,7 @@ export async function generateSceneAmbient(
     mode: prepared.opportunity.mode,
     trigger: prepared.opportunity.trigger,
     status: "pending",
-    prompt: `${prepared.completion.system}\n\n${prepared.completion.user}`,
+    prompt: formatCompletionPrompt(prepared.completion),
   });
   try {
     const provider = providerOverride ?? createOpenAiCompatibleProvider(prepared.settings);

@@ -1,0 +1,13 @@
+{
+  "id": "moon-1032-room",
+  "location": "绵月亭:鈴仙二號私室",
+  "displayName": "绵月亭 鈴仙二號私室",
+  "intro": "绵月亭:鈴仙二號私室。",
+  "exits": [
+    {
+      "commandNo": 100069,
+      "toLocation": "绵月亭:一階回廊",
+      "label": "前往 一階回廊"
+    }
+  ]
+}

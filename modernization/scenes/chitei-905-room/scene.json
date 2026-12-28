@@ -1,0 +1,58 @@
+{
+  "id": "chitei-905-room",
+  "location": "地灵殿:一階廊下",
+  "displayName": "地灵殿 一階廊下",
+  "intro": "地灵殿:一階廊下。",
+  "exits": [
+    {
+      "commandNo": 90007,
+      "toLocation": "旧都:地霊殿前",
+      "label": "前往 地霊殿前"
+    },
+    {
+      "commandNo": 90008,
+      "toLocation": "地灵殿:大會堂",
+      "label": "前往 大會堂"
+    },
+    {
+      "commandNo": 90009,
+      "toLocation": "地灵殿:一層廁所",
+      "label": "前往 一層廁所"
+    },
+    {
+      "commandNo": 90010,
+      "toLocation": "地灵殿:厨房",
+      "label": "前往 厨房"
+    },
+    {
+      "commandNo": 90011,
+      "toLocation": "地灵殿:阿空私室",
+      "label": "前往 阿空私室"
+    },
+    {
+      "commandNo": 90012,
+      "toLocation": "地灵殿:阿燐私室",
+      "label": "前往 阿燐私室"
+    },
+    {
+      "commandNo": 90013,
+      "toLocation": "地灵殿:食堂",
+      "label": "前往 食堂"
+    },
+    {
+      "commandNo": 90014,
+      "toLocation": "地灵殿:二階廊下",
+      "label": "前往 二階廊下"
+    },
+    {
+      "commandNo": 90015,
+      "toLocation": "地灵殿:後院",
+      "label": "前往 後院"
+    },
+    {
+      "commandNo": 90016,
+      "toLocation": "地灵殿:中庭",
+      "label": "前往 中庭"
+    }
+  ]
+}

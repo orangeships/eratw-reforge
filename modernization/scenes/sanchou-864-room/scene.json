@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-864-room",
+  "location": "饭纲丸邸:龙宅厕所",
+  "displayName": "饭纲丸邸 龙宅厕所",
+  "intro": "饭纲丸邸:龙宅厕所。",
+  "exits": [
+    {
+      "commandNo": 80137,
+      "toLocation": "饭纲丸邸:龙宅一楼走廊",
+      "label": "前往 龙宅一楼走廊"
+    }
+  ]
+}

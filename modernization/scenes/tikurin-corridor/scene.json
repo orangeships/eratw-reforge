@@ -1,0 +1,43 @@
+{
+  "id": "tikurin-corridor",
+  "location": "永遠亭:廊下",
+  "displayName": "永遠亭 廊下",
+  "intro": "永远亭的主廊道，连通宅邸各处。",
+  "exits": [
+    {
+      "commandNo": 14016,
+      "toLocation": "永遠亭:待合室",
+      "label": "前往 待合室"
+    },
+    {
+      "commandNo": 14017,
+      "toLocation": "永遠亭:中廊下",
+      "label": "前往 中廊下"
+    },
+    {
+      "commandNo": 14018,
+      "toLocation": "永遠亭:走廊",
+      "label": "前往 走廊"
+    },
+    {
+      "commandNo": 14019,
+      "toLocation": "永遠亭:厠",
+      "label": "前往 厠"
+    },
+    {
+      "commandNo": 14020,
+      "toLocation": "永遠亭:脱衣所",
+      "label": "前往 脱衣所"
+    },
+    {
+      "commandNo": 14021,
+      "toLocation": "永遠亭:二階廊下",
+      "label": "前往 二階廊下"
+    },
+    {
+      "commandNo": 14022,
+      "toLocation": "永遠亭:地下室",
+      "label": "前往 地下室"
+    }
+  ]
+}

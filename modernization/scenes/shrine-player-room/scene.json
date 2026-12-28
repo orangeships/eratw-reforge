@@ -1,0 +1,13 @@
+{
+  "id": "shrine-player-room",
+  "location": "神社:自室",
+  "displayName": "博麗神社 自室",
+  "intro": "这是你寄居神社后的房间。被褥、矮桌和随身物品都收拾在这里，夜里可以安心就寝。",
+  "exits": [
+    {
+      "commandNo": 10751,
+      "toLocation": "神社:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

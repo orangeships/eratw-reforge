@@ -1,0 +1,18 @@
+{
+  "id": "chitei-925-room",
+  "location": "地灵殿:薔薇園",
+  "displayName": "地灵殿 薔薇園",
+  "intro": "地灵殿:薔薇園。",
+  "exits": [
+    {
+      "commandNo": 90048,
+      "toLocation": "地灵殿:厨房",
+      "label": "前往 厨房"
+    },
+    {
+      "commandNo": 90049,
+      "toLocation": "地灵殿:後院",
+      "label": "前往 後院"
+    }
+  ]
+}

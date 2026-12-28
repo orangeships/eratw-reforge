@@ -1,0 +1,10 @@
+;FileName_COMMON.ERB
+;Phase 2.3 fixture — root-level ERB, NO BOM (tests UTF-8 fallback path).
+;Two functions: bare and with args.
+
+@MY_HELPER
+RETURN 0
+
+;some comment between functions
+@MY_HELPER_WITH_ARGS(ARG, ARG2)
+RETURNF ARG + ARG2

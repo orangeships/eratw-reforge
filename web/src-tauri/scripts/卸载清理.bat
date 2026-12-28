@@ -40,7 +40,7 @@ if exist "%LOCAL_DIR%" (
     echo   [不存在] %LOCAL_DIR%
 )
 
-echo.
+echo.
 echo 清理完成。感谢试玩!
 echo (此 bat 脚本需手动删除)
 pause

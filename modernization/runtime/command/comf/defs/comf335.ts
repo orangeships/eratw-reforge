@@ -30,17 +30,11 @@
  *   - `EXP:MASTER:会話経験 ++` (ERB 19) in the 大成功 branch only → body (outcome 1).
  *   - No TCVAR time marker.
  *
- * **DEFERRED to Phase 7 (documented, off / unreachable in a clean state):**
- *   - `MAGIC_DLC_大成功相关` / `MAGIC_SuccessRate` 大成功 widening + `M_TFLAG:成功`.
- *   - `CASE 1` 強制成功, `CASE -1` 強制失敗, `CASE -2` 指令終了 arms.
- *   - `TFLAG:信頼度管理` (= TRUST_CALC seed) — trust handled by deferred
- *     source-check trust block, same as 302/300/309.
- *   - `SIF RAND:2 → EXP:MASTER:会話経験 ++` (RNG-gated bonus EXP — non-deterministic).
- *   - `BASE:酒気` random reduction (`MAXBASE:酒気 * (RAND:3 + LOCAL:2)/100`),
- *     `DOWNBASE:MASTER:体力 += 20`, `DOWNBASE:MASTER:気力 += 100`,
- *     `DOWNBASE:気力 += 10` (DOWNBASE:気力 explicitly deferred).
+ * 4.980 trust, additional conversation XP and sobering are in originalDailyOutcome.
  */
 
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { originalDailyOutcome } from "../daily-outcome.js";
 import type { HandlerEntry } from "../../types.js";
 import { ABL_ID, BASE_ID, SOURCE_ID, EXP_ID } from "../../../state/settlement.js";
 import { makeComfHandler } from "../make-comf-handler.js";
@@ -48,6 +42,7 @@ import { MUL_NONE, type ComfDef } from "../comf-def.js";
 
 export const comf335Def: ComfDef = {
   commandNo: 335,
+  resolveOutcome: originalDailyOutcome,
   label: "介抱する",
   timeCost: 30,
   maxRoll: 100,
@@ -55,7 +50,8 @@ export const comf335Def: ComfDef = {
   failThreshold: 90, // LOCAL:1 = 90 + GET_SUCCESS_RATE()/5 (deferred → 90)
 
   // ERB 68-74 (通常 arm): MASTER:体力 20 + MASTER:気力 100 + 気力 10
-  downbase: { [BASE_ID.体力]: 20, [BASE_ID.気力]: 110 },
+  downbase: c => ({ [BASE_ID.体力]: 20, [BASE_ID.気力]: allowOriginalEffects(c.next) ? 100 : 110 }),
+  targetDownbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next) ? 10 : 0 }),
 
   buildSources: (c) => {
     const juujun = c.tAbl(ABL_ID.従順);
@@ -119,7 +115,6 @@ export const comf335Def: ComfDef = {
   favorBias: () => 0,
 
   // ERB 19: 大成功 branch grants EXP:MASTER:会話経験 ++ (deterministic given outcome).
-  // The `SIF RAND:2` bonus EXP (ERB 39) is RNG-gated → deferred.
   body: (c) => {
     if (c.outcome === 1) {
       c.master.state.EXP[EXP_ID.会話経験] = (c.master.state.EXP[EXP_ID.会話経験] ?? 0) + 1;
@@ -128,7 +123,7 @@ export const comf335Def: ComfDef = {
 
   narration: (c, favorDelta) => {
     const word = c.outcome === 1 ? "温柔地" : c.outcome === -1 ? "笨拙地" : "小心翼翼";
-    return `%CALLNAME:MASTER% ${word} 给%CALLNAME:TARGET%哺乳了 %CALLNAME:TARGET%；好感度 ${
+    return `%CALLNAME:MASTER% ${word} 照料着%CALLNAME:TARGET%；好感度 ${
       favorDelta >= 0 ? "+" : ""
     }${favorDelta}.`;
   },

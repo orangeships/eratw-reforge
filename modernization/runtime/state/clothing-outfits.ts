@@ -4,7 +4,7 @@
  * Source: eratw-sub-modding-main/ERB/キャラデータ/Chara_data_N_*.ERB
  * DO NOT EDIT BY HAND — regenerate instead.
  */
-import { EQUIP_SLOT } from "./settlement.js";
+import { EQUIP_SLOT } from "./settlement-ids.js";
 
 export type SlotName = keyof typeof EQUIP_SLOT;
 

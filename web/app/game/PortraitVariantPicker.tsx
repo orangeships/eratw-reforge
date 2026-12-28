@@ -1,21 +1,14 @@
+import { useEffect, useRef, useState } from "react";
+import { portraitOwner, preparePortrait, saveLocalPortrait, useLocalPortraits, type LocalImage } from "./local-portraits.js";
 import type { GameState } from "../../../modernization/runtime/state/game-state.js";
-import { portraitKindOf } from "../../../modernization/runtime/state/portrait-kind.js";
-import { portraitVariantOf } from "../../../modernization/runtime/state/portrait-variant.js";
+import { portraitKindOf, type PortraitKind } from "../../../modernization/runtime/state/portrait-kind.js";
+import { effectivePortraitCharaNum, portraitVariantOf, renderedPortraitVariant } from "../../../modernization/runtime/state/portrait-variant.js";
 import portraits from "./portraits.bundle.json";
 import SpriteCrop from "./SpriteCrop.js";
-import {
-  dimensionForKind,
-  portraitForClothing,
-  portraitForExpression,
-  portraitForOutfitInPack,
-  portraitForVariant,
-  portraitVariantIds,
-  portraitSourceForState,
-  statePortraitExpression,
-  type PortraitSource,
-} from "./portrait-expression.js";
-import { currentOutfitToken } from "./portrait-special-outfit-runtime.js";
-import { checkNude } from "../../../modernization/runtime/state/portrait-outfit-context.js";
+import LayeredSprite from "./LayeredSprite.js";
+import { eaglovPortraitForState } from "./eaglov-portraits.js";
+import { portraitVariantIds, portraitSourceForState, type PortraitSource } from "./portrait-expression.js";
+import { resolveClassicPortrait } from "./portrait-display.js";
 
 const PORTRAITS = portraits as unknown as Record<string, PortraitSource>;
 
@@ -26,36 +19,77 @@ export interface PortraitVariantPickerProps {
   compact?: boolean;
 }
 
-function charaLabel(state: GameState, charaNum: number): string {
-  return state.charas[charaNum]?.callName ?? `角色${charaNum}`;
+const labels = { standing: "立绘", face: "颜绘" };
+const expressions = {
+  normal: "通常", smile: "微笑", angry: "生气", sleep: "睡眠",
+  lust: "发情", aroused: "兴奋", climax: "高潮",
+};
+
+function ImportPreview({ image }: { image: LocalImage }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(image.blob);
+    if (ref.current) ref.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+  return <img ref={ref} alt="导入预览" />;
 }
 
-/** Shared selector used by the left target panel and the Shop UPDATE page. */
-export default function PortraitVariantPicker({
-  state,
-  charaNum,
-  onSelect,
-  compact = false,
-}: PortraitVariantPickerProps) {
+/** Remount pending edits on target changes, including transformations. */
+export default function PortraitVariantPicker(props: PortraitVariantPickerProps) {
+  const owner = portraitOwner(props.state, props.charaNum);
+  return <PortraitEditor key={`${props.charaNum}:${owner}`} {...props} owner={owner} />;
+}
+
+function PortraitEditor({
+  state, charaNum, onSelect, compact = false, owner,
+}: PortraitVariantPickerProps & { owner?: string }) {
+  const { images, status } = useLocalPortraits();
+  const kind = portraitKindOf(state);
+  const effective = effectivePortraitCharaNum(state, charaNum);
+  const name = state.charas[effective]?.callName ?? state.charas[effective]?.name ?? `角色${effective}`;
   const source = portraitSourceForState(state, charaNum, PORTRAITS);
-  if (!source) {
-    return (
-      <div className="portrait-variant-picker portrait-variant-picker--empty" data-testid="portrait-variant-picker">
-        当前角色没有可用的静态立绘资源。
-      </div>
-    );
+  const saved = portraitVariantOf(state, charaNum);
+  const ids = source ? portraitVariantIds(source, kind) : eaglovPortraitForState(state, charaNum, 0) ? [0] : [];
+  const current = renderedPortraitVariant(state, charaNum, kind, source?.variantCount, ids);
+  const { expression } = resolveClassicPortrait(state, charaNum, kind, current);
+  const active = images[`${owner}:${kind}`]?.enabled;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState<{ kind: PortraitKind; image?: LocalImage }>();
+
+  async function change(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch {
+      setError("本地保存失败，请检查可用空间或浏览器存储权限。");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  const kind = portraitKindOf(state);
-  const saved = portraitVariantOf(state, charaNum);
-  const expression = statePortraitExpression(state, charaNum);
-  // Only ids that own art in this dimension are offered, so the raw save value
-  // can land on a hole (a pack with no 立絵) and must be snapped for display.
-  const ids = portraitVariantIds(source, kind);
-  const current =
-    ids.find((id) => id === saved) ??
-    ids.reduce((best, id) => (Math.abs(id - saved) < Math.abs(best - saved) ? id : best), ids[0]);
-  const max = ids[ids.length - 1];
+  async function preview(target: PortraitKind, file: File) {
+    setBusy(true);
+    setError("");
+    try {
+      setDraft({ kind: target, image: await preparePortrait(file) });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "无法读取图片。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function selectPack(id: number) {
+    if (!active) return onSelect(id);
+    const key = `${owner}:${kind}`;
+    void change(async () => {
+      await saveLocalPortrait(key, images[key], false);
+      onSelect(id);
+    });
+  }
 
   return (
     <div
@@ -65,40 +99,97 @@ export default function PortraitVariantPicker({
       data-kind={kind}
     >
       <div className="portrait-variant-picker__heading">
-        <span>{charaLabel(state, charaNum)} · {kind === "face" ? "颜绘" : "立绘"}</span>
-        <span className="portrait-variant-picker__current">当前：{current} / {max}</span>
+        <strong>{name}{effective !== charaNum ? "（变身形象）" : ""} · {labels[kind]}</strong>
+        <span className="portrait-variant-picker__current">
+          当前：{active ? "自定义" : !ids.length ? "无内置图" : current === 0 ? "初始" : `包 ${current}`}
+        </span>
       </div>
-      <div className="portrait-variant-picker__options">
+      {owner ? (
+        <div className="portrait-library">
+          <div className="portrait-library__imports">
+            {(["standing", "face"] as const).map(target => {
+              const key = `${owner}:${target}`;
+              const entry = images[key];
+              const label = labels[target];
+              const disabled = busy || !!draft || status !== "ready";
+              return (
+                <div className="portrait-library__row" key={target}>
+                  {entry && <img src={entry.source.src} alt={`自定义${label}`} />}
+                  {entry && <span>{label} · {entry.enabled ? "已启用" : "已停用"}</span>}
+                  <label className="portrait-library__file" aria-disabled={disabled}>
+                    {entry ? "替换" : "导入"}{label}
+                    <input type="file" aria-label={`导入${label}`} accept="image/png,image/jpeg,image/webp"
+                      disabled={disabled} onChange={event => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (file) void preview(target, file);
+                      }} />
+                  </label>
+                  {entry && <>
+                    <button type="button" disabled={disabled} onClick={() => void change(() => saveLocalPortrait(key, entry, !entry.enabled))}>
+                      {entry.enabled ? "恢复内置" : "启用"}{label}
+                    </button>
+                    <button type="button" disabled={disabled} onClick={() => setDraft({ kind: target })}>删除{label}</button>
+                  </>}
+                </div>
+              );
+            })}
+          </div>
+          {draft && (
+            <div className="portrait-library__row portrait-library__draft">
+              {draft.image && <ImportPreview image={draft.image} />}
+              <span>{draft.image
+                ? `${name} · ${labels[draft.kind]} · ${draft.image.width} × ${draft.image.height}${images[`${owner}:${draft.kind}`] ? "（将替换原图）" : ""}`
+                : `删除${name}的自定义${labels[draft.kind]}？`}</span>
+              <button type="button" disabled={busy} onClick={() => void change(async () => {
+                await saveLocalPortrait(`${owner}:${draft.kind}`, draft.image);
+                setDraft(undefined);
+              })}>{draft.image ? `应用${labels[draft.kind]}` : "确认删除"}</button>
+              <button type="button" disabled={busy} onClick={() => { setDraft(undefined); setError(""); }}>取消</button>
+            </div>
+          )}
+          <p className="portrait-variant-picker__note" role="status">
+            {error || (busy ? "处理中…" : status === "error" ? "无法访问本地图库，仍可选择内置包。" :
+              "PNG / JPG / WebP，单张 ≤ 10 MB。静态图不随表情或服装变化，仅本机保存，所有存档共用。")}
+          </p>
+        </div>
+      ) : <p className="portrait-variant-picker__note">临时角色使用游戏生成的形象。</p>}
+      <div className="portrait-variant-picker__options" role="group" aria-label="内置立绘包">
         {ids.map((id) => {
-          // ⚠️ 这里**不能**调 `portraitWithOutfit`：它内部用
-          // `portraitVariantOf(state, charaNum)` 取**玩家当前选中**的包，而
-          // 选择器要渲染的是**每个候选包**。对非当前包调用会画出别的包的图。
-          // 所以直接走底层 `portraitForOutfitInPack`，显式传候选包。
-          const pack = source.packs?.find((p) => p.id === id);
-          const pickNaked = checkNude(state, charaNum);
-          const pickBase = portraitForClothing(dimensionForKind(portraitForVariant(source, id), kind), pickNaked);
-          const token = currentOutfitToken(state, charaNum);
-          const outfitDim = token
-            ? portraitForOutfitInPack(source, pack, token, kind, pickNaked)
-            : undefined;
-          const dimension = outfitDim ?? pickBase;
-          const preview = portraitForExpression(dimension, expression);
+          const { crop: preview } = resolveClassicPortrait(state, charaNum, kind, id);
+          // 猫包（EagloV）在这个包号下会接管立绘：预览必须画分层图，否则
+          // 「初始」会显示经典包图，和游戏里实际看到的对不上。
+          const eaglov = eaglovPortraitForState(state, charaNum, id);
           return (
             <button
               type="button"
               key={id}
-              className={`portrait-variant-picker__option${current === id ? " portrait-variant-picker__option--active" : ""}`}
+              className={`portrait-variant-picker__option${!active && current === id ? " portrait-variant-picker__option--active" : ""}`}
               data-testid="portrait-variant-option"
               data-variant={id}
-              aria-pressed={current === id}
+              data-eaglov={eaglov ? "1" : undefined}
+              aria-pressed={!active && current === id}
               title={`切换到立绘包 ${id}`}
-              onClick={() => onSelect(id)}
+              disabled={busy || !!draft}
+              onClick={() => selectPack(id)}
             >
-              {preview ? (
+              {eaglov ? (
+                <LayeredSprite
+                  className="portrait-variant-picker__preview"
+                  canvas={eaglov.canvas}
+                  viewRect={eaglov.viewRect}
+                  layers={eaglov.layers}
+                  alt={`${name} 立绘包 ${id}（猫包）`}
+                  frameWidth={compact ? 56 : 76}
+                  frameHeight={compact ? 76 : 100}
+                  cropTestId="portrait-variant-preview-crop"
+                />
+              ) : preview ? (
                 <SpriteCrop
                   className="portrait-variant-picker__preview"
                   source={preview}
-                  alt={`${charaLabel(state, charaNum)} 立绘包 ${id}`}
+                  fit="contain"
+                  alt={`${name} 立绘包 ${id}`}
                   frameWidth={compact ? 56 : 76}
                   frameHeight={compact ? 76 : 100}
                   cropTestId="portrait-variant-preview-crop"
@@ -106,15 +197,18 @@ export default function PortraitVariantPicker({
               ) : (
                 <span className="portrait-variant-picker__preview portrait-variant-picker__preview--empty" />
               )}
-              <span>{id === 0 ? "初始" : `包 ${id}`}</span>
+              <span>
+                {id === 0 ? "初始" : `包 ${id}`}
+                {eaglov ? "（猫包）" : ""}
+              </span>
             </button>
           );
         })}
       </div>
       <p className="portrait-variant-picker__note">
-        {current !== saved
+        {!ids.length ? "此类型暂无内置立绘包。" : active ? "选择上方内置包可停用当前自定义图。" : current !== saved
           ? `存档选择为 ${saved}，此显示类型下没有这套资源，已按最近可用包 ${current} 显示。`
-          : `状态差分：${expression}`}
+          : `当前表情：${expressions[expression]}`}
       </p>
     </div>
   );

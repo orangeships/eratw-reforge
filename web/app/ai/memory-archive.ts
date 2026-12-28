@@ -7,10 +7,16 @@ import {
   type AgentMemoryArchiveV1, type AgentMemoryBlockV1, type AgentMemoryRecordV1,
 } from "../../../modernization/runtime/agent/memory-archive.js";
 import { loadMemoryBlock, persistMemoryBlock } from "../ipc/memory-archive-storage.js";
+import { CharacterMemoryIndex, mergeMemoryRecall, type MemoryRecallScope, type RecalledMemory, type SharedExchangeMemory } from "./memory-recall.js";
+import { clearMemoryVectorCache, memoryVectorCache, type LocalMemoryEncoder } from "./memory-hybrid.js";
+import { localEmbeddingStatus, localMemoryEncoder } from "./local-embedding.js";
+import { changeDialoguePin, pinnedDialogueIds } from "./memory-pins.js";
+import { worldMemoryObservers, worldMemoryRecord } from "../../../modernization/runtime/agent/world-memory.js";
 
 // Immutable cold data; never attached to or cloned with the current GameState.
 const blocks = new Map<string, AgentMemoryBlockV1>();
 const commits = new Set<Promise<unknown>>();
+const recallIndexes = new Map<number, CharacterMemoryIndex>();
 
 /** Ignore other characters' private cognition while retaining this reply's world dependencies. */
 export function memoryPublicationContext(state: GameState, actor: number): string {
@@ -36,24 +42,50 @@ export async function awaitMemoryCommits(): Promise<void> {
   while (commits.size) await Promise.all([...commits]);
 }
 
-export function clearMemoryArchiveCache(): void { blocks.clear(); }
+export function clearMemoryArchiveCache(): void {
+  blocks.clear();
+  recallIndexes.clear();
+  clearMemoryVectorCache();
+}
+
+function indexFor(runtime: Pick<AgentRuntimeState, "memoryArchive"> | undefined, actor: number): CharacterMemoryIndex {
+  const head = runtime?.memoryArchive?.heads[actor] ?? null;
+  const cached = recallIndexes.get(actor);
+  if (cached?.head === head) return cached;
+  const index = new CharacterMemoryIndex(actor);
+  for (const block of archivedCharacterBlocks(runtime, actor)) index.append(block);
+  recallIndexes.set(actor, index);
+  return index;
+}
 
 export async function hydrateMemoryArchive(value: unknown): Promise<void> {
   const root = normalizeMemoryArchive(value);
   if (!root) return;
   await Promise.all(Object.entries(root.heads).map(async ([actor, head]) => {
+    const actorId = Number(actor);
+    const cached = recallIndexes.get(actorId);
+    if (cached?.head === head) {
+      const cursor = root.reflectedThrough[actorId];
+      if (cursor && !cached.has(cursor)) throw new Error("Memory reflection cursor is outside this save branch");
+      return;
+    }
     const seen = new Set<string>();
+    const ancestry: AgentMemoryBlockV1[] = [];
     let id: string | null = head;
     while (id) {
       if (seen.has(id)) throw new Error("Cyclic memory archive");
       seen.add(id);
       const block: AgentMemoryBlockV1 = blocks.get(id) ?? await loadMemoryBlock(id);
-      if (block.record.charaNum !== Number(actor)) throw new Error("Memory archive owner mismatch");
+      if (block.record.charaNum !== actorId) throw new Error("Memory archive owner mismatch");
       blocks.set(id, block);
+      ancestry.push(block);
       id = block.parentId;
     }
     const cursor = root.reflectedThrough[Number(actor)];
     if (cursor && !seen.has(cursor)) throw new Error("Memory reflection cursor is outside this save branch");
+    const index = new CharacterMemoryIndex(actorId);
+    for (const block of ancestry.reverse()) index.append(block);
+    recallIndexes.set(actorId, index);
   }));
   if (Object.keys(root.reflectedThrough).some(actor => !root.heads[Number(actor)])) throw new Error("Memory cursor has no character root");
 }
@@ -77,8 +109,8 @@ export async function prepareMemoryRecords(runtime: AgentRuntimeState, records: 
   await hydrateMemoryArchive(runtime.memoryArchive);
   const root = structuredClone(runtime.memoryArchive ?? createMemoryArchive());
   for (const record of records) {
-    const existing = archivedCharacterBlocks({ ...runtime, memoryArchive: root }, record.charaNum)
-      .find(b => b.record.sourceId === record.sourceId);
+    const branch = { memoryArchive: root };
+    const existing = indexFor(branch, record.charaNum).source(record.sourceId);
     if (existing) {
       if (createMemoryBlock(existing.parentId, record).id !== existing.id) throw new Error("Memory source already has different content");
       continue;
@@ -86,9 +118,29 @@ export async function prepareMemoryRecords(runtime: AgentRuntimeState, records: 
     const block = createMemoryBlock(root.heads[record.charaNum] ?? null, record);
     await persistMemoryBlock(block);
     blocks.set(block.id, block);
+    indexFor(branch, record.charaNum).append(block);
     root.heads[record.charaNum] = block.id;
   }
   return root;
+}
+
+/** Candidates only. The store publishes the root and clears the durable
+ * outbox together once the owning state is still current. */
+export async function preparePendingWorldMemory(runtime: AgentRuntimeState): Promise<AgentMemoryArchiveV1 | undefined> {
+  const queue = [...(runtime.pendingWorldEvidence ?? [])].sort((a, b) => a.endTick - b.endTick || a.id.localeCompare(b.id));
+  const records = queue.flatMap(experience => worldMemoryObservers(experience)
+    .flatMap(actor => worldMemoryRecord(experience, actor) ?? []));
+  if (!records.length) return runtime.memoryArchive;
+  return prepareMemoryRecords(runtime, records);
+}
+
+function queuedWorldMemoryIndex(runtime: Pick<AgentRuntimeState, "pendingWorldEvidence">, actor: number): CharacterMemoryIndex | undefined {
+  const index = new CharacterMemoryIndex(actor);
+  for (const experience of runtime.pendingWorldEvidence ?? []) {
+    const record = worldMemoryRecord(experience, actor);
+    if (record && !index.source(record.sourceId)) index.append(createMemoryBlock(index.head, record));
+  }
+  return index.head ? index : undefined;
 }
 
 /** Import only surviving, normalized legacy content; never invent deleted history. */
@@ -140,20 +192,162 @@ export function archivedEpisodes(runtime: AgentRuntimeState, actor: number, dayI
   return pendingArchivedDialogues(runtime, actor, dayIndex).map(b => memoryRecordAsEpisode(b.record));
 }
 
-export function retrieveCharacterMemories(runtime: Pick<AgentRuntimeState, "memoryArchive"> | undefined, actor: number, cue = "", limit = 3): Array<{ sourceId: string; dayIndex: number; kind: string; text: string; incomplete?: true }> {
-  const words = cue.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
-  const query = new Set(words.flatMap(word => word.length > 3 ? [word, ...Array.from({ length: word.length - 1 }, (_, i) => word.slice(i, i + 2))] : [word]));
-  return archivedCharacterBlocks(runtime, actor).map((block, index) => {
-    const text = block.record.lines.map(line => `${line.speaker === "player" ? "玩家" : "角色"}：${line.text}`).join("\n");
-    const relevance = [...query].filter(word => text.toLowerCase().includes(word)).length;
-    const match = [...query].map(word => text.toLowerCase().indexOf(word)).filter(position => position >= 0).sort((a, b) => a - b)[0];
-    const start = Math.max(0, (match ?? 0) - 100);
-    return { block, text: text.slice(start, start + 480), relevance, index };
-  }).sort((a, b) => b.relevance - a.relevance || b.index - a.index)
-    .slice(0, Math.max(0, Math.min(limit, 6))).map(({ block, text }) => ({
-      sourceId: block.record.sourceId, dayIndex: block.record.dayIndex, kind: block.record.kind, text: text.slice(0, 480),
-      ...(block.record.incomplete ? { incomplete: true as const } : {}),
-    }));
+type RecallRuntime = Pick<AgentRuntimeState, "memoryArchive" | "pendingWorldEvidence"> & Partial<Pick<AgentRuntimeState, "settings">>;
+
+function recallSources(runtime: RecallRuntime, actor: number, scope: MemoryRecallScope) {
+  let cold: CharacterMemoryIndex | undefined;
+  try {
+    if (runtime.memoryArchive?.heads[actor]) cold = indexFor(runtime, actor);
+  } catch {
+    // A missing cold block must never prevent ordinary dialogue preparation.
+    // Save hydration itself continues to report invalid or incomplete archives.
+  }
+  const pending = scope.includeWorldEvidence === false ? undefined : queuedWorldMemoryIndex(runtime, actor);
+  return { cold, pending };
+}
+
+export function getLocalMemoryEncoder(): LocalMemoryEncoder | undefined {
+  return localEmbeddingStatus() === "ready" ? localMemoryEncoder : undefined;
+}
+
+/** Explicit, bounded local preparation only. Never hydrates an old save,
+ * changes the published branch or consumes a Night reflection cursor. */
+export async function warmCharacterMemoryVectors(
+  runtime: RecallRuntime | undefined, actor: number, cue: string, encoder: LocalMemoryEncoder | undefined,
+  scope: MemoryRecallScope = {},
+): Promise<void> {
+  if (!runtime || !encoder || scope.signal?.aborted) return;
+  const { cold, pending } = recallSources(runtime, actor, scope);
+  const archived = cold?.vectorSeeds(cue, scope, encoder) ?? [];
+  const queued = pending?.vectorSeeds(cue, scope, encoder) ?? [];
+  const rows = [...queued.slice(0, 2), ...archived, ...queued.slice(2)]
+    .slice(0, Math.min(8, Math.max(1, Math.trunc(scope.documentBatch ?? 8))));
+  await memoryVectorCache(encoder).warm(actor, cue, rows, scope.signal);
+}
+
+export function retrieveCharacterMemories(
+  runtime: RecallRuntime | undefined, actor: number, cue = "", limit = 3,
+  scope: MemoryRecallScope = {},
+): RecalledMemory[] {
+  if (!cue.trim() || !runtime) return [];
+  const capacity = Math.max(0, Math.min(limit, 3));
+  const { cold, pending } = recallSources(runtime, actor, scope);
+  const pins = cold && scope.preferPinned && runtime.settings?.masterEnabled ? pinnedDialogueIds(cold, scope) : undefined;
+  const oldHits = cold?.recall(cue, capacity, scope, { pins }) ?? [];
+  const newHits = pending?.recall(cue, capacity, scope) ?? [];
+  const first = oldHits[0]?.sourceId;
+  const priority = first && pins?.has(cold?.source(first)?.id ?? "") ? first : undefined;
+  const hits = oldHits.length && newHits.length ? mergeMemoryRecall(cue, [...oldHits, ...newHits], capacity, priority) : [...oldHits, ...newHits];
+  return hits.map(hit => {
+    if (hit.kind !== "world-evidence" || !hit.sessionId?.startsWith("world-commitment:")) return hit;
+    // The newest actual outcome can have different wording from the initial
+    // agreement. Attach it even when the topic matched only the older promise.
+    const latest = [cold?.latestWorldEvidence(hit.sessionId, scope), pending?.latestWorldEvidence(hit.sessionId, scope)]
+      .filter((entry): entry is RecalledMemory => !!entry)
+      .sort((a, b) => b.tick - a.tick || b.sourceId.localeCompare(a.sourceId))[0];
+    if (!latest || latest.sourceId === hit.sourceId || latest.tick < hit.tick) return hit;
+    const { sourceId, dayIndex, tick, text } = latest;
+    return { ...hit, followUp: { sourceId, dayIndex, tick, text } };
+  });
+}
+
+/** The journal reads only the already hydrated, published index. Never scan
+ * entire character histories to populate a selector, or expose a pending
+ * write's head while the archive is being published. */
+function journalIndex(state: GameState, actor: number): CharacterMemoryIndex | undefined {
+  const runtime = state.agentRuntime;
+  const index = recallIndexes.get(actor);
+  if (!runtime?.settings.masterEnabled || !state.charas[actor] || !index?.head
+      || runtime.memoryArchive?.heads[actor] !== index.head) return;
+  return index;
+}
+
+function journalScope(state: GameState): MemoryRecallScope {
+  return { tick: state.time.tickValue, dayIndex: state.time.dayIndex, includeWorldEvidence: false };
+}
+
+export function playerDialogueActors(state: GameState): number[] {
+  const scope = journalScope(state);
+  return Object.keys(state.agentRuntime?.memoryArchive?.heads ?? {}).map(Number)
+    .flatMap(actor => {
+      const last = journalIndex(state, actor)?.recentPlayerBlocks(scope)[0];
+      return last ? [{ actor, tick: last.record.tick }] : [];
+    }).sort((a, b) => b.tick - a.tick || a.actor - b.actor).map(entry => entry.actor);
+}
+
+export function playerDialogues(state: GameState, actor: number, cue: string) {
+  const index = journalIndex(state, actor);
+  if (!index) return { entries: [], pinned: 0 };
+  const scope = journalScope(state);
+  const pins = pinnedDialogueIds(index, scope);
+  const entries: { id: string; day: number; text: string; pinned: boolean }[] = [];
+  const add = (id: string, text?: string) => {
+    const block = index.playerBlock(id, scope);
+    if (!block || entries.some(entry => entry.id === id)) return;
+    const original = text ?? block.record.lines.map(line =>
+      `${line.speaker === "player" ? "玩家" : "角色"}：${line.text}`).join("\n");
+    entries.push({ id, day: block.record.dayIndex, text: original.length > 480 ? original.slice(0, 479) + "…" : original,
+      pinned: pins.has(id) });
+  };
+  if (cue.trim()) {
+    for (const result of index.recall(cue, 6, scope, { playerOnly: true, pins })) {
+      const block = index.source(result.sourceId);
+      if (block) add(block.id, result.text);
+    }
+  } else {
+    for (const id of pins) add(id);
+    for (const block of index.recentPlayerBlocks(scope).slice(0, 6)) add(block.id);
+  }
+  return { entries, pinned: pins.size };
+}
+
+/** A two-person scene can call back to a jointly spoken exchange. Never
+ * send inner thoughts, incomplete drafts, pin choices or archival IDs. */
+export function sharedTableDialogue(state: Readonly<GameState>, actor: number, cue: string) {
+  if (!cue.trim()) return;
+  const index = journalIndex(state, actor);
+  const [hit] = index?.recall(cue, 1, { ...journalScope(state), encoder: getLocalMemoryEncoder() },
+    { playerOnly: true }) ?? [];
+  return hit && { day: hit.dayIndex + 1, text: hit.text };
+}
+
+/** A recent response the player actually made, in order of play. Pins and
+ * old unrelated private lines must not steer every ordinary encounter. */
+export function recentSharedChoice(state: GameState, actor: number) {
+  const index = journalIndex(state, actor);
+  const match = index?.recentPlayerBlocks(journalScope(state)).find(({ record }) =>
+    record.kind === "ai-choice" && state.time.tickValue - record.tick <= 2 * 1440);
+  if (!match) return;
+  return { day: match.record.dayIndex + 1, text: match.record.lines.slice(-4)
+    .map(line => (line.speaker === "player" ? "玩家" : "角色") + "：" + line.text).join("\n").slice(0, 320) };
+}
+
+export function setPlayerDialoguePin(state: GameState, actor: number, id: string, pinned: boolean): boolean {
+  const index = journalIndex(state, actor);
+  return !!index && changeDialoguePin(index, id, pinned, journalScope(state));
+}
+
+/** No-topic reunion cue. Take the last actual shared exchange, never an
+ * anonymous sighting, subjective reflection, or a third party's report. */
+export function retrieveLastSharedExchange(
+  runtime: Pick<AgentRuntimeState, "memoryArchive" | "pendingWorldEvidence"> | undefined, actor: number,
+  scope: MemoryRecallScope & { tick: number },
+): SharedExchangeMemory | undefined {
+  if (!runtime) return;
+  let cold: SharedExchangeMemory | undefined;
+  try { cold = indexFor(runtime, actor).latestSharedExchange(scope); } catch { /* Cold cache unavailable. */ }
+  const pending = queuedWorldMemoryIndex(runtime, actor)?.latestSharedExchange(scope);
+  const latest = [cold, pending].filter((entry): entry is SharedExchangeMemory => !!entry)
+    .sort((a, b) => b.tick - a.tick || b.sourceId.localeCompare(a.sourceId))[0];
+  if (!latest || scope.tick - latest.tick < 1440 || scope.excludeSourceIds?.has(latest.sourceId)
+    || (latest.sessionId && scope.excludeSessionIds?.has(latest.sessionId))) return;
+  // Older ordinary details remain searchable by topic; a spontaneous reunion
+  // gets only its dated anchor, never an invented continuation.
+  if (scope.tick - latest.tick > 4 * 1440) {
+    const { detail: _detail, ...dated } = latest;
+    return dated;
+  }
+  return latest;
 }
 
 export function exportMemoryBlocks(runtime: AgentRuntimeState | undefined): AgentMemoryBlockV1[] {

@@ -27,7 +27,7 @@
  */
 
 import type { GameState } from "./game-state.js";
-import { itemCount } from "./items.js";
+import { itemCount, ITEM_ID } from "./items.js";
 import { monthName, seasonOf } from "../world/calendar.js";
 import { ABL_ID, TALENT_ID } from "./settlement.js";
 
@@ -77,6 +77,15 @@ export function allDishes(): DishEntry[] {
 
 export function dishByNo(no: number): DishEntry | undefined {
   return menu[no];
+}
+
+// The original lists the mixer as a household appliance but does not wire a
+// use. Apply the existing one-point utensil quality bonus to recipes whose
+// authored preparation requires beating or blending ingredients.
+const BLENDED_DISHES = new Set([131, 134, 196, 312, 315, 326]);
+
+export function blenderToolBonus(state: Readonly<GameState>, dishNo: number): number {
+  return BLENDED_DISHES.has(dishNo) && itemCount(state, ITEM_ID.攪拌機) > 0 ? 1 : 0;
 }
 
 /** Dishes of a given DISH_TYPE (the type the player selected in COOKING_UI). */

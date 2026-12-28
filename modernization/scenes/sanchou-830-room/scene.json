@@ -1,0 +1,18 @@
+{
+  "id": "sanchou-830-room",
+  "location": "天界:玄雲海",
+  "displayName": "天界 玄雲海",
+  "intro": "天界:玄雲海。",
+  "exits": [
+    {
+      "commandNo": 80087,
+      "toLocation": "妖怪之山・山顶:頂上",
+      "label": "前往 頂上"
+    },
+    {
+      "commandNo": 80088,
+      "toLocation": "天界:有頂天街",
+      "label": "前往 有頂天街"
+    }
+  ]
+}

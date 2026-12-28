@@ -94,8 +94,9 @@ export interface LegacyProgressSummary {
   unsupported: string[];
 }
 
-export interface LegacyProgressImportResult extends LegacyRelationshipImportResult {
-  report: LegacyRelationshipImportReport & {
+export interface LegacyProgressImportResult {
+  state: GameState;
+  report: Omit<LegacyRelationshipImportReport, "format"> & {
     format: "eraTW-progress-import-v2";
     progress: LegacyProgressSummary;
   };
@@ -112,7 +113,7 @@ export function saveSummaryForState(state: Pick<GameState, "time" | "master">): 
   return {
     day: Math.max(1, Math.trunc(state.time.dayIndex) + 1),
     place: state.master.location,
-    name: state.master.callName,
+    name: state.master.callName || state.master.name || "主角",
   };
 }
 

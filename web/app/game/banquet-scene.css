@@ -1,0 +1,116 @@
+/* A narrow festival transom in the ordinary stage. Portrait height and
+   dialogue remain owned by SceneView. */
+.banquet-banner {
+  --paper: #dc4835;
+  --light: #ffe5a9;
+  --wash: #561e1799;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: clamp(.8em, 3vw, 3.5em);
+  padding: 0 .5em .35em;
+  background: linear-gradient(90deg, transparent, var(--wash) 50%, transparent);
+  color: var(--light);
+  pointer-events: none;
+  text-align: center;
+}
+.banquet-banner[data-theme="3"] { --paper: #6686ae; --light: #ffecc2; --wash: #233958aa; }
+.banquet-banner[data-theme="4"] { --paper: #e28623; --wash: #69440d99; }
+.banquet-banner[data-theme="6"] { --paper: #aa2752; --wash: #491431ad; }
+.banquet-banner[data-theme="11"] { --paper: #7c5487; --wash: #45214d99; }
+.banquet-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--light), transparent);
+}
+.banquet-banner strong {
+  display: block;
+  margin: .25em 0 .1em;
+  font: 600 1.25em/1.25 "STZhongsong", "SimSun", serif;
+  letter-spacing: .13em;
+  text-shadow: 0 1px 4px #000;
+}
+.banquet-banner span { font-size: .88em; letter-spacing: .08em; color: var(--era-text); }
+.banquet-banner i {
+  position: relative;
+  flex: none;
+  width: 1.44em;
+  height: 1.82em;
+  margin-top: .55em;
+  border-radius: 48%;
+  background: repeating-linear-gradient(#440e0b40 0 1px, transparent 1px 18%),
+    radial-gradient(ellipse, var(--light), var(--paper) 60%, #5d1513);
+  box-shadow: 0 0 1.15em color-mix(in srgb, var(--paper) 65%, transparent);
+  transform-origin: 50% -.55em;
+}
+.banquet-banner i::before, .banquet-banner i::after {
+  position: absolute;
+  content: "";
+  left: 25%;
+  width: 50%;
+  background: linear-gradient(90deg, transparent 43%, var(--light) 43% 56%, transparent 56%);
+}
+.banquet-banner i::before { bottom: 96%; height: .45em; border-bottom: .15em solid #a9743e; }
+.banquet-banner i::after { top: 96%; height: .63em; border-top: .15em solid #a9743e; }
+@media (prefers-reduced-motion: no-preference) {
+  .banquet-banner i { animation: banquet-sway 4.8s ease-in-out infinite alternate; }
+  .banquet-banner i:last-child { animation-delay: -2.7s; }
+}
+@keyframes banquet-sway { from { transform: rotate(-5deg); } to { transform: rotate(6deg); } }
+.ascii-ui .scene-notes .banquet-panel {
+  padding: .1em 0 .55em;
+  margin-bottom: .45em;
+  border-bottom: 1px solid var(--era-line);
+  line-height: 1.5;
+}
+.banquet-panel .text-game-panel__heading { display: flex; gap: .6em; align-items: baseline; }
+.banquet-panel h2 small { margin-left: auto; color: var(--era-gold); white-space: nowrap; }
+.banquet-panel p { margin: .25em 0; }
+.banquet-panel time { color: var(--era-gold); font-variant-numeric: tabular-nums; }
+.banquet-panel__cue { color: var(--era-text); }
+.banquet-track { display: flex; gap: .22em; margin: .45em 0; }
+.banquet-track span { flex: 1; height: 3px; background: var(--era-line); }
+.banquet-track [data-step="completed"] { background: #ad754e; }
+.banquet-track [data-step="now"] { background: var(--era-gold); box-shadow: 0 0 .45em #ecab5155; }
+.banquet-panel__focus { color: #f1debd; }
+.banquet-panel__actions { display: flex; gap: .8em; flex-wrap: wrap; }
+.ascii-ui .banquet-panel__actions button {
+  border: 0; background: transparent; color: var(--era-cyan);
+  padding: .18em 0; cursor: pointer; line-height: 1.5;
+}
+.banquet-panel__actions button:enabled:hover, .banquet-panel summary:hover { text-decoration: underline; }
+.banquet-panel__actions button:disabled { opacity: .55; cursor: default; }
+.banquet-panel details { margin-top: .25em; font-size: .92em; color: #cfc6b9; }
+.banquet-panel summary { cursor: pointer; }
+.banquet-panel ol { list-style: none; margin: .4em 0; padding: 0; }
+.banquet-panel li { display: flex; gap: .8em; }
+.banquet-panel li[aria-current] { color: var(--era-gold); }
+.ascii-ui .game-client .scene-roster[data-banquet] .scene-view__roster {
+  display: grid; grid-template-columns: 1fr; gap: .12em;
+}
+.ascii-ui .scene-roster[data-banquet] .scene-view__roster-name {
+  flex: 1; display: flex; align-items: center; gap: .4em; min-width: 0;
+  padding: .16em 0; text-align: left; white-space: normal;
+}
+.banquet-seat { display: inline-flex; align-items: center; gap: .3em; margin-left: auto; color: #d7c7b1; font-size: .88em; white-space: nowrap; }
+.banquet-seat b { color: var(--era-gold); font-weight: normal; }
+.banquet-seat[data-resting] { color: #ffa38c; }
+@media (max-height: 650px), (max-width: 600px) {
+  .banquet-banner { font-size: .87em; }
+  .banquet-banner strong { letter-spacing: .03em; }
+  .banquet-banner i { font-size: .9em; }
+}
+
+.scene-view__portraits[data-table] .scene-view__portrait:not(.scene-view__portrait--selected) {
+  transform: scale(.88);
+  opacity: .82;
+}
+.scene-view__portraits[data-table] .scene-view__portrait:hover { opacity: 1; }
+.ascii-ui .scene-view__portraits[data-table] .scene-view__portrait--selected .scene-view__portrait-name {
+  color: var(--era-gold);
+}

@@ -34,7 +34,7 @@
  */
 
 import type { GameState, CharaSlot } from "../state/game-state.js";
-import { FLAG_ID, BASE_ID } from "../state/settlement.js";
+import { FLAG_ID, BASE_ID } from "../state/settlement-ids.js";
 import { inRoom } from "../world/location-predicates.js";
 
 /**

@@ -1,0 +1,18 @@
+{
+  "id": "koumakan-kitchen",
+  "location": "紅魔館:厨房",
+  "displayName": "紅魔館 厨房",
+  "intro": "后院相连的红魔馆厨房，美铃正在准备晚餐。",
+  "exits": [
+    {
+      "commandNo": 13026,
+      "toLocation": "紅魔館:後院",
+      "label": "前往 後院"
+    },
+    {
+      "commandNo": 13046,
+      "toLocation": "紅魔館:食堂",
+      "label": "前往 食堂"
+    }
+  ]
+}

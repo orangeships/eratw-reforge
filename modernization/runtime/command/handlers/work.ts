@@ -2,7 +2,6 @@
 
 import type { CharaSlot, GameState } from "../../state/game-state.js";
 import { cloneGameState } from "../../state/game-state.js";
-import { ITEM_ID, itemCount } from "../../state/items.js";
 import { getSuccessRate } from "../../state/sekuhara.js";
 import {
   ABL_ID,
@@ -16,11 +15,12 @@ import {
   advanceTimeTicks,
 } from "../../state/settlement.js";
 import { TFLAG_ID, getTflag, setTflag } from "../../state/tflag.js";
-import { getYogore, setYogore } from "../../state/yogore.js";
+import { broomBonus, getYogore, setYogore } from "../../state/yogore.js";
 import { youbiMatch } from "../../world/calendar.js";
 import { atPlayerBase } from "../../world/location-predicates.js";
 import { JOB_ID, JOB_LABEL } from "../../world/work/work-manifest.js";
 import { applySourceCheck } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
 import {
   JUUJUN_PLEASURE_WORK_TIERS,
   SHINMITSU_PLEASURE_WORK_TIERS,
@@ -159,7 +159,7 @@ function resolveEfficiency(
     } else {
       const roll = rng.int(100);
       const great = forced === 0 ? roll <= 9 : roll <= 0;
-      const failAt = Math.min(99, 90 + Math.trunc(getSuccessRate(target, state.master) / 5));
+      const failAt = Math.min(99, 90 + Math.trunc(getSuccessRate(target, state.master, state) / 5));
       if (great) {
         tier = 1;
         trust = 2;
@@ -207,10 +207,7 @@ function cleanCurrentRoom(state: GameState): void {
     2 +
     (state.master.state.ABL[ABL_ID.清扫技能] ?? 0) +
     3 * (state.master.state.TALENT[TALENT_ID.清掃中毒] ?? 0);
-  const brooms = itemCount(state, ITEM_ID.特制竹箒);
-  if (brooms === 1) power += 2;
-  else if (brooms === 2) power += 3;
-  else if (brooms === 3) power += 4;
+  power += broomBonus(state);
   power = Math.trunc(
     (power * (5 - (state.master.state.TALENT[TALENT_ID.汚臭耐性] ?? 0))) / 5,
   );
@@ -310,12 +307,12 @@ export const workHandlerEntry: HandlerEntry = {
     }
 
     const cost = JOB_DOWNBASE[job];
+    let masterCosts: Readonly<Record<number, number>> | undefined;
     if (cost) {
       const willDiscount = job === JOB_ID.清掃 && (next.master.state.TALENT[TALENT_ID.清掃中毒] ?? 0) !== 0 ? 50 : 0;
-      next.master.state.BASE[BASE_ID.体力] = (next.master.state.BASE[BASE_ID.体力] ?? 0) - cost[0];
-      next.master.state.BASE[BASE_ID.気力] = (next.master.state.BASE[BASE_ID.気力] ?? 0) - (cost[1] - willDiscount);
+      masterCosts = payBaseCosts(next.master, { [BASE_ID.体力]: cost[0], [BASE_ID.気力]: cost[1] - willDiscount });
     }
-    target.state.BASE[BASE_ID.気力] = (target.state.BASE[BASE_ID.気力] ?? 0) - 10;
+    const targetCosts = payBaseCosts(target, { [BASE_ID.気力]: 10 });
     setTflag(next, TFLAG_ID.信頼度管理, efficiency.trust + 5);
     setTflag(next, TFLAG_ID.情緒上昇抑制, 1);
 
@@ -337,6 +334,7 @@ export const workHandlerEntry: HandlerEntry = {
       },
       0,
       efficiency.trust + 5,
+      { master: masterCosts, target: targetCosts },
     );
     events.push(...settled.events.map((event) => ({ ...event, timestamp: ctx.now() })));
     events.push(...advanceTimeTicks(next, shiftMinutes(next, ctx.target, job)));

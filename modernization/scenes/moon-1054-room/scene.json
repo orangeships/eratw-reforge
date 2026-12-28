@@ -1,0 +1,13 @@
+{
+  "id": "moon-1054-room",
+  "location": "哆来咪宅:哆来咪宅・風呂",
+  "displayName": "哆来咪宅 哆来咪宅・風呂",
+  "intro": "哆来咪宅:哆来咪宅・風呂。",
+  "exits": [
+    {
+      "commandNo": 100092,
+      "toLocation": "哆来咪宅:哆来咪宅・洗面所",
+      "label": "前往 哆来咪宅・洗面所"
+    }
+  ]
+}

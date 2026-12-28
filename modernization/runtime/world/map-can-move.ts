@@ -34,9 +34,14 @@
  */
 
 import type { GameState, CharaSlot } from "../state/game-state.js";
-import { ABL_ID, CFLAG_ID, TALENT_ID } from "../state/settlement.js";
+import { ABL_ID, CFLAG_ID, FLAG_ID, TALENT_ID, TCVAR_ID } from "../state/settlement.js";
 import { locationToRoomId } from "./room-id-location.js";
 import { relationOf } from "./relation.js";
+import { isForeignPrivateRoom, isMasterHomeRoom, privateRoomResidents } from "./private-room.js";
+import { placeFlagsOf } from "./location-predicates.js";
+import { hasPlace, PLACE_ONEROOM } from "./place-flags.js";
+import { hasItem, ITEM_ID } from "../state/items.js";
+import { roomBarrierBlocksEntry } from "./room-furnishings.js";
 
 /** The three fairies whose 恋慕 (talent id 3) unlock 三妖精之家 for the
  *  master (`TALENT:[[桑尼]]:恋慕 || …`). 桑尼=5, 露娜=6, 斯塔=7
@@ -142,8 +147,6 @@ const ROLEPLAY_FLAG = 5;
 const DATE_PARTNER_FLAG = 73;
 const BANQUET_FLAG = 30;
 const BANQUET_START_FLAG = 33;
-const WATER_DWELLER_TALENT = 163;
-const WATER_ORB_ITEM = 406;
 
 const KOSUZU = 70;
 const AKYUU = 80;
@@ -202,8 +205,8 @@ function isAtRoom(state: GameState, charaNum: number, roomId: number): boolean {
   return !!slot && currentRoomId(slot) === roomId;
 }
 
-function sameAsOrFriend(slot: CharaSlot, owner: number): boolean {
-  return slot.charaNum === owner || relationOf(owner, slot.charaNum) >= 100;
+function sameAsOrFriend(state: GameState, slot: CharaSlot, owner: number): boolean {
+  return slot.charaNum === owner || relationOf(owner, slot.charaNum, state) >= 100;
 }
 
 function masterPrivateRoomPermission(
@@ -232,7 +235,7 @@ function privateRoomGate(
       ? allowed()
       : blocked(0, "随便进去不太好");
   }
-  return sameAsOrFriend(slot, owner) || extraNpcAllowed.includes(slot.charaNum)
+  return sameAsOrFriend(state, slot, owner) || extraNpcAllowed.includes(slot.charaNum)
     ? allowed()
     : blocked();
 }
@@ -274,12 +277,39 @@ export function mapCanMove2(state: GameState, dest: string, slot: CharaSlot): Ma
   }
 }
 
+/** @MAP_CAN_MOVE_ONEROOM (PLACE_拠点別分岐.ERB:149–188). Evaluate every
+ * actual resident in a shared dwelling rather than the lossy single-owner index. */
+export function oneRoomPermission(state: GameState, dest: string, slot: CharaSlot): MapCanMoveResult {
+  const residents = privateRoomResidents(state, dest);
+  const roomId = localRoomId(dest);
+  if (isMasterSlot(state, slot)) {
+    if (isMasterHomeRoom(state, dest)) return allowed();
+    const permitted = residents.some(id => {
+      const owner = state.charas[id]!;
+      if (isFollowing(state, id) || hasTalent(state, id, TALENT_ID.恋慕)) return true;
+      if (currentRoomId(owner) !== roomId) return Object.values(state.charas).some(other => currentRoomId(other) === roomId);
+      const flags = owner.state.CFLAG;
+      return !(flags[CFLAG_ID.睡眠] || flags[CFLAG_ID.陪睡中] || flags[CFLAG_ID.衰弱]
+        || owner.state.TCVAR[TCVAR_ID.泥酔]
+        || (state.flagStore[FLAG_ID.時間停止] && !flags[CFLAG_ID.時間停止行動]));
+    });
+    return permitted ? allowed() : blocked(0, "现在不方便进去。");
+  }
+  return residents.some(id => id === slot.charaNum || relationOf(id, slot.charaNum, state) > 100) ? allowed() : blocked();
+}
+
+/** The doorway stays reachable even when the dwelling's ordinary privacy
+ * condition would refuse entry; non-privacy area gates still apply. */
+export function mapCanApproachRoom(state: GameState, dest: string): MapCanMoveResult {
+  if (!state.privateAccess?.enabled || !isForeignPrivateRoom(state, dest)) return mapCanMove(state, dest, state.master);
+  return mapCanMoveBase(state, dest, state.master, true);
+}
+
 export function mapCanMove3(state: GameState, dest: string, slot: CharaSlot): MapCanMoveResult {
   const destId = localRoomId(dest);
   if (destId === 348) {
     const waterOk =
-      (slot.state.TALENT[WATER_DWELLER_TALENT] ?? 0) !== 0 ||
-      (state.items?.[WATER_ORB_ITEM] ?? 0) > 0;
+      (slot.state.TALENT[TALENT_ID.水棲] ?? 0) !== 0 || hasItem(state, ITEM_ID.避水の玉);
     if (!waterOk) return blocked(0, "会淹死的…");
   }
   if (destId === 304 || destId === 321) return emptyRoomGate(state, destId);
@@ -326,9 +356,28 @@ export function mapCanMove(
   dest: string,
   slot: CharaSlot,
 ): MapCanMoveResult {
+  if (roomBarrierBlocksEntry(state, slot, dest)) return blocked(0, "房间的结界阻止了进入。");
+  if (state.privateAccess?.enabled && isForeignPrivateRoom(state, dest)) {
+    if (isMasterSlot(state, slot)) return blocked(0, "先到门前。");
+    const residents = privateRoomResidents(state, dest);
+    if (!residents.includes(slot.charaNum)) {
+      const door = state.privateAccess.doors[dest];
+      if (door?.locked || !residents.some(owner => relationOf(owner, slot.charaNum, state) > 100)) return blocked();
+    }
+  }
+  return mapCanMoveBase(state, dest, slot, false);
+}
+
+function mapCanMoveBase(state: GameState, dest: string, slot: CharaSlot, doorApproach: boolean): MapCanMoveResult {
   const destId = localRoomId(dest);
+  if (hasPlace(placeFlagsOf(dest), PLACE_ONEROOM)) {
+    // The upstream common one-room branch precedes regional checks. The
+    // door approach replaces only that private dwelling permission.
+    return doorApproach ? allowed() : oneRoomPermission(state, dest, slot);
+  }
   if (destId >= 1 && destId < 100) return mapCanMove0(state, dest, slot);
   if (destId >= 100 && destId < 200) return mapCanMove1(state, dest, slot);
+  if (doorApproach && [226, 229, 239, 281].includes(destId)) return allowed();
   if (destId >= 200 && destId < 300) return mapCanMove2(state, dest, slot);
   if (destId >= 300 && destId < 400) return mapCanMove3(state, dest, slot);
   if (destId >= 400 && destId < 500) return mapCanMove4(state, dest, slot);

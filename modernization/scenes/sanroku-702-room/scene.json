@@ -1,0 +1,28 @@
+{
+  "id": "sanroku-702-room",
+  "location": "妖怪之山・山麓:山道・通往沼澤之道",
+  "displayName": "妖怪之山・山麓 山道・通往沼澤之道",
+  "intro": "妖怪之山・山麓:山道・通往沼澤之道。",
+  "exits": [
+    {
+      "commandNo": 70003,
+      "toLocation": "秋姊妹的家:秋姉妹的家・畑",
+      "label": "前往 秋姉妹的家・畑"
+    },
+    {
+      "commandNo": 70004,
+      "toLocation": "秋姊妹的家:秋姉妹的家・土間",
+      "label": "前往 秋姉妹的家・土間"
+    },
+    {
+      "commandNo": 70005,
+      "toLocation": "妖怪之山・山麓",
+      "label": "前往 樹海道入口"
+    },
+    {
+      "commandNo": 70006,
+      "toLocation": "妖怪之山・山麓:玄武之澤",
+      "label": "前往 玄武之澤"
+    }
+  ]
+}

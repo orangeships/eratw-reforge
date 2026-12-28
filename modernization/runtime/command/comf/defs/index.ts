@@ -221,7 +221,7 @@ export const COMF_HANDLER_ENTRIES: HandlerEntry[] = [
   comf440HandlerEntry, // 待つ (7.5 trivial-wait — 気力 drain + TIME+20)
   comf441HandlerEntry, // 授業を受ける (Wave 1 — 勉強 sibling, 寺子屋+慧音 仕事中, 信頼度管理)
   comf495HandlerEntry, // 空を眺める (7.5 trivial-wait — TIME+1 + clear COMABLE管理)
-  comf496HandlerEntry, // ラジオをいじる (thin MVP — 教養 gate flavor + TIME+5; 天気予報 deferred)
+  comf496HandlerEntry, // ラジオをいじる — weather and local broadcasts
   comf40HandlerEntry, //  ローター (7 toys family exemplar — 道具系 40-49)
   comf41HandlerEntry, // Ｅマッサージャ (7 toys family sibling)
   comf42HandlerEntry, // クリキャップ (7 toys family sibling)

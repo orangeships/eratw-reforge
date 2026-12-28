@@ -7,7 +7,6 @@
  * TODO (V2 残件):
  * - Bug cage storage (MUSHI_CAGE → 留给 483/497)
  * - Bug collection book (MUSHI_COLLECT)
- * - Partner catch negotiation (相手が捕った→抢/求/杀 3选项)
  * - G-type / X-type mutations
  * - Rank system for bug stats
  * - Full 100+ bug data table (currently ~20 representative bugs)
@@ -16,9 +15,15 @@
  */
 import type { ObservationEvent } from "../../../schemas/types.js";
 import type { CommandContext, FailReason, HandlerEntry } from "../types.js";
-import { cloneGameState } from "../../state/game-state.js";
+import { itemCount, removeItem } from "../../state/items.js";
+import { cloneGameState, type CharaSlot, type GameState } from "../../state/game-state.js";
 import {
   drawBug,
+  bugBaitForItem,
+  netWindow,
+  type NetCast,
+  planNpcNetCast,
+  NET_SPOTS,
   calcBugPower,
   mushitoriSpot,
   isBugSeason,
@@ -40,6 +45,9 @@ import {
   advanceTimeTicks,
 } from "../../state/settlement.js";
 import { applySourceCheck } from "../source-check.js";
+import { payBaseCosts } from "../source-downbase.js";
+import { huntingSpot, currentHuntingTrap } from "../../state/hunting.js";
+import { huntingEligibility, huntingPrompt, settleHunting } from "./hunting.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -212,19 +220,64 @@ function scaledSource(source: Record<number, number>, factor: number, resentment
 
 type PartnerCatchChoice = "praise" | "seize" | "request";
 
-function partnerCatchPrompt(ctx: CommandContext): PromptSpec | null {
-  const partner = selectPartner(ctx);
-  if (!partner) return null;
-  return pickOne("若同伴先抓到虫子，你要怎么回应？", [
-    { id: "praise", label: "这相当不错嘛", detail: "夸奖同伴；虫归同伴，不进入虫笼" },
-    { id: "seize", label: "即使杀了你也要抢走", detail: "强抢；会显著增加反感" },
-    { id: "request", label: "请让给我，拜托了！", detail: "会依同伴的亲密与顺从决定是否交出" },
+function catchOptions(partner: string, species: string): PromptSpec {
+  return pickOne(`${partner}捕获了${species}！`, [
+    { id: "praise", label: "这相当不错嘛" },
+    { id: "seize", label: "即使杀了你也要抢走" },
+    { id: "request", label: "请让给我，拜托了！" },
   ]);
+}
+
+function validCast({ state, netCast: cast }: CommandContext): boolean {
+  return cast === undefined || (!!cast && [0, 1, 2].includes(cast.spot)
+    && Number.isSafeInteger(cast.elapsedMs) && cast.elapsedMs >= 0
+    && (cast.baitItemId === undefined || (!!bugBaitForItem(cast.baitItemId) && itemCount(state, cast.baitItemId) >= 1)));
+}
+
+// The store gives the picker its own RNG at the command seed. Settlement
+// replays these same draws, including the timed net, before spending anything.
+function drawCatch(ctx: CommandContext, partner: CharaSlot | undefined) {
+  const { master } = ctx.state;
+  const luckM = Math.max(10, Math.min(1000, (master.state.CFLAG[CFLAG_ID.今日の運勢] ?? 500) + 1));
+  const power = calcBugPower(luckM, master.state.TALENT[TALENT_ID.採集Lv] ?? 0);
+  const draw = resolveCatch(ctx.state, power, ctx.rng.next, ctx.netCast);
+  if (draw || !partner) return { bugResult: draw, caughtByPartner: false, catcherPower: power, luckM };
+  const npc = rollNpcCatch(ctx.state, partner, ctx.rng.next);
+  return { bugResult: npc.draw, caughtByPartner: !!npc.draw, catcherPower: npc.power, luckM };
+}
+
+function partnerCatchPrompt(ctx: CommandContext): PromptSpec | null {
+  const id = selectPartner(ctx);
+  if (!id || !ctx.state.charas[id] || !eligible(ctx).ok || !validCast(ctx)) return null;
+  const { bugResult, caughtByPartner } = drawCatch(ctx, ctx.state.charas[id]);
+  return caughtByPartner && bugResult ? catchOptions(callName(ctx, id), bugResult.bug.name) : null;
 }
 
 // ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
+
+/** Timed and quick catches share the same draw, for either participant. */
+function resolveCatch(state: Readonly<GameState>, power: number, random: () => number, cast?: NetCast) {
+  const hit = cast ? netWindow(cast).hit : Math.floor(random() * power) >= 2;
+  return hit ? drawBug(state.master.location, power, state.time.season ?? 1,
+    state.time.hourOfDay, random, state.time.date ?? 1, cast?.spot) : null;
+}
+
+export function rollNpcCatch(state: Readonly<GameState>, slot: CharaSlot, random: () => number, mode: "quick" | "active" = "quick") {
+  const luck = Math.max(10, (slot.state.CFLAG[CFLAG_ID.今日の運勢] ?? 500) + 1);
+  const power = calcBugPower(luck, slot.state.TALENT[TALENT_ID.採集Lv] ?? 0);
+  const cast = mode === "active" ? planNpcNetCast(slot.location, power, random) : undefined;
+  return { power, luck, cast, draw: resolveCatch(state, power, random, cast) };
+}
+
+const catchingCost = { [BASE_ID.体力]: 150, [BASE_ID.気力]: 200 } as const;
+
+export function settleNpcCatchCost(slot: CharaSlot) {
+  const { EXP } = slot.state;
+  EXP[EXP_ID.採集経験] = (EXP[EXP_ID.採集経験] ?? 0) + 1;
+  payBaseCosts(slot, catchingCost);
+}
 
 export const comf449HandlerEntry: HandlerEntry = {
   commandNo: 449,
@@ -246,61 +299,34 @@ export const comf449HandlerEntry: HandlerEntry = {
     const partnerNum = selectPartner(ctx);
     const partner = partnerNum > 0 ? next.charas[partnerNum] : undefined;
     const events: ObservationEvent[] = [];
-    // The UI always resolves this picker before entering the handler. Keep
-    // direct/runtime callers fail-closed instead of silently choosing a
-    // social interaction on the player's behalf.
-    const interactionChoice = partner
-      ? requirePickOne(partnerCatchPrompt(ctx)!, ctx.promptAnswer) as PartnerCatchChoice | null
+    const cast = ctx.netCast;
+    if (!validCast(ctx)) {
+      const reason = { kind: "precondition" as const, message: "挥网数据无效或诱饵不足。" };
+      return { state: next, events: [{ kind: "NARRATION", timestamp: ctx.now(), text: reason.message }], outcome: "blocked", failReason: reason };
+    }
+    const { bugResult, caughtByPartner, catcherPower, luckM } = drawCatch(ctx, partner);
+    const interactionChoice = caughtByPartner && bugResult
+      ? requirePickOne(catchOptions(callName(ctx, partnerNum), bugResult.bug.name), ctx.promptAnswer) as PartnerCatchChoice | null
       : null;
-    if (partner && interactionChoice === null) {
+    if (caughtByPartner && interactionChoice === null) {
       const reason: FailReason = { kind: "precondition", message: "需要选择同伴捕获时的回应。" };
-      return { state: cloneGameState(ctx.state), events: [{ kind: "NARRATION", timestamp: ctx.now(), text: reason.message }], outcome: "blocked", failReason: reason };
+      return { state: next, events: [{ kind: "NARRATION", timestamp: ctx.now(), text: reason.message }], outcome: "blocked", failReason: reason };
     }
-
-    // Power calculation
-    const luckM = Math.max(10, Math.min(1000,
-      (master.state.CFLAG[CFLAG_ID.今日の運勢] ?? 500) + 1));
-    const gatheringLv = master.state.TALENT[TALENT_ID.採集Lv] ?? 0;
-    const powerM = calcBugPower(luckM, gatheringLv);
-
-    let powerT = 0;
-    if (partner) {
-      const luckT = Math.max(10, (partner.state.CFLAG[CFLAG_ID.今日の運勢] ?? 500) + 1);
-      powerT = calcBugPower(luckT, partner.state.TALENT[TALENT_ID.採集Lv] ?? 0);
-    }
-
-    // Catch attempt — faithful outer `RAND:power < 2` miss check, then the
-    // actual species draw. The companion only gets a turn after the master
-    // misses, which makes the post-catch social interaction reachable.
-    let caughtByPartner = false;
-    let bugResult = Math.floor(ctx.rng.next() * powerM) >= 2
-      ? drawBug(master.location, powerM, next.time.season ?? 1, next.time.hourOfDay, ctx.rng.next, next.time.date ?? 1)
-      : null;
-
-    if (!bugResult && partner && powerT > 0 && Math.floor(ctx.rng.next() * powerT) >= 2) {
-      const partnerResult = drawBug(master.location, powerT, next.time.season ?? 1, next.time.hourOfDay, ctx.rng.next, next.time.date ?? 1);
-      if (partnerResult) {
-        bugResult = partnerResult;
-        caughtByPartner = true;
-      }
+    if (cast) {
+      if (cast.baitItemId !== undefined) removeItem(next, cast.baitItemId, 1);
+      events.push({ kind: "NARRATION", timestamp: ctx.now(), text:
+        `${NET_SPOTS[cast.spot]}间挥网，${netWindow(cast).hit ? "正中虫影！" : "扑了个空。"}` });
     }
 
     // Apply EXP
     master.state.EXP[EXP_ID.採集経験] = (master.state.EXP[EXP_ID.採集経験] ?? 0) + 1;
-    if (partner) {
-      partner.state.EXP[EXP_ID.採集経験] = (partner.state.EXP[EXP_ID.採集経験] ?? 0) + 1;
-    }
+    if (partner) settleNpcCatchCost(partner);
 
     // Apply costs (DOWNBASE)
-    master.state.BASE[BASE_ID.体力] = (master.state.BASE[BASE_ID.体力] ?? 0) - 150;
-    master.state.BASE[BASE_ID.気力] = (master.state.BASE[BASE_ID.気力] ?? 0) - 200;
-    if (partner) {
-      partner.state.BASE[BASE_ID.体力] = (partner.state.BASE[BASE_ID.体力] ?? 0) - 150;
-      partner.state.BASE[BASE_ID.気力] = (partner.state.BASE[BASE_ID.気力] ?? 0) - 200;
-    }
+    payBaseCosts(master, catchingCost);
+    const prepaid = { master: catchingCost, target: catchingCost };
 
     if (bugResult) {
-      const catcherPower = caughtByPartner ? powerT : powerM;
       const catcherLuck = caughtByPartner && partner
         ? Math.max(10, (partner.state.CFLAG[CFLAG_ID.今日の運勢] ?? 500) + 1)
         : luckM;
@@ -349,12 +375,16 @@ export const comf449HandlerEntry: HandlerEntry = {
             : requested === "request"
               ? `${callName(ctx, partnerNum)}把${bugResult.bug.name}交给了你。`
               : `${callName(ctx, partnerNum)}捕获了${bugResult.bug.name}，自己收下了。`;
-        events.push({ kind: "NARRATION", timestamp: ctx.now(), text: stored
+        events.push({ kind: "NARRATION", timestamp: ctx.now(),
+          commandResult: { commandNo: 449, catcherId: partnerNum, species: bugResult.bug.name },
+          text: stored
           ? `${resultText} 已放进虫笼！`
           : `${resultText}${storesCapture ? " 但虫笼已经满了，只能放生。" : ""}` });
       } else {
         master.state.EXP[EXP_ID.採集経験] = (master.state.EXP[EXP_ID.採集経験] ?? 0) + 1;
-        events.push({ kind: "NARRATION", timestamp: ctx.now(), text: stored
+        events.push({ kind: "NARRATION", timestamp: ctx.now(),
+          commandResult: { commandNo: 449, catcherId: 0, species: bugResult.bug.name },
+          text: stored
           ? `捕获了${bugResult.bug.name}，放进了虫笼！`
           : `捕获了${bugResult.bug.name}，但虫笼已经满了，只能放生。` });
       }
@@ -363,7 +393,7 @@ export const comf449HandlerEntry: HandlerEntry = {
       if (partner) {
         const sourceValues = scaledSource(buildBugSource(next, partnerNum, true), sourceFactor, resentment);
         if (reluctantTransfer) sourceValues[SOURCE_ID.受動] = Math.floor((sourceValues[SOURCE_ID.受動] ?? 0) * 1.5);
-        const sourceResult = applySourceCheck(next, partnerNum, sourceValues);
+        const sourceResult = applySourceCheck(next, partnerNum, sourceValues, 0, 0, requested === "seize" ? undefined : prepaid);
         events.push(...sourceResult.events.map(e => ({ ...e, timestamp: ctx.now() })));
 
         // TODO(V2): 妖虫 tribe bonus ×2.0, butterfly/拉尔瓦 bonus, rarity bonus
@@ -371,11 +401,12 @@ export const comf449HandlerEntry: HandlerEntry = {
     } else {
       events.push({
         kind: "NARRATION", timestamp: ctx.now(),
+        commandResult: { commandNo: 449, catcherId: null },
         text: "没有抓到任何虫子……",
       });
       if (partner) {
         const sourceValues = buildBugSource(next, partnerNum, false);
-        const sourceResult = applySourceCheck(next, partnerNum, sourceValues);
+        const sourceResult = applySourceCheck(next, partnerNum, sourceValues, 0, 0, prepaid);
         events.push(...sourceResult.events.map(e => ({ ...e, timestamp: ctx.now() })));
       }
     }
@@ -414,7 +445,7 @@ function trapPrompt(ctx: CommandContext): PromptSpec | null {
   return pickOne("选择要放入昆虫诱捕装置的诱饵", [...baits, { id: "cancel", label: "放弃设置" }]);
 }
 
-export const comf448HandlerEntry: HandlerEntry = {
+const insectTrapHandlerEntry: HandlerEntry = {
   commandNo: 448,
   gateStatus: "complete",
   execCheck: trapEligible,
@@ -448,5 +479,79 @@ export const comf448HandlerEntry: HandlerEntry = {
     next.master.state.BASE[BASE_ID.体力] = (next.master.state.BASE[BASE_ID.体力] ?? 0) - 50;
     next.master.state.BASE[BASE_ID.気力] = (next.master.state.BASE[BASE_ID.気力] ?? 0) - 50;
     return { state: next, events: [{ kind: "NARRATION", timestamp: ctx.now(), text: `在这里设置了昆虫诱捕装置（${trap.baitName}，${"☆".repeat(trap.baitQuality)}）。` }, ...advanceTimeTicks(next, 20).map((event) => ({ ...event, timestamp: ctx.now() }))], outcome: "ok" };
+  },
+};
+
+/** The original COM448 chooses between hunting and insect traps when both
+ * are applicable. Preserve the old one-step insect picker for direct callers. */
+function trapModes(ctx: CommandContext) {
+  const hunting = huntingSpot(ctx.state.master.location) !== 0;
+  const insect = trapEligible(ctx).ok && (!ctx.state.bugTrap || ctx.state.bugTrap.location === ctx.state.master.location);
+  return { hunting, insect };
+}
+
+function commonTrapCheck(ctx: CommandContext): CheckResult {
+  const { master } = ctx.state;
+  if (master.state.CFLAG[CFLAG_ID.睡眠] || master.state.CFLAG[CFLAG_ID.诶嘿嘿] || ctx.state.charas[ctx.target]?.state.CFLAG[CFLAG_ID.诶嘿嘿]) return block("当前状态下无法使用陷阱。");
+  const date = ctx.state.flagStore[FLAG_ID.デート相手] ?? 0;
+  if (date && date !== ctx.target) return block("约会中只能和约会对象一起设置陷阱。");
+  if ((master.state.BASE[BASE_ID.体力] ?? 0) < 800 || (master.state.BASE[BASE_ID.気力] ?? 0) < 800) return block("体力或气力不足，无法设置或查看陷阱。");
+  const modes = trapModes(ctx);
+  if (modes.hunting || modes.insect) return { ok: true };
+  return block("这里无法使用狩猎或昆虫诱捕陷阱。");
+}
+
+const HUNT_MODE = "hunt-mode";
+export const INSECT_TRAP_MODE_ID = "insect-mode";
+
+function combinedTrapPrompt(ctx: CommandContext): PromptSpec | null {
+  if (!commonTrapCheck(ctx).ok) return null;
+  const { hunting, insect } = trapModes(ctx);
+  const choices = ctx.promptAnswer?.kind === "pick_sequence" ? ctx.promptAnswer.values : [];
+  if (!choices.length && hunting && insect) {
+    const reason = huntingEligibility(ctx);
+    return pickOne("要使用哪种陷阱？", [
+      { id: HUNT_MODE, label: currentHuntingTrap(ctx.state) ? "查看狩猎陷阱" : "设置狩猎陷阱", detail: reason, disabled: Boolean(reason) },
+      { id: INSECT_TRAP_MODE_ID, label: ctx.state.bugTrap ? "查看昆虫诱捕装置" : "设置昆虫诱捕装置" },
+    ]);
+  }
+  if (choices[0] === HUNT_MODE || (hunting && !insect)) {
+    return hunting ? huntingPrompt(ctx, choices[0] === HUNT_MODE ? choices.slice(1) : choices) : null;
+  }
+  if (choices[0] === INSECT_TRAP_MODE_ID || (insect && !hunting)) {
+    const used = choices[0] === INSECT_TRAP_MODE_ID ? choices.slice(1) : choices;
+    return insect && !used.length ? trapPrompt(ctx) : null;
+  }
+  return null;
+}
+
+export const comf448HandlerEntry: HandlerEntry = {
+  commandNo: 448,
+  gateStatus: "complete",
+  stagedPrompt: true,
+  execCheck: commonTrapCheck,
+  displayCheck: ctx => ({ shown: true, labelOverride: currentHuntingTrap(ctx.state) || ctx.state.bugTrap?.location === ctx.state.master.location ? "查看陷阱" : "设置陷阱" }),
+  prompt: combinedTrapPrompt,
+  handler(ctx) {
+    const check = commonTrapCheck(ctx);
+    const blocked = (message: string) => ({ state: cloneGameState(ctx.state), events: [{ kind: "NARRATION" as const, timestamp: ctx.now(), text: message }], outcome: "blocked" as const, failReason: { kind: "precondition" as const, message } });
+    if (!check.ok) return blocked(reasonMessage(check.reason));
+    const { hunting, insect } = trapModes(ctx);
+    const answer = ctx.promptAnswer;
+    if (answer?.kind === "pick_one" && insect) return insectTrapHandlerEntry.handler(ctx);
+    const choices = answer?.kind === "pick_sequence" ? answer.values : [];
+    if (choices[0] === HUNT_MODE || (hunting && !insect && choices[0] !== INSECT_TRAP_MODE_ID)) {
+      return hunting ? settleHunting(ctx, choices[0] === HUNT_MODE ? choices.slice(1) : choices) : blocked("狩猎场所已经变化。");
+    }
+    if (choices[0] === INSECT_TRAP_MODE_ID || (insect && !hunting) || (insect && !choices.length && ctx.state.bugTrap?.caughtBugNum !== undefined)) {
+      if (!insect) return blocked("昆虫诱捕装置的位置已经变化。");
+      const selected = choices[0] === INSECT_TRAP_MODE_ID ? choices.slice(1) : choices;
+      const spec = trapPrompt(ctx);
+      if (selected.length !== (spec ? 1 : 0)) return blocked("昆虫诱捕选择无效。");
+      const promptAnswer = selected.length ? { kind: "pick_one" as const, value: selected[0]! } : undefined;
+      if (spec && requirePickOne(spec, promptAnswer) === null) return blocked("昆虫诱捕选择无效。");
+      return insectTrapHandlerEntry.handler({ ...ctx, promptAnswer });
+    }
+    return blocked("请选择当前场所的陷阱类型。");
   },
 };

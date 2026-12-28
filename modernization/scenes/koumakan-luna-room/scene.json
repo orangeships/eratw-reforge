@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-luna-room",
+  "location": "廃洋館:露娜薩私室",
+  "displayName": "廃洋館 露娜薩私室",
+  "intro": "废洋馆中露娜萨的私人房间。",
+  "exits": [
+    {
+      "commandNo": 13085,
+      "toLocation": "廃洋館:廃洋館・二階廊下",
+      "label": "前往 廃洋館・二階廊下"
+    }
+  ]
+}

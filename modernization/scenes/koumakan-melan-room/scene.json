@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-melan-room",
+  "location": "廃洋館:梅露蘭私室",
+  "displayName": "廃洋館 梅露蘭私室",
+  "intro": "废洋馆中梅露兰的私人房间。",
+  "exits": [
+    {
+      "commandNo": 13087,
+      "toLocation": "廃洋館:廃洋館・二階廊下",
+      "label": "前往 廃洋館・二階廊下"
+    }
+  ]
+}

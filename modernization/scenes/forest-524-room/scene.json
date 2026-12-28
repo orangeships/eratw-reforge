@@ -1,0 +1,13 @@
+{
+  "id": "forest-524-room",
+  "location": "人偶的洋馆:人偶洋館・研究室",
+  "displayName": "人偶的洋馆 人偶洋館・研究室",
+  "intro": "人偶的洋馆:人偶洋館・研究室。",
+  "exits": [
+    {
+      "commandNo": 50043,
+      "toLocation": "人偶的洋馆:人偶洋館・生活間",
+      "label": "前往 人偶洋館・生活間"
+    }
+  ]
+}

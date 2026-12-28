@@ -1,0 +1,13 @@
+{
+  "id": "chitei-937-room",
+  "location": "旧都:空屋",
+  "displayName": "旧都 空屋",
+  "intro": "旧都:空屋。",
+  "exits": [
+    {
+      "commandNo": 90080,
+      "toLocation": "旧都:大街",
+      "label": "前往 大街"
+    }
+  ]
+}

@@ -1,0 +1,270 @@
+{
+  "provenance": {
+    "source": "anonymized narrative structure, text fields removed",
+    "extractedAt": "2026-09-10",
+    "strippedTextFields": [
+      "description",
+      "exitCondition",
+      "fallbackLines",
+      "fallbackText",
+      "goals",
+      "introText",
+      "label",
+      "note",
+      "objectiveText",
+      "question",
+      "startCommandLabel",
+      "summary",
+      "text",
+      "title",
+      "topicGoal",
+      "unresolvedThreads"
+    ],
+    "note": "No authored prose is retained. Program/node entries keep ids, kinds and edges only and are not a runnable StoryProgram."
+  },
+  "time": {
+    "date": 16,
+    "dayIndex": 15,
+    "hourOfDay": 7,
+    "season": 1,
+    "tickValue": 22020
+  },
+  "schemaVersion": 29,
+  "masterLocation": "神社:倉庫",
+  "activeRoster": [
+    1,
+    71,
+    10,
+    26,
+    57,
+    2,
+    11,
+    67,
+    53,
+    77
+  ],
+  "characterLocations": {
+    "1": "神社:走廊",
+    "2": "神社:居間",
+    "4": "神社:庭",
+    "10": "神社:大的倉庫",
+    "11": "魔理沙宅:魔理沙宅・寝室",
+    "26": "八云邸:紫私室",
+    "53": "永遠亭:帝私室",
+    "57": "神社:居間",
+    "67": "人間之里:八百屋",
+    "71": "神社:居間",
+    "77": "秋姊妹的家:秋姉妹的家・土間"
+  },
+  "storyProgram": null,
+  "storyArcs": [
+    {
+      "acceptedFactIds": [],
+      "beatHistory": [],
+      "deadlineTick": 24900,
+      "id": "arc:free-story:14",
+      "nextOpportunities": [],
+      "participantRoles": [
+        {
+          "characterId": 0,
+          "roleId": "protagonist"
+        }
+      ],
+      "phase": 1,
+      "providerFailureDays": 0,
+      "status": "active",
+      "templateId": "free-story",
+      "variables": {},
+      "version": 1
+    }
+  ],
+  "narrativeEvents": [
+    {
+      "anchor": "free",
+      "arcId": "arc:free-story:14",
+      "contextHash": "8a1eff53",
+      "createdAtTick": 20580,
+      "deferCount": 1,
+      "id": "proposal-close-work-relationship-001",
+      "locationIds": [
+        "神社:厨房",
+        "神社:庭"
+      ],
+      "participantIds": [
+        0,
+        2,
+        4
+      ],
+      "status": "expired",
+      "version": 1,
+      "windowEndTick": 21000,
+      "windowStartTick": 20670,
+      "program": {
+        "acceptedFactIds": [],
+        "actorIds": [
+          0,
+          2,
+          4
+        ],
+        "arcId": "arc:free-story:14",
+        "contextHash": "8a1eff53",
+        "createdAtTick": 20580,
+        "cursorNodeId": "n1",
+        "eventId": "proposal-close-work-relationship-001",
+        "executedCapabilityIds": [],
+        "executedNodeIds": [],
+        "id": "story-v2:20580:220d75cd",
+        "locationIds": [
+          "神社:厨房",
+          "神社:庭"
+        ],
+        "selectedChoices": {},
+        "startNodeId": "n1",
+        "status": "active",
+        "version": 2,
+        "nodes": [
+          {
+            "id": "n1",
+            "kind": "narration",
+            "nextNodeId": "n2"
+          },
+          {
+            "id": "n2",
+            "kind": "expression",
+            "nextNodeId": "n3",
+            "actorId": 2
+          },
+          {
+            "id": "n3",
+            "kind": "player-choice",
+            "optionIds": [
+              "n3a",
+              "n3b",
+              "n3c"
+            ],
+            "optionEdges": {
+              "n3a": "n4",
+              "n3b": "n5",
+              "n3c": "n6"
+            }
+          },
+          {
+            "id": "n4",
+            "kind": "narration",
+            "nextNodeId": "n7"
+          },
+          {
+            "id": "n5",
+            "kind": "narration",
+            "nextNodeId": "n8"
+          },
+          {
+            "id": "n6",
+            "kind": "narration",
+            "nextNodeId": "n9"
+          },
+          {
+            "id": "n7",
+            "kind": "capability",
+            "nextNodeId": "n10",
+            "capabilityId": "time:10"
+          },
+          {
+            "id": "n8",
+            "kind": "capability",
+            "nextNodeId": "n10",
+            "capabilityId": "time:5"
+          },
+          {
+            "id": "n9",
+            "kind": "narration",
+            "nextNodeId": "n10"
+          },
+          {
+            "id": "n10",
+            "kind": "narration",
+            "nextNodeId": "n11"
+          },
+          {
+            "id": "n11",
+            "kind": "player-choice",
+            "optionIds": [
+              "n11a",
+              "n11b"
+            ],
+            "optionEdges": {
+              "n11a": "n12",
+              "n11b": "n13"
+            }
+          },
+          {
+            "id": "n12",
+            "kind": "narration",
+            "nextNodeId": "n14"
+          },
+          {
+            "id": "n13",
+            "kind": "narration",
+            "nextNodeId": "n15"
+          },
+          {
+            "id": "n14",
+            "kind": "expression",
+            "nextNodeId": "n16",
+            "actorId": 4
+          },
+          {
+            "id": "n15",
+            "kind": "capability",
+            "nextNodeId": "n17",
+            "capabilityId": "time:10"
+          },
+          {
+            "id": "n16",
+            "kind": "player-choice",
+            "optionIds": [
+              "n16a",
+              "n16b"
+            ],
+            "optionEdges": {
+              "n16a": "n18",
+              "n16b": "n19"
+            }
+          },
+          {
+            "id": "n17",
+            "kind": "narration",
+            "nextNodeId": "n20"
+          },
+          {
+            "id": "n18",
+            "kind": "narration",
+            "nextNodeId": "n20"
+          },
+          {
+            "id": "n19",
+            "kind": "narration",
+            "nextNodeId": "n20"
+          },
+          {
+            "id": "n20",
+            "kind": "end",
+            "outcomeId": "observed-work"
+          }
+        ],
+        "capabilities": [
+          {
+            "id": "time:5",
+            "kind": "advance-time",
+            "idempotencyKey": "time:20580:5"
+          },
+          {
+            "id": "time:10",
+            "kind": "advance-time",
+            "idempotencyKey": "time:20580:10"
+          }
+        ]
+      }
+    }
+  ]
+}

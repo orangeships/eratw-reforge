@@ -1,0 +1,13 @@
+{
+  "id": "chitei-939-room",
+  "location": "旧都:小胡同",
+  "displayName": "旧都 小胡同",
+  "intro": "旧都:小胡同。",
+  "exits": [
+    {
+      "commandNo": 90079,
+      "toLocation": "旧都:後街",
+      "label": "前往 後街"
+    }
+  ]
+}

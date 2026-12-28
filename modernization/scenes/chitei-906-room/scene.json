@@ -1,0 +1,13 @@
+{
+  "id": "chitei-906-room",
+  "location": "地灵殿:一層廁所",
+  "displayName": "地灵殿 一層廁所",
+  "intro": "地灵殿:一層廁所。",
+  "exits": [
+    {
+      "commandNo": 90004,
+      "toLocation": "地灵殿:一階廊下",
+      "label": "前往 一階廊下"
+    }
+  ]
+}

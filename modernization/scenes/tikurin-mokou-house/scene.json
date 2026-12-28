@@ -1,0 +1,18 @@
+{
+  "id": "tikurin-mokou-house",
+  "location": "迷途竹林:妹紅的家",
+  "displayName": "迷途竹林 妹紅的家",
+  "intro": "藤原妹红的居所，炉火终年不熄。",
+  "exits": [
+    {
+      "commandNo": 14119,
+      "toLocation": "迷途竹林:迷失的小道",
+      "label": "前往 迷失的小道"
+    },
+    {
+      "commandNo": 14120,
+      "toLocation": "迷途竹林",
+      "label": "前往 竹林入口"
+    }
+  ]
+}

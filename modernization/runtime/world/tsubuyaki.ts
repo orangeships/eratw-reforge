@@ -64,6 +64,9 @@ export function runTsubuyaki(state: GameState, deps: TsubuyakiDeps): Observation
   if (!router || !rng) return [];
 
   const events: ObservationEvent[] = [];
+  // All EVENT 31 bodies in this pass see the same host time, including
+  // GETTIME in 幽香南风天. Do not persist a host clock on the gameplay state.
+  const timestamp = now();
   const charaNums = Object.keys(state.charas)
     .map(Number)
     .filter((n) => n > 0)
@@ -82,14 +85,14 @@ export function runTsubuyaki(state: GameState, deps: TsubuyakiDeps): Observation
     const daysSince = Math.max(0, (deps.settlementDayIndex ?? state.time.dayIndex) - (st.CFLAG[CFLAG_ID.最后见面的日子] ?? 0));
     const arg = metToday ? 0 : daysSince;
 
-    const lines = resolveEventKojoAndApply(router, state, charaNum, 31, rng, [arg])
+    const lines = resolveEventKojoAndApply(router, state, charaNum, 31, rng, [arg], timestamp)
       .filter((l) => !isDebugKojoLine(l.text));
     if (lines.length === 0) continue; // no 呢喃 content ⇒ suppress the header too.
 
     const name = slot.callName ?? `角色${charaNum}`;
     events.push({
       kind: "DIALOGUE_LINE",
-      timestamp: now(),
+      timestamp,
       charaNum,
       text: `▼${name}的呢喃`,
       form: "PRINTFORML",
@@ -97,7 +100,7 @@ export function runTsubuyaki(state: GameState, deps: TsubuyakiDeps): Observation
     for (const line of lines) {
       events.push({
         kind: "DIALOGUE_LINE",
-        timestamp: now(),
+        timestamp,
         charaNum,
         text: line.text,
         form: line.form,

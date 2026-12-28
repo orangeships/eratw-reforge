@@ -1,0 +1,18 @@
+{
+  "id": "village-yuki",
+  "location": "人間之里:雪的房間",
+  "displayName": "人間之里 雪的房間",
+  "intro": "长屋中雪的房间，窗台上摆着小雪兔。",
+  "exits": [
+    {
+      "commandNo": 12098,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    },
+    {
+      "commandNo": 12125,
+      "toLocation": "人間之里:舞的房間",
+      "label": "前往 舞的房間"
+    }
+  ]
+}

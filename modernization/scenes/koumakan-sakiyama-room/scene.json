@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-sakiyama-room",
+  "location": "紅魔館:咲夜私室",
+  "displayName": "紅魔館 咲夜私室",
+  "intro": "二层的时空管理员咲夜的私人房间。",
+  "exits": [
+    {
+      "commandNo": 13051,
+      "toLocation": "紅魔館:二階廊下",
+      "label": "前往 二階廊下"
+    }
+  ]
+}

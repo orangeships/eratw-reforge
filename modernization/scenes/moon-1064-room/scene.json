@@ -1,0 +1,13 @@
+{
+  "id": "moon-1064-room",
+  "location": "纯狐邸:克勞恩皮絲私室",
+  "displayName": "纯狐邸 克勞恩皮絲私室",
+  "intro": "纯狐邸:克勞恩皮絲私室。",
+  "exits": [
+    {
+      "commandNo": 100106,
+      "toLocation": "纯狐邸:居間",
+      "label": "前往 居間"
+    }
+  ]
+}

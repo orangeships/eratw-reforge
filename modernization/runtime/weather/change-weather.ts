@@ -9,7 +9,7 @@
 
 import type { GameState } from "../state/game-state.js";
 import type { Rng } from "../command/rng.js";
-import { FLAG_ID } from "../state/settlement.js";
+import { FLAG_ID } from "../state/settlement-ids.js";
 import { ensureWeatherState } from "../state/weather-state.js";
 import { COMMON_REGION, RAINBOW_ID, WEATHER_ID, WIND_ID } from "./constants.js";
 import { qolContinuousRainfallCounter } from "./rainfall-counter.js";

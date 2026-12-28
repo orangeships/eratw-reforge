@@ -1,0 +1,38 @@
+{
+  "id": "sanroku-703-room",
+  "location": "妖怪之山・山麓:玄武之澤",
+  "displayName": "妖怪之山・山麓 玄武之澤",
+  "intro": "妖怪之山・山麓:玄武之澤。",
+  "exits": [
+    {
+      "commandNo": 70007,
+      "toLocation": "妖怪之山・山麓:河童の宣傳站",
+      "label": "前往 河童の宣傳站"
+    },
+    {
+      "commandNo": 70008,
+      "toLocation": "妖怪之山・山麓:莉莉們的家",
+      "label": "前往 莉莉們的家"
+    },
+    {
+      "commandNo": 70009,
+      "toLocation": "妖怪之山・山麓:游泳場",
+      "label": "前往 游泳場"
+    },
+    {
+      "commandNo": 70010,
+      "toLocation": "妖怪之山・山麓:森の深奥",
+      "label": "前往 森の深奥"
+    },
+    {
+      "commandNo": 70011,
+      "toLocation": "妖怪之山・山麓:山道・通往沼澤之道",
+      "label": "前往 山道・通往沼澤之道"
+    },
+    {
+      "commandNo": 70012,
+      "toLocation": "妖怪之山・山麓:山道・中腹",
+      "label": "前往 山道・中腹"
+    }
+  ]
+}

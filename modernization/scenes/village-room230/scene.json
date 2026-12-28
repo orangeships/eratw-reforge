@@ -1,0 +1,13 @@
+{
+  "id": "village-room230",
+  "location": "人間之里:空的部屋",
+  "displayName": "人間之里 空的部屋",
+  "intro": "长屋中一间空房，积着薄薄的灰尘。",
+  "exits": [
+    {
+      "commandNo": 12090,
+      "toLocation": "人間之里:長屋前",
+      "label": "前往 長屋前"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "id": "sanchou-805-room",
+  "location": "妖怪之山・山顶:頂上",
+  "displayName": "妖怪之山・山顶 頂上",
+  "intro": "妖怪之山・山顶:頂上。",
+  "exits": [
+    {
+      "commandNo": 80018,
+      "toLocation": "妖怪之山・山顶:守矢神社鳥居",
+      "label": "前往 守矢神社鳥居"
+    },
+    {
+      "commandNo": 80019,
+      "toLocation": "天界:玄雲海",
+      "label": "前往 玄雲海"
+    },
+    {
+      "commandNo": 80020,
+      "toLocation": "妖怪之山・山顶:久侘歌の小屋",
+      "label": "前往 久侘歌の小屋"
+    },
+    {
+      "commandNo": 80021,
+      "toLocation": "妖怪之山・山顶:駒草の小屋",
+      "label": "前往 駒草の小屋"
+    },
+    {
+      "commandNo": 80022,
+      "toLocation": "妖怪之山・山顶:魅須丸の小屋",
+      "label": "前往 魅須丸の小屋"
+    },
+    {
+      "commandNo": 80023,
+      "toLocation": "饭纲丸邸:龙宅前院",
+      "label": "前往 龙宅前院"
+    },
+    {
+      "commandNo": 80024,
+      "toLocation": "妖怪之山・山顶:虹龍洞",
+      "label": "前往 虹龍洞"
+    }
+  ]
+}

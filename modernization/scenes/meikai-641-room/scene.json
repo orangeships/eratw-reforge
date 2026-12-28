@@ -1,0 +1,33 @@
+{
+  "id": "meikai-641-room",
+  "location": "畜生界:畜生界大都市",
+  "displayName": "畜生界 畜生界大都市",
+  "intro": "畜生界:畜生界大都市。",
+  "exits": [
+    {
+      "commandNo": 60108,
+      "toLocation": "畜生界:異界の関所",
+      "label": "前往 異界の関所"
+    },
+    {
+      "commandNo": 60109,
+      "toLocation": "畜生界:霊長園",
+      "label": "前往 霊長園"
+    },
+    {
+      "commandNo": 60110,
+      "toLocation": "畜生界:八千慧宅の生活間",
+      "label": "前往 八千慧宅の生活間"
+    },
+    {
+      "commandNo": 60111,
+      "toLocation": "畜生界:早鬼宅の生活間",
+      "label": "前往 早鬼宅の生活間"
+    },
+    {
+      "commandNo": 60112,
+      "toLocation": "畜生界:尤魔宅の生活間",
+      "label": "前往 尤魔宅の生活間"
+    }
+  ]
+}

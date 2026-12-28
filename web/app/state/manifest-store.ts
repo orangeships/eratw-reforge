@@ -132,12 +132,14 @@ export const useManifestStore = create<ManifestState>((set, get) => ({
       const envelopes = await Promise.all(
         MANIFEST_NAMES.map((name) => getManifest(projectRoot, name)),
       );
+      if (get().projectRoot !== projectRoot) return;
       const next: Partial<ManifestState> = { loading: false, error: null };
       envelopes.forEach((env, i) => {
         (next as Record<string, unknown>)[keyFor(MANIFEST_NAMES[i])] = env;
       });
       set(next as ManifestState);
     } catch (e) {
+      if (get().projectRoot !== projectRoot) return;
       set({ error: String(e), loading: false });
     }
   },
@@ -146,6 +148,7 @@ export const useManifestStore = create<ManifestState>((set, get) => ({
     set({
       projectRoot: null,
       ...emptyEnvelopes(),
+      loading: false,
       error: null,
       watchStatus: "idle",
       lastRebuiltAt: null,
@@ -172,6 +175,7 @@ export const useManifestStore = create<ManifestState>((set, get) => ({
       const envelopes = await Promise.all(
         MANIFEST_NAMES.map((name) => getManifest(projectRoot, name)),
       );
+      if (get().projectRoot !== projectRoot) return;
       const next: Partial<ManifestState> = {
         loading: false,
         error: null,
@@ -184,6 +188,7 @@ export const useManifestStore = create<ManifestState>((set, get) => ({
       });
       set(next as ManifestState);
     } catch (e) {
+      if (get().projectRoot !== projectRoot) return;
       // Refetch itself failed (very unusual; the rebuild wrote JSONs successfully).
       // Surface it but don't claim the rebuild was the failure.
       set({

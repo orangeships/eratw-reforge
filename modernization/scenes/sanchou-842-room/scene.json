@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-842-room",
+  "location": "比那名居邸:比那名居邸庫房",
+  "displayName": "比那名居邸 比那名居邸庫房",
+  "intro": "比那名居邸:比那名居邸庫房。",
+  "exits": [
+    {
+      "commandNo": 80115,
+      "toLocation": "比那名居邸:比那名居邸居間",
+      "label": "前往 比那名居邸居間"
+    }
+  ]
+}

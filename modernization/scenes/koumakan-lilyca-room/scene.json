@@ -1,0 +1,13 @@
+{
+  "id": "koumakan-lilyca-room",
+  "location": "廃洋館:莉莉卡私室",
+  "displayName": "廃洋館 莉莉卡私室",
+  "intro": "废洋馆中莉莉卡的私人房间。",
+  "exits": [
+    {
+      "commandNo": 13089,
+      "toLocation": "廃洋館:廃洋館・二階廊下",
+      "label": "前往 廃洋館・二階廊下"
+    }
+  ]
+}

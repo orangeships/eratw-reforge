@@ -34,8 +34,10 @@
  * `DOWNBASE:気力` (master + target, gated on `CFLAG:陪睡中`).
  */
 
+import { allowOriginalEffects } from "../../../state/original-effects.js";
+import { originalDailyOutcome } from "../daily-outcome.js";
 import type { HandlerEntry } from "../../types.js";
-import { ABL_ID, BASE_ID, SOURCE_ID } from "../../../state/settlement.js";
+import { ABL_ID, BASE_ID, CFLAG_ID, SOURCE_ID } from "../../../state/settlement.js";
 import { makeComfHandler } from "../make-comf-handler.js";
 import {
   MUL_NEGATIVE,
@@ -50,6 +52,7 @@ const MUL_KUTSUJUU: OutcomeMul = { great: 0.5, fail: 1.5 };
 
 export const comf308Def: ComfDef = {
   commandNo: 308,
+  resolveOutcome: originalDailyOutcome,
   label: "頬をつつく",
   timeCost: 10,
   maxRoll: 110,
@@ -57,7 +60,8 @@ export const comf308Def: ComfDef = {
   failThreshold: 90, // LOCAL:1 = 90 (GET_SUCCESS_RATE deferred → 0)
 
   // ERB 55-56 (ELSE arm, 陪睡中=0 in clean state): 気力 50 + MASTER:気力 50
-  downbase: { [BASE_ID.気力]: 100 },
+  downbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next) ? 50 : 100 }),
+  targetDownbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next) && !c.tCflag(CFLAG_ID.陪睡中) ? 50 : 0 }),
 
   buildSources: (c) => {
     const shinmitsu = c.tAbl(ABL_ID.親密);

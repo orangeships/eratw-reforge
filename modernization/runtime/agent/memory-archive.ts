@@ -1,8 +1,9 @@
 import type { AgentPendingEpisode, AgentRuntimeState } from "./types.js";
+import { validateWorldMemoryRecord } from "./world-memory.js";
 
 /** Immutable historical content. It is never a gameplay effect or a provider prompt. */
 export interface AgentMemoryRecordV1 {
-  kind: "ai-dialogue" | "ai-choice" | "nightly-reflection" | "legacy-memory" | "legacy-reflection" | "legacy-dialogue";
+  kind: "ai-dialogue" | "ai-choice" | "nightly-reflection" | "legacy-memory" | "legacy-reflection" | "legacy-dialogue" | "world-evidence";
   charaNum: number;
   sourceId: string;
   sessionId?: string;
@@ -50,7 +51,7 @@ export function memoryContentId(text: string): string {
 function recordIsValid(value: unknown): value is AgentMemoryRecordV1 {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const r = value as AgentMemoryRecordV1;
-  return ["ai-dialogue", "ai-choice", "nightly-reflection", "legacy-memory", "legacy-reflection", "legacy-dialogue"].includes(r.kind)
+  return ["ai-dialogue", "ai-choice", "nightly-reflection", "legacy-memory", "legacy-reflection", "legacy-dialogue", "world-evidence"].includes(r.kind)
     && Number.isSafeInteger(r.charaNum) && r.charaNum > 0
     && typeof r.sourceId === "string" && r.sourceId.length > 0
     && (r.sessionId === undefined || typeof r.sessionId === "string")
@@ -61,7 +62,8 @@ function recordIsValid(value: unknown): value is AgentMemoryRecordV1 {
     && r.lines.every(line => line && ["player", "character"].includes(line.speaker)
       && typeof line.text === "string")
     && r.lines.reduce((sum, line) => sum + line.text.length, 0) <= 32_000
-    && (r.incomplete === undefined || r.incomplete === true);
+    && (r.incomplete === undefined || r.incomplete === true)
+    && (r.kind !== "world-evidence" || validateWorldMemoryRecord(r));
 }
 
 /** JSON map ordering is not semantic: serde_json may sort every nested map. */

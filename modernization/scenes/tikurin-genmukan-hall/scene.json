@@ -1,0 +1,48 @@
+{
+  "id": "tikurin-genmukan-hall",
+  "location": "夢幻館:大堂",
+  "displayName": "夢幻館 大堂",
+  "intro": "梦幻馆的大堂，宽敞明亮的西式厅堂。",
+  "exits": [
+    {
+      "commandNo": 14156,
+      "toLocation": "夢幻館:玄関",
+      "label": "前往 玄関"
+    },
+    {
+      "commandNo": 14157,
+      "toLocation": "夢幻館:用餐房間",
+      "label": "前往 用餐房間"
+    },
+    {
+      "commandNo": 14158,
+      "toLocation": "夢幻館:浴室",
+      "label": "前往 浴室"
+    },
+    {
+      "commandNo": 14159,
+      "toLocation": "夢幻館:廁所",
+      "label": "前往 廁所"
+    },
+    {
+      "commandNo": 14160,
+      "toLocation": "夢幻館:倉庫",
+      "label": "前往 倉庫"
+    },
+    {
+      "commandNo": 14161,
+      "toLocation": "夢幻館:廊下",
+      "label": "前往 廊下"
+    },
+    {
+      "commandNo": 14162,
+      "toLocation": "夢幻館:空的部屋",
+      "label": "前往 空的部屋"
+    },
+    {
+      "commandNo": 14163,
+      "toLocation": "夢幻館:生活間",
+      "label": "前往 生活間"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "sanchou-806-room",
+  "location": "妖怪之山・山顶:瀑布背面",
+  "displayName": "妖怪之山・山顶 瀑布背面",
+  "intro": "妖怪之山・山顶:瀑布背面。",
+  "exits": [
+    {
+      "commandNo": 80025,
+      "toLocation": "妖怪之山・山顶:橋",
+      "label": "前往 橋"
+    }
+  ]
+}

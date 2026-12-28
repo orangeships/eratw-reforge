@@ -14,12 +14,14 @@
  * equality check when no numeric id exists for either side.
  */
 import type { GameState } from "../state/game-state.js";
-import { CFLAG_ID } from "../state/settlement.js";
+import { CFLAG_ID } from "../state/settlement-ids.js";
 import { locationToRoomId, roomIdToLocation } from "./room-id-location.js";
+import { placeFlagsOf } from "./location-predicates.js";
+import { hasPlace, PLACE_PRIVATE } from "./place-flags.js";
 
 /** Resolve a chara's home room location string, preferring the resolved
  *  `homeLocation` then `CFLAG:自宅位置` (numeric → room-id bridge). */
-function charaHomeLocation(state: GameState, charaNum: number): string | null {
+function charaHomeLocation(state: Readonly<GameState>, charaNum: number): string | null {
   const slot = state.charas[charaNum];
   if (!slot) return null;
   if (slot.homeLocation) return slot.homeLocation;
@@ -35,6 +37,33 @@ function sameRoom(home: string, location: string): boolean {
   const a = locationToRoomId(home);
   const b = locationToRoomId(location);
   return a !== null && b !== null && a === b;
+}
+
+/** Actual residents, independent of a temporary invitation's guest-room marker. */
+export function privateRoomResidents(state: Readonly<GameState>, location: string): number[] {
+  return Object.keys(state.charas).map(Number).filter(id => id > 0 && !!state.charas[id])
+    .filter(id => {
+      const home = charaHomeLocation(state, id);
+      return !!home && sameRoom(home, location) && !state.charas[id]!.state.CFLAG[CFLAG_ID.出禁];
+    }).sort((a, b) => a - b);
+}
+
+export function isMasterHomeRoom(state: Readonly<GameState>, location: string): boolean {
+  const home = state.homeLocation ?? state.master.homeLocation;
+  if (home) return sameRoom(home, location);
+  const id = state.master.state.CFLAG[CFLAG_ID.自宅位置];
+  return !!id && id === locationToRoomId(location);
+}
+
+export function residentHomeLocations(state: Readonly<GameState>): string[] {
+  return [...new Set(Object.keys(state.charas).map(Number).flatMap(id => charaHomeLocation(state, id) ?? []))];
+}
+
+/** Only resident-owned private rooms are door controlled. Shops, shared
+ * public spaces, the master's own home and temporary guest markers are distinct. */
+export function isForeignPrivateRoom(state: Readonly<GameState>, location: string): boolean {
+  return !isMasterHomeRoom(state, location) && hasPlace(placeFlagsOf(location), PLACE_PRIVATE)
+    && privateRoomResidents(state, location).length > 0;
 }
 
 /**
@@ -60,7 +89,7 @@ export function privateRoomOwner(state: Readonly<GameState>, location: string): 
   for (const [k, slot] of Object.entries(state.charas)) {
     const n = Number(k);
     if (n === 0 || !slot) continue;
-    const home = charaHomeLocation(state as GameState, n);
+    const home = charaHomeLocation(state, n);
     if (home && sameRoom(home, location)) return n;
   }
   return null;

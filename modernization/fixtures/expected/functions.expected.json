@@ -1,0 +1,111 @@
+{
+  "_comment": "Reference shape only — generatedAt / projectRoot / erbDir are stamped at runtime. Tests inline-assert against this structure.",
+  "excludedDirs": ["口上・メッセージ関連", "ORACLE"],
+  "fileCount": 19,
+  "functionCount": 19,
+  "files": [
+    {
+      "relPath": "COMMON.ERB",
+      "dir": "",
+      "functions": [
+        { "name": "MY_HELPER", "line": 4, "signature": "@MY_HELPER" },
+        { "name": "MY_HELPER_WITH_ARGS", "line": 8, "signature": "@MY_HELPER_WITH_ARGS(ARG, ARG2)" }
+      ]
+    },
+    {
+      "relPath": "DIM.ERH",
+      "dir": "",
+      "functions": []
+    },
+    {
+      "relPath": "コマンド関連/COMABLE/COMABLE.ERB",
+      "dir": "コマンド関連",
+      "functions": []
+    },
+    {
+      "relPath": "コマンド関連/COMABLE/COMABLE2.ERB",
+      "dir": "コマンド関連",
+      "functions": [
+        { "name": "GLOBAL_COMABLE", "line": 4, "signature": "@GLOBAL_COMABLE(ARG)" },
+        { "name": "GLOBAL_COMABLE2", "line": 8, "signature": "@GLOBAL_COMABLE2(ARG)" }
+      ]
+    },
+    {
+      "relPath": "コマンド関連/COMABLE/COMABLE_300.ERB",
+      "dir": "コマンド関連",
+      "functions": [
+        { "name": "COM_ABLE318", "line": 4, "signature": "@COM_ABLE318" }
+      ]
+    },
+    {
+      "relPath": "コマンド関連/COMF/COMF300 会話.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "COMF300", "line": 4, "signature": "@COMF300" }]
+    },
+    {
+      "relPath": "コマンド関連/COMF/COMF301 お茶を淹れる.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "COMF301", "line": 4, "signature": "@COMF301" }]
+    },
+    {
+      "relPath": "コマンド関連/COMF/依頼/CTRL_IRAI.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "CTRL_IRAI", "line": 4, "signature": "@CTRL_IRAI" }]
+    },
+    {
+      "relPath": "コマンド関連/COMF/依頼/IRAI_5 宴会用の酒.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "IRAI_5", "line": 4, "signature": "@IRAI_5" }]
+    },
+    {
+      "relPath": "コマンド関連/COMF/依頼/一般依頼03_いっしょにあそぼ.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "一般依頼03", "line": 4, "signature": "@一般依頼03" }]
+    },
+    {
+      "relPath": "コマンド関連/COMF/依頼/固有依頼023_妖夢.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "固有依頼023", "line": 4, "signature": "@固有依頼023" }]
+    },
+    {
+      "relPath": "コマンド関連/COMF/日常系/COMF400 食事.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "COMF400", "line": 4, "signature": "@COMF400" }]
+    },
+    {
+      "relPath": "コマンド関連/COMORDER.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "COM_ORDER", "line": 4, "signature": "@COM_ORDER" }]
+    },
+    {
+      "relPath": "コマンド関連/SCOMF/SCOMF1 シックスナイン.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "SCOMF1", "line": 4, "signature": "@SCOMF1" }]
+    },
+    {
+      "relPath": "コマンド関連/SCOMF/SCOMF60 耳かき.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "SCOMF60", "line": 4, "signature": "@SCOMF60" }]
+    },
+    {
+      "relPath": "コマンド関連/USERCOM.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "USERCOM", "line": 4, "signature": "@USERCOM" }]
+    },
+    {
+      "relPath": "コマンド関連/USERCOM_テスト.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "USERCOM_テスト", "line": 4, "signature": "@USERCOM_テスト" }]
+    },
+    {
+      "relPath": "コマンド関連/願掛けパッチ.ERB",
+      "dir": "コマンド関連",
+      "functions": [{ "name": "願掛けパッチ", "line": 4, "signature": "@願掛けパッチ" }]
+    },
+    {
+      "relPath": "催眠発動.ERB",
+      "dir": "",
+      "functions": [{ "name": "催眠発動", "line": 4, "signature": "@催眠発動" }]
+    }
+  ]
+}

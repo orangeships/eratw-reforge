@@ -23,15 +23,22 @@
  * MAGIC_DLC_* / 路人 / 強行 / 催眠 modifier inside the converters.
  */
 
+import { allowOriginalEffects } from "../../state/original-effects.js";
+import { datingPlayer, originalDailyOutcome } from "../comf/daily-outcome.js";
 import type { HandlerEntry } from "../types.js";
-import { ABL_ID, SOURCE_ID, TCVAR_ID } from "../../state/settlement.js";
+import { ABL_ID, BASE_ID, CFLAG_ID, SOURCE_ID, TCVAR_ID } from "../../state/settlement.js";
 import { makeComfHandler } from "../comf/make-comf-handler.js";
 import { MUL_NEGATIVE, MUL_PLEASURE, MUL_POSITIVE, type ComfDef } from "../comf/comf-def.js";
 
 const headpatDef: ComfDef = {
   commandNo: 309,
+  resolveOutcome: originalDailyOutcome,
   label: "摸头",
   timeCost: 10,
+  downbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next)
+    ? !c.tCflag(CFLAG_ID.陪睡中) && datingPlayer(c.next, c.ctx.target) ? 30 : 50 : 0 }),
+  targetDownbase: c => ({ [BASE_ID.気力]: allowOriginalEffects(c.next) && !c.tCflag(CFLAG_ID.陪睡中)
+    ? datingPlayer(c.next, c.ctx.target) ? 30 : 50 : 0 }),
   maxRoll: 110,
   greatThreshold: 10, // roll <= 9 → 大成功
   failThreshold: 90,
@@ -63,6 +70,10 @@ const headpatDef: ComfDef = {
     else if (favor <= 5000) kanraku += 500 + Math.trunc((favor - 500) / 3);
     else kanraku += 2000 + Math.trunc((favor - 5000) / 5);
     if (kanraku < 0) kanraku = 0;
+    if (allowOriginalEffects(c.next) && c.tCflag(CFLAG_ID.睡眠) && kanraku > 0) {
+      kanraku = Math.trunc(kanraku / 2);
+      jouai = Math.trunc(jouai / 2);
+    }
 
     return {
       [SOURCE_ID.歓楽]: kanraku,
@@ -84,6 +95,7 @@ const headpatDef: ComfDef = {
 
   // Favor pre-bias: 親密/好感 penalties (ERB 120-139; !睡眠).
   favorBias: (c) => {
+    if (allowOriginalEffects(c.next) && c.tCflag(CFLAG_ID.睡眠)) return 0;
     const shinmitsu = c.tAbl(ABL_ID.親密);
     const favor = c.favor;
     let bias = 0;
