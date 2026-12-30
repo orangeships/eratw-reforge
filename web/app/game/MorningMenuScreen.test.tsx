@@ -1011,3 +1011,57 @@ describe("MorningMenuScreen — night wait gate", () => {
     expect(onOpenEyes).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("春晓开发预览", () => {
+  function key(key: string) {
+    return fireEvent.keyDown(document.activeElement ?? document.body, { key });
+  }
+
+  it("keeps numbers as navigation, restores the trigger and switches views in place", () => {
+    const open = vi.fn();
+    render(<MorningMenuScreen state={makeState()} onOpenEyes={open} />);
+    key("F8");
+    try {
+      expect(screen.getByTestId("screen-morning-menu")).toHaveAttribute("data-spring", "soft");
+      key("F9");
+      expect(screen.getByTestId("screen-morning-menu")).toHaveAttribute("data-spring", "light");
+      key("F9");
+      for (const digit of "104") key(digit);
+      expect(document.activeElement).toBe(command(104));
+      expect(screen.queryByTestId("morning-inventory")).toBeNull();
+      fireEvent.mouseOver(command(103));
+      expect(document.activeElement).toBe(command(104));
+      fireEvent.click(command(104));
+      expect(screen.getByTestId("morning-inventory")).toBeTruthy();
+      for (const digit of "100") key(digit);
+      expect(document.activeElement).not.toBe(command(100));
+      fireEvent.click(screen.getByTestId("morning-panel-close"));
+      expect(document.activeElement).toBe(command(104));
+      key("ArrowRight");
+      expect(document.activeElement).not.toBe(command(104));
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      key("F8");
+    }
+    expect(screen.getByTestId("screen-morning-menu").textContent).toContain("【起居】");
+  });
+
+  it("blocks accidental activation while the number is incomplete or disabled", () => {
+    render(<MorningMenuScreen state={makeState()} onOpenEyes={() => {}} />);
+    key("F8");
+    try {
+      key("ArrowDown");
+      expect(document.activeElement).toBe(command(100));
+      key("1");
+      expect(key("Enter")).toBe(false);
+      key("1");
+      key("3");
+      expect(command(113)).toBeDisabled();
+      expect(key("Enter")).toBe(false);
+      key("Escape");
+      expect(key("Enter")).toBe(true);
+    } finally {
+      key("F8");
+    }
+  });
+});

@@ -1,0 +1,154 @@
+/* Full local fonts. Do not substitute the monospace families used by the game's cell renderers. */
+@font-face { font-family: SpringRound; src: url("./spring/rounded.woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: SpringPen; src: url("./spring/pen.woff2"); font-display: swap; }
+@font-face { font-family: SpringMark; src: url("./spring/mark.woff2"); font-display: swap; }
+@font-face { font-family: SpringKai; src: url("./spring/kai.woff2"); font-display: swap; }
+@font-face { font-family: SpringSong; src: url("./spring/song.woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: SpringSans; src: url("./spring/sans.woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: SpringMing; src: url("./spring/ming.otf"); font-display: swap; }
+
+/* Body includes dialogs mounted in portals. This attribute is absent in authoring tools and original view. */
+body:has(main[data-spring-ui]) {
+  --ge-prose: SpringSong, "Noto Serif SC", SimSun, serif;
+  --ge-text: SpringKai, "LXGW WenKai GB Screen", KaiTi, var(--ge-prose);
+  --ge-note: SpringSans, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --ge-action: SpringRound, var(--ge-text);
+  --ge-place: SpringMing, var(--ge-prose);
+  --ge-value: Consolas, var(--ge-text);
+  --ge-paper: #141a20;
+  --ge-surface: #1b222a;
+  --ge-text-color: #d3dadc;
+  --ge-secondary: #abb6bc;
+  --ge-line: #35404a;
+  --ge-gold: #efc68e;
+}
+
+/* Preserve the original character art, including the whitespace of the logo. */
+main[data-spring-ui] .ascii-title .spring-title-name {
+  position: relative; font-family: var(--ge-action); font-variation-settings: "wght" 350;
+  color: #f0d1a3;
+}
+main[data-spring-ui] .spring-title-name::after {
+  content: ""; position: absolute; pointer-events: none; left: calc(100% + 4em);
+  top: 50%; transform: translateY(-50%); width: 1.18em; height: 2.22em;
+  background: url("./spring/title.png") center/contain no-repeat;
+}
+main[data-spring-ui] .pre-screen--title .pre-screen__menu--title {
+  background: linear-gradient(90deg,transparent,#141a20ed 13% 87%,transparent);
+  border-block: 1px solid #ac9a7659;
+}
+main[data-spring-ui] .pre-screen--title .pre-screen__menu--title button:not(:disabled):not(:hover,:focus-visible) {
+  color: var(--ge-text-color);
+}
+main[data-spring-ui] .pre-screen--title .pre-screen__menu--title button:enabled:is(:hover,:focus-visible) {
+  background: linear-gradient(90deg,#23403c,transparent); color: var(--ge-gold);
+}
+main[data-spring-ui] .pre-screen--title .pre-screen__menu--title button:enabled:focus-visible {
+  box-shadow: inset 3px 0 #85ddc8;
+}
+main[data-spring-ui] .pre-screen--title .pre-screen__menu--title button:disabled { color: #929da4; }
+
+/* Preserve em, ch and line metrics of the layout containers. Only typeset the actual text. */
+@scope (body:has(main[data-spring-ui])) to (pre, code, kbd, canvas, svg, .ascii-backdrop, .ascii-title,
+  .ascii-bar, .ascii-spinner, .ascii-scene-motion, .ascii-type-head, .ascii-wave-status, .scene-view__ascii,
+  .colored-map__grid, .world-map__field, .world-map__sheet, .residence-mappreview,
+  .kojo-art, .fishing-meter__glyphs, .fishing-water, .danmaku-meter__glyphs, .danmaku-spirit,
+  .era-duel__enemy-fallback, .danmaku-battle__stats h2, .era-duel__dialog h2, .arrival__art, .spring-board) {
+
+  :scope main[data-spring-ui].container--opening,
+  :scope main[data-spring-ui].container--opening .pre-screen:not(.pre-screen--title),
+  :scope main[data-spring-ui] .night-settlement {
+    background-color: var(--ge-paper); color: var(--ge-text-color);
+  }
+  :scope main[data-spring-ui].container--opening:has(.pre-screen--title) { background-color: #000; }
+  :scope main[data-spring-ui] .pre-screen:not(.pre-screen--title) :is(.pre-screen__field,
+    .abl-row,.talent-row,.kojo-row,.pre-screen__kojo-list,.pre-screen__kojo-detail,.pre-card,
+    .residence-info,.kojo-update__roster,.kojo-update__dialogue,.kojo-update__history):not(:hover,.is-active,[aria-selected=true]),
+  :scope :is(.excom-panel,.ci-panel,.interaction-box,.morning-menu__modal,.game-options,
+    .night-settlement__panel,.pre-screen__load-panel,.event-choice-panel,.commission-popup) {
+    background-color: var(--ge-surface) !important; border-color: var(--ge-line);
+  }
+
+  :scope :is(.morning-menu__modal,.excom-panel,.ci-panel,.interaction-box,.pre-screen,.game-options,.ai-settings,
+    .night-settlement,.farm-screen,.stone-contest,.era-fishing,.danmaku-battle) {
+    --era-gold: var(--ge-gold); --era-text: var(--ge-text-color); --era-muted: var(--ge-secondary);
+    --era-line: var(--ge-line); --era-panel: var(--ge-surface); --era-cyan: #a7d7ce;
+  }
+  :scope main[data-spring-ui] :is(.farm-screen,.stone-contest,.danmaku-battle,.era-fishing) {
+    background-color: var(--ge-paper);
+  }
+  :scope .pre-screen .pre-screen__menu--nav {
+    background-color: var(--ge-paper) !important;
+  }
+  :scope .morning-menu__shop-checkout { background-color: var(--ge-surface) !important; }
+  :scope :is(.morning-menu__shop-tabs,.game-options__tabs,
+    .pre-screen__menu--title button:not(:hover,:focus-visible),.game-options__section,.pre-screen__menu button:not(:hover,:focus-visible)) {
+    background-color: transparent !important;
+  }
+
+  /* The old opening and modal rules set a family on individual descendants, including buttons. */
+  :scope :where(button,input,textarea,select,option,label,dt,dd,th,td,summary),
+  :scope :where(.pre-screen:not(.pre-screen--title),.pre-screen__load-panel,.excom-panel,.ci-panel,
+    .game-options,.interaction-box,.event-choice-panel,.commission-popup,.diary-book,
+    .night-settlement,.farm-screen,.stone-contest,.danmaku-battle,.era-fishing,.fishing-screen,
+    .scene-dialogue,.h-session-view,.private-door,.dialogue-accompany-choices,.scene-memo,
+    .text-game-ambient,.text-game-history,.item-inventory,.morning-menu__modal,.ai-settings,.prompt-menu,.outing-event-frame__panel,.date-invitation-card,.era-tackle,.era-duel__dialog,.gathering-progress)
+      :where(p,span,li,b,strong,em,small,a,div:not(:has(> *)),section:not(:has(> *)),button),
+  :scope :where(.scene-view__portrait-name,.status-bar__work-target,.scene-nearby,.text-game-info__action,
+    .status-bar__palam-toggle,.status-bar__palam-toggle *,.status-pill__label,.status-bar__present-name,.status-bar__date,
+    .status-bar__weather,.text-game-info__work,.status-bar__loc,.command-grid__btn--exit,
+    .scene-view__line,.excom-row__btn,.kojo-text,.kojo-letter,.ascii-command-line,.scene-history-toggle,
+    .game-client__prev,.scene-view__weather-preview,.scene-dialogue__content,.scene-dialogue__line,.scene-dialogue__name,
+    .interaction-box__speaker,.event-choice-panel__speaker,.text-game-ambient__speaker) {
+    font-family: var(--ge-text) !important;
+  }
+
+  :scope :is(h1,h2,h3,h4,.text-game-panel__heading,.text-game-info__heading,.command-grid__label,
+    .morning-menu__modal-head > span:first-child,.ai-settings__head > span:first-child,.excom-panel__title,.ci-panel__title,.morning-menu__panel-title,.pre-screen__field-title,
+    .pre-screen__heading,.pre-screen__title,.commission-popup__title,.item-inventory__heading,
+    .game-options__heading,.talent-row__title,.night-settlement__eyebrow,.stone-contest__header,
+    .danmaku-battle__title,.farm-screen__header,.date-invitation-card__heading,.scene-view__intro,
+    .text-game-ambient__scene-event,.item-illustration__note,.item-inventory__facts dd,
+    .item-inventory__note,.kojo-detail__description,.residence-info__introline,.pre-card__blurb,
+    .ci-panel__intro-para,.ci-panel__narrative,.diary-book__prose,.h-session-view__body-prose,
+    .h-session-view__narrative,.scene-view__line--NARRATION,.interaction-box__line--NARRATION,
+    .event-choice-panel__line--NARRATION,[data-event-kind="NARRATION"],
+    .night-settlement__summary,.night-settlement__line--empty,.night-settlement__line--NARRATION,.fishing-catch-card__description),
+  :scope :is(h1,h2,h3,h4,.ci-panel__title,.excom-panel__title,.item-inventory__facts dd,
+    .diary-book__prose,.scene-view__line--NARRATION,.interaction-box__line--NARRATION,
+    .h-session-view__body-prose,.event-choice-panel__line--NARRATION) :is(span,p,div,dd,strong) {
+    font-family: var(--ge-prose) !important;
+  }
+  :scope :is(.scene-view__place,.residence-info__name,.night-settlement .night-settlement__panel h1,
+    .fishing-hud__location,.outing-event-frame__title) { font-family: var(--ge-place) !important; }
+  :scope :is(.intro-text__line,.kojo-text,.kojo-text span,.morning-menu__shop-name,.item-inventory__heading strong,.scene-dialogue__name,.scene-dialogue__name span,
+    [data-event-kind="DIALOGUE_LINE"] .kojo-text *,.interaction-box__speaker,.text-game-ambient__speaker,
+    .event-choice-panel__speaker,.kojo-update__dialogue,.stone-contest__subtitles,.fishing-result-kojo,
+    .danmaku-battle__kojo,.h-session-view__dialogue,.memo-play-choices button) {
+    font-family: var(--ge-text) !important;
+  }
+  :scope :is(.pre-screen__menu--title button,.pre-screen__primary,.opening-chapter__name strong,.opening-chapter__name strong span,.command-grid__btn--action,
+    .night-settlement__actions button,.memo-play-choices button,.farm-plot__btn,.farm-screen__harvestall,
+    .era-fishing__button,.stone-contest__lobby-actions button,.danmaku-battle__controls button) {
+    font-family: var(--ge-action) !important; font-variation-settings: "wght" 350;
+  }
+  :scope :is(.pre-card__meta,.pre-screen__hint,.residence-map-ui__note,.game-options__hint,
+    .morning-menu__message,.morning-menu__note,.morning-menu__shop-meta,.ci-panel__note,.excom-panel__note,
+    .ascii-command-line__hint,.status-bar__hint,.world-map__hint,.farm-plot__hint,.walk-encounter__hint,
+    .kojo-update__warning,.night-settlement__pending,.danmaku-battle__touch-hint,.farm-plot__warning,
+    .portrait-variant-picker__note,.memo-next,.item-inventory__category) {
+    font-family: var(--ge-note) !important;
+  }
+  :scope :is(.ascii-number__value,.ascii-number__delta,.bar__num,.bar__max,.kojo-row__num,
+    .abl-row__lv,.kojo-detail__count-val,.item-inventory__quantity,.morning-menu__shop-price,.morning-menu__shop-price span,.morning-menu__shop-checkout > span,.morning-menu__shop-meta > span,.game-options__row > span,.morning-menu__shop-quantity button,
+    .morning-menu__command-code,.ci-panel__ability-val,.excom-panel__statnum,.status-bar__temp,
+    .status-bar__money,.danmaku-battle__numbers dd,.danmaku-battle__result-numbers dd,.danmaku-battle__power span,
+    .danmaku-meter b,.danmaku-battle__rule,.stone-contest__clerk span,.stone-contest__count-in,
+    .walk-progress__readout,.diary-book__counter,.farm-plot__stats,.fishing-catch-card strong:has(small),input[type="number"]) {
+    font-family: var(--ge-value) !important;
+  }
+  :scope [data-event-kind="NARRATION"] span:not(.scene-dialogue__name,.interaction-box__speaker),
+  :scope .farm-screen__log li { font-family: var(--ge-prose) !important; }
+  :scope :is(.status-bar__time,.immersive-hud__time) { font-family: Cambria, var(--ge-prose) !important; }
+}
+main[data-spring-ui] .spring-clock > span { font-family: var(--ge-value); }

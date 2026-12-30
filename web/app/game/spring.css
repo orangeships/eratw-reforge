@@ -1,0 +1,293 @@
+@import "./spring-global.css";
+
+/* The morning board and the main game retain their own attention and focus rules. */
+[data-spring] {
+  --kai: SpringKai, "LXGW WenKai GB Screen", "霞鹜文楷 GB 屏幕阅读版", KaiTi, serif;
+  --song: SpringSong, "Noto Serif SC", SimSun, serif;
+  --ming: SpringMing, "Huiwen-mincho", "汇文明朝体", var(--song);
+  --sans: SpringSans, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --digits: Consolas, monospace;
+  --paper: #faf6ed;
+  --side: #f5efe3;
+  --sheet: #fcf9f2;
+  --ink: #302a23;
+  --mute: #645c50;
+  --gold: #93541b;
+  --rule: #dbd1be;
+  --focus: #71794f;
+  --wash: #e7e9d5;
+  --hover: #f0f0e4;
+  --warn: #a23f28;
+  --wake: #f5e4c5;
+  --press: .91;
+}
+[data-spring=soft] {
+  --paper: #141a20;
+  --side: #1b222a;
+  --sheet: #192028;
+  --ink: #d3dadc;
+  --mute: #abb6bc;
+  --gold: #efc68e;
+  --rule: #35404a;
+  --focus: #85ddc8;
+  --wash: #23403c;
+  --hover: #202f35;
+  --warn: #efa88f;
+  --wake: #382d24;
+  --press: 1.22;
+}
+
+.ascii-ui .morning-menu[data-spring] {
+  display: block; height: 100dvh; width: 100%; padding: 0; overflow: auto;
+  background: var(--paper); color: var(--ink);
+  font: calc(clamp(15px, 1.48vw, 18px) * var(--ui-font-scale, 1))/1.45 var(--kai);
+}
+.ascii-ui .morning-menu[data-spring] .morning-menu__panel {
+  font: inherit; background: transparent; color: inherit; border: 0;
+  max-height: none; padding: 0; overflow: visible; margin: auto; width: min(100%, 1280px);
+}
+[data-spring] .morning-menu__panel::before { content: none; }
+.spring-board { display: grid; grid-template-columns: 32% minmax(0,1fr); min-height: 100dvh; }
+.spring-status {
+  display: flex; flex-direction: column; padding: 0 clamp(16px,2.4vw,30px) 1.2em;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--side) 90%, var(--wake)), var(--side) 38%);
+  border-right: 1px solid var(--rule); min-width: 0;
+}
+.spring-place {
+  display: flex; flex: 1; justify-content: space-evenly; align-items: center;
+  flex-direction: row-reverse; padding: 1.15em 0; gap: .8em;
+  border-bottom: 1px solid var(--rule);
+}
+.spring-title, .spring-poem { display: flex; flex-direction: row-reverse; gap: .9em; }
+.spring-title { align-items: end; }
+.spring-title strong {
+  writing-mode: vertical-rl; font: 400 clamp(29px, min(3.55vw, 5.25vh), 43px)/1.13 var(--ming);
+  letter-spacing: .12em; max-height: 6.4em; overflow-wrap: anywhere;
+}
+.spring-place[data-long] strong { writing-mode: horizontal-tb; font-size: 1.4em; }
+.spring-title img { margin-bottom: .25em; }
+.spring-poem { font: clamp(16px, 1.65vw, 20px)/1.15 SpringPen, var(--kai); color: var(--mute); }
+.spring-poem span { writing-mode: vertical-rl; letter-spacing: .17em; }
+.spring-poem span + span { margin-top: 1em; }
+.spring-poem i { font: 1em SpringMark, var(--kai); }
+.spring-profile { padding-top: 1.1em; font-size: .94em; }
+.spring-profile :is(.spring-date,.spring-clock,.spring-money,dl div) { display: flex; align-items: center; gap: .55em; }
+.spring-profile :is(.spring-date,.spring-clock,.spring-money) > span { margin-left: auto; }
+.spring-date span, .spring-weather, .spring-profile dt { color: var(--mute); }
+.spring-clock { margin: .45em 0; color: var(--gold); }
+.spring-clock time { font: 400 2.2em/1.23 Cambria, serif; color: var(--ink); }
+.spring-clock span { color: var(--mute); white-space: nowrap; }
+.spring-weather { font-size: .9em; }
+.spring-profile :is(b,.bar__num,.ascii-number__value) { font: 400 1em var(--digits); }
+.spring-profile dl { display: grid; gap: .35em; margin: 0; }
+.spring-profile dt { flex: none; }
+.spring-profile dd { text-align: right; margin: 0 0 0 auto; overflow-wrap: anywhere; }
+.spring-profile .spring-money { margin-top: .9em; border-top: 1px solid var(--rule); padding-top: .8em; }
+.spring-money span { color: var(--gold); font-size: 1.18em; }
+.spring-profile .morning-menu__bars {
+  display: grid; grid-template-columns: 1fr; gap: .5em; padding: .8em 0; margin: .85em 0; border-block: 1px solid var(--rule);
+}
+.spring-profile .bar.stat-meter {
+  display: grid; grid-template-columns: 2.25em minmax(0,1fr) 5.65em; align-items: center;
+  font: inherit; gap: .55em; width: 100%; min-width: 0;
+}
+.spring-profile .bar.stat-meter :is(.bar__label,.bar__max) { color: var(--mute); }
+.spring-profile .bar.stat-meter .bar__num { text-align: right; justify-content: end; min-width: 0; color: var(--ink); font: 1em var(--digits); }
+.spring-profile .bar .ascii-bar--segmented::after { display: none; }
+.spring-profile .bar .ascii-bar--segmented::before { background: var(--rule); opacity: 1; clip-path: inset(23% 0); }
+.spring-profile .bar.stat-meter .bar__track { color: var(--meter-color); }
+[data-spring=light] .spring-profile .stat-meter { --meter-color: #457f63; }
+[data-spring=light] .spring-profile [data-stat="气力"] { --meter-color: #47758c; }
+[data-spring=light] .spring-profile [data-stat="TSP"] { --meter-color: #79659a; }
+[data-spring=light] .spring-profile [data-stat="精力"] { --meter-color: #a77535; }
+
+.spring-actions {
+  display: flex; flex-direction: column; justify-content: space-between;
+  gap: clamp(12px, 2vh, 28px); padding: 1.1em 1.65em .85em; min-width: 0;
+}
+.spring-actions .morning-menu__section { background: var(--sheet); margin: 0; padding: .33em .45em .47em; }
+.spring-actions .morning-menu__section h2 {
+  display: flex; gap: .65em; align-items: center; letter-spacing: .05em; margin: 0 0 .42em;
+  font: 600 1.12em/1.52 var(--song); color: var(--gold);
+}
+.spring-actions h2 svg {
+  width: 1.07em; height: 1.07em; stroke: currentColor; fill: none;
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.spring-actions h2::after {
+  content: ""; flex: 1; height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 63%, var(--rule)),var(--rule));
+}
+.spring-actions .morning-menu__commands {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px 10px;
+}
+.ascii-ui .spring-actions button.morning-menu__command {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+  position: relative; min-width: 0; min-height: 2.08em; margin: 0; padding: .12em .45em;
+  background: transparent; color: var(--ink); font: inherit; line-height: 1.23;
+  transform: none; border: none; box-shadow: none; text-shadow: none; transition: none;
+  white-space: normal; overflow-wrap: anywhere; text-align: left; scroll-margin-block: 1em;
+}
+.spring-actions .morning-menu__command-label { color: inherit; grid-row: 1; grid-column: 1; }
+.spring-actions .morning-menu__section:first-child .morning-menu__command-label,
+.game-client[data-spring] .game-controls .command-grid__btn--action {
+  font-family: SpringRound, var(--kai); font-weight: 350; font-variation-settings: "wght" 350;
+}
+.spring-actions button .morning-menu__command-code {
+  grid-row: 1; grid-column: 2; font: .78em var(--digits); color: var(--mute); visibility: hidden; min-width: 0;
+}
+.spring-actions button:focus .morning-menu__command-code { visibility: visible; }
+body .spring-actions .morning-menu__command-code::before { content: none; }
+.spring-actions .spring-hint {
+  grid-column: 1/-1; grid-row: 2; font: .74em/1.35 var(--sans); color: var(--mute);
+}
+.spring-hint b { font: 1em var(--digits); }
+.spring-actions :is(section:nth-child(3),section:nth-child(4)) button:not(:focus) .spring-hint { visibility: hidden; }
+.spring-actions button small { color: var(--warn); margin-left: .54em; font: .72em var(--sans); }
+.spring-actions button:disabled :is(small,.morning-menu__command-label) { color: var(--mute); opacity: .76; }
+.ascii-ui .spring-actions button[data-command-code="100"] {
+  grid-column: 1/-1; grid-template-columns: auto minmax(0,1fr) auto auto;
+  gap: 0 1em; margin-bottom: .28em; padding: .6em .9em;
+  border-block: 1px solid var(--rule); border-left: 3px solid var(--gold);
+  background: linear-gradient(90deg,var(--wake),var(--sheet)); color: var(--gold);
+}
+.spring-actions [data-command-code="100"] .morning-menu__command-label { font-size: 1.28em; letter-spacing: .06em; }
+.spring-actions [data-command-code="100"] .spring-hint {
+  grid-column: 2; grid-row: 1; padding-left: 1em; border-left: 1px solid var(--rule); font-size: .86em;
+}
+.spring-actions [data-command-code="100"] .morning-menu__command-code { grid-column: 3; }
+.spring-arrow { grid-column: 4; font-size: 1.35em; }
+.ascii-ui .spring-actions[data-away] button[data-command-code="100"] {
+  background: transparent; border-left-color: transparent;
+}
+.spring-actions footer {
+  border-top: 1px solid var(--rule); display: flex; align-items: center; gap: 1em; justify-content: space-between;
+  font: .84em/1.4 var(--kai); color: var(--mute); padding: .75em .25em;
+}
+.spring-actions footer span:last-child { white-space: nowrap; }
+.spring-actions footer kbd { font-family: var(--digits); }
+
+
+/* Only the reading and command surfaces change. Scene artwork, markers and maps keep their fixed-cell palette. */
+.ascii-ui .game-client.game-client--immersive[data-spring] {
+  --era-gold: var(--gold); --era-cyan: #a7d7ce; --era-text: var(--ink);
+  background: var(--paper); color: var(--ink);
+}
+.ascii-ui .game-client[data-spring] :is(.game-client__top,.text-game-info,.text-game-right,.game-controls) {
+  background: var(--side); color: var(--ink); font-family: var(--kai);
+}
+.ascii-ui .game-client[data-spring] :is(.game-client__top,.game-controls) { border-block: 1px solid var(--rule); }
+.ascii-ui .game-client[data-spring] :is(.text-game-info,.text-game-right) { padding: .45em .65em; }
+.ascii-ui .game-client[data-spring] :is(.text-game-panel__heading,.text-game-info__heading,.command-grid__label) {
+  color: var(--gold); font: 600 1.07em/1.4 var(--song); letter-spacing: .05em;
+}
+.ascii-ui .game-client[data-spring] :is(.scene-view__header,.scene-nearby,.scene-view__intro) { background: var(--paper); }
+.ascii-ui .game-client[data-spring] .scene-view__place { font-family: var(--ming); font-weight: 400; color: var(--gold); }
+.ascii-ui .game-client[data-spring] :is(.scene-view__intro,.text-game-ambient__scene-event) { font-family: var(--song); color: var(--ink); }
+.ascii-ui .game-client[data-spring] .status-bar__time { font: 1.75em/1 Cambria,serif; color: var(--gold); }
+.ascii-ui .game-client[data-spring] :is(.status-bar__money,.bar__num,.ascii-number__value) { font-family: var(--digits); }
+.ascii-ui .game-client[data-spring] :is(.status-bar__weather-detail:not(.status-bar__weather-detail--warn),.status-bar__cleanliness,.scene-memo__empty) { color: var(--mute); }
+.ascii-ui .game-client[data-spring] :is(.excom-row__btn,.scene-nearby button,.scene-history-toggle) { font-family: var(--kai); }
+.ascii-ui .game-client[data-spring] .command-grid button.command-grid__btn--action { color: var(--ink); font-family: SpringRound, var(--kai); }
+.ascii-ui .game-client[data-spring] .command-grid button:disabled { color: var(--mute); }
+/* The illustration stays on black so its character cells retain the original contrast. */
+.ascii-ui .game-client[data-spring] :is(.status-bar,.game-client__command-surface,.excom-row,
+  .text-game-ambient,.text-game-ambient__scene-events,.text-game-history-panel,.action-heading,.tool-head) {
+  background-color: var(--side);
+}
+.ascii-ui .game-client[data-spring] :is(.scene-history-toggle,.text-game-info__action,
+  .excom-row__btn,.memo-play-choices button,.command-grid__btn):not(:hover,:focus,:active) {
+  background-color: transparent;
+}
+.ascii-ui .game-client[data-spring] .scene-memo .memo-play-choices button:enabled {
+  border-left-color: transparent; font-family: SpringRound, var(--kai); color: var(--ink);
+}
+.ascii-ui .game-client[data-spring] .memo-play-choices button:enabled:not(:hover,:focus,:active) {
+  background-color: color-mix(in srgb, var(--hover) 62%, var(--side));
+}
+.ascii-ui .game-client[data-spring] :is(.scene-history-toggle,.excom-row__btn):enabled:not(:hover,:focus) {
+  color: #bbc9ce;
+}
+.ascii-ui .game-client[data-spring] .text-game-panel__heading::before,
+.ascii-ui .game-client[data-spring] .text-game-info__heading::before { color: var(--gold); }
+.ascii-ui .game-client[data-spring] .scene-memo h2 small { color: var(--focus); }
+.ascii-ui [data-spring] :is(.spring-actions .morning-menu__command,.game-controls .command-grid__btn,.scene-nearby button,.game-controls .excom-row__btn,.memo-play-choices button):enabled {
+  position: relative; transition: none; text-shadow: none;
+}
+.ascii-ui [data-spring] :is(.spring-actions .morning-menu__command,.game-controls .command-grid__btn,.scene-nearby button,.game-controls .excom-row__btn,.memo-play-choices button):enabled:hover:not(:focus) {
+  background-color: var(--hover); transform: none;
+}
+.ascii-ui [data-spring] :is(.spring-actions .morning-menu__command,.game-controls .command-grid__btn,.scene-nearby button,.game-controls .excom-row__btn,.memo-play-choices button):enabled:focus {
+  background: linear-gradient(90deg,var(--wash),var(--sheet)); outline: none;
+  box-shadow: inset 3px 0 var(--focus); color: var(--ink);
+}
+.ascii-ui [data-spring] .spring-actions button[data-command-code="100"]:focus { box-shadow: inset -3px 0 var(--focus); }
+.ascii-ui [data-spring][data-corners] :is(.spring-actions .morning-menu__command,.game-controls .command-grid__btn,.scene-nearby button,.game-controls .excom-row__btn,.memo-play-choices button):enabled:focus {
+  --stroke: linear-gradient(var(--focus),var(--focus)); --out: -2px;
+  box-shadow: none; background: transparent; isolation: isolate;
+}
+.ascii-ui [data-spring][data-corners] :is(.spring-actions .morning-menu__command,.game-controls .command-grid__btn,.scene-nearby button,.game-controls .excom-row__btn,.memo-play-choices button):enabled:focus::after {
+  content: ""; position: absolute; pointer-events: none; inset: var(--out); z-index: -1;
+  background: var(--stroke) left top/10px 2px, var(--stroke) right top/10px 2px,
+    var(--stroke) left bottom/10px 2px, var(--stroke) right bottom/10px 2px,
+    var(--stroke) left top/2px 9px, var(--stroke) right top/2px 9px,
+    var(--stroke) left bottom/2px 9px, var(--stroke) right bottom/2px 9px,
+    linear-gradient(90deg,var(--wash),var(--sheet));
+  background-repeat: no-repeat;
+}
+.ascii-ui [data-spring][data-corners] .spring-actions button.morning-menu__command:enabled:focus { --out: -3px -4px; }
+.ascii-ui [data-spring][data-corners] .spring-actions button.morning-menu__command[data-command-code="100"]:focus { --out:-4px -4px -4px -7px; }
+.ascii-ui [data-spring] :is(.spring-actions .morning-menu__command,.game-controls .command-grid__btn,.scene-nearby button,.game-controls .excom-row__btn,.memo-play-choices button):enabled:active {
+  filter: brightness(var(--press)); transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ascii-ui [data-spring] button:enabled:active { transform: none !important; }
+}
+html[data-ui-motion=reduced] .ascii-ui [data-spring] button:enabled:active { transform: none !important; }
+@media (forced-colors:active) {
+  .ascii-ui [data-spring] button:focus { outline: 2px solid Highlight !important; }
+}
+@media (max-width:1100px) {
+  .spring-actions { padding: .9em 1.1em; gap: .65em; }
+  .spring-actions .morning-menu__commands { column-gap: 7px; }
+  .ascii-ui [data-spring][data-corners] .spring-actions button.morning-menu__command:enabled:focus { --out: -3px; }
+}
+@media (max-width:960px) {
+  .ascii-ui [data-spring][data-corners] .spring-actions section:last-of-type button.morning-menu__command:enabled:focus { --out: -3px -3px -1px; }
+  .spring-actions .morning-menu__commands { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .spring-board { grid-template-columns: 34% minmax(0,1fr); }
+  .spring-profile { font-size: .87em; }
+}
+@media (min-width:801px) and (max-width:960px) {
+  .ascii-ui [data-spring][data-corners] .spring-actions section:last-of-type button.morning-menu__command:enabled:focus { --out: -3px -3px -1px -5px; }
+}
+@media (max-width:800px) {
+  .spring-board { display: block; }
+  .spring-status { display: grid; grid-template-columns: 36% minmax(0,1fr); align-items: center; gap: 1em; padding: .8em; border: 0; }
+  .spring-place { border: 0; padding: 0; justify-content: center; }
+  .spring-poem { font-size: .95em; gap: .4em; }
+  .spring-profile { padding: 0; }
+  .spring-clock { margin: .1em 0; }
+  .spring-profile .morning-menu__bars, .spring-profile .spring-money { margin: .4em 0; padding: .4em 0; gap: .2em; }
+  .spring-profile dl { gap: .1em; }
+  .spring-actions { padding: .65em; }
+  .spring-actions footer { padding: .5em 0; }
+}
+@media (max-width:550px) {
+  .spring-status { display: block; }
+  .spring-place,.spring-title,.spring-poem { display: flex; flex-direction: row; align-items: center; gap: .4em; }
+  .spring-place { justify-content: space-between; padding-bottom: .55em; margin-bottom: .55em; border-bottom: 1px solid var(--rule); }
+  .spring-title strong,.spring-poem span { writing-mode: horizontal-tb; }
+  .spring-title strong { font-size: 1.45em; }
+  .spring-title img { margin: 0; width: 19px; height: auto; }
+  .spring-poem { flex-direction: column; align-items: start; font-size: .85em; gap: 0; flex: none; }
+  .spring-poem span + span { margin: 0; }
+  .spring-profile .morning-menu__bars { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: .75em; }
+  .spring-profile .bar.stat-meter { gap: .2em; font-size: .9em; }
+  .ascii-ui .spring-actions button[data-command-code="100"] { grid-template-columns: minmax(0,1fr) auto auto; gap: .25em; }
+  .spring-actions [data-command-code="100"] .spring-hint { grid-area: 2/1/3/3; padding: 0; border: none; }
+  .spring-actions [data-command-code="100"] .morning-menu__command-code { grid-column: 2; }
+  .spring-arrow { grid-area: 1/3/3/4; }
+  .spring-actions .morning-menu__section { padding-inline: .18em; }
+  .ascii-ui .spring-actions button.morning-menu__command { min-height: 2.7em; padding-inline: .32em; }
+}

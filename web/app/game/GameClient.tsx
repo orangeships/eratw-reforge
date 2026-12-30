@@ -1,3 +1,4 @@
+import { useSpringView } from "./spring-view.js";
 import { morningReplyView } from "../../../modernization/runtime/world/morning-reply.js";
 /**
  * GameClient — the player-facing 3-zone shell.
@@ -247,6 +248,7 @@ function commandNoFromDialogueTranscript(
 }
 
 export default function GameClient(props: GameClientProps) {
+  const spring = useSpringView();
   const dialogueQueue = useGameStateStore((s) => s.dialogueQueue);
   const pendingDoorVisit = useGameStateStore(s => s.pendingDoorVisit);
   const commandScene = dialogueQueue[0]?.commandScene;
@@ -1459,7 +1461,9 @@ export default function GameClient(props: GameClientProps) {
   const play = livePlayView(state, playCommandAvailable);
 
   return (
-    <div className={`game-client game-client--immersive${sceneDialogueActive ? " game-client--scene-dialogue" : ""}${hPresentationSession ? " game-client--h-session" : ""}${danmakuExit && !reducedMotion ? " game-client--battle-exit" : ""}${battleReturn && !reducedMotion ? " game-client--battle-return" : ""}`} data-testid="game-client" style={weatherStyle}>
+    <div className={`game-client game-client--immersive${sceneDialogueActive ? " game-client--scene-dialogue" : ""}${hPresentationSession ? " game-client--h-session" : ""}${danmakuExit && !reducedMotion ? " game-client--battle-exit" : ""}${battleReturn && !reducedMotion ? " game-client--battle-return" : ""}`} data-testid="game-client" style={weatherStyle}
+      data-spring={spring.enabled && !hPresentationSession ? "soft" : undefined}
+      data-corners={spring.enabled && spring.corners || undefined}>
       <div className="game-client__top">
         <GameStatusBar
           state={state}

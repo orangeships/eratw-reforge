@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSpringView } from "./game/spring-view.js";
 import SyncStatusPill from "./components/SyncStatusPill";
 import ScreenRouter from "./ScreenRouter";
 import { useProjectStore } from "./state/project-store";
@@ -151,6 +152,7 @@ function buildCallNames(): Record<number, string> {
  * closes any open interaction box (those are UI-only, never persisted).
  */
 export default function App() {
+  const spring = useSpringView();
   const tauriRuntime = hasTauriRuntime();
   const { lastPath, validation } = useProjectStore();
   const hasValidProject = Boolean(lastPath && validation?.isValid);
@@ -835,6 +837,7 @@ export default function App() {
 
   return (
     <main aria-busy={commandPreparing}
+      data-spring-ui={spring.enabled && (inGame || inOpeningFlow || screen === "farm") ? screen : undefined}
       onClickCapture={(event) => { if (commandPreparing) { event.preventDefault(); event.stopPropagation(); } }}
       onKeyDownCapture={(event) => { if (commandPreparing) { event.preventDefault(); event.stopPropagation(); } }}
       className={
