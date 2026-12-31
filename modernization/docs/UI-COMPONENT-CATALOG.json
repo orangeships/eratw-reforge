@@ -5,6 +5,16 @@
   "policy": "先按用途查找已有组件、动效、语义变量和资源。可用则复用，需要时扩展既有拥有者；新增条目应同时登记来源和用法。",
   "entries": [
     {
+      "id": "spring-preview",
+      "kind": "pattern",
+      "source": "web/app/game/SpringMorning.tsx",
+      "exports": ["MorningPlace", "MorningActions"],
+      "appliesTo": ["immersive"],
+      "summary": "春晓本地试用。从标题到独立玩法按文字用途分用字体，默认柔光，保留字符画与字格，统一焦点和按压反馈。",
+      "use": "开发模式 F8 比较原版，F7 切换边框，F9 切换晨间明暗。角色、移动和存档继续由原界面处理。",
+      "related": ["web/app/game/spring-view.ts", "web/app/game/spring.css", "web/app/game/MorningMenuScreen.tsx", "web/app/game/GameClient.tsx", "web/app/game/spring/README.md", "web/app/game/spring/room-names.json", "web/app/game/spring/rounded.woff2", "web/app/game/spring/pen.woff2", "web/app/game/spring/mark.woff2", "web/app/game/spring/kai.woff2", "web/app/game/spring/ming.otf", "web/app/game/spring/song.woff2", "web/app/game/spring/sans.woff2", "web/app/game/spring/title.png", "web/app/game/spring-global.css"]
+    },
+    {
       "id": "play-recipe-journal",
       "kind": "component",
       "source": "web/app/game/PlayRecipeJournal.tsx",

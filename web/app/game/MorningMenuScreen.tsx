@@ -1,3 +1,5 @@
+import { useSpringView } from "./spring-view.js";
+import { MorningActions, MorningPlace } from "./SpringMorning.js";
 import { StatMeter } from "./ascii/AsciiEffects.js";
 import { useEffect, useState, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -166,7 +168,34 @@ function minuteText(minute: number): string {
   return `${hh}:${mm}`;
 }
 
-function CommandButton({ command }: { command: MenuCommand }) {
+const sectionIcons: Record<string, React.ReactNode> = {
+  "起居": <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16h20M6 20h12M6.5 16a5.5 5.5 0 0 1 11 0M12 3v3M3 7l2 2M21 7l-2 2M1 12l2 .5M23 12l-2 .5"/></svg>,
+  "情报一览": <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5Q7 4 12 7 Q17 4 22 5V19Q17 18 12 21Q7 18 2 19ZM12 7v14M5 9l4 1M5 13l4 1M15 10l4-1M15 14l4-1"/></svg>,
+  "商店与服务": <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l2-6h14l2 6M4 13v7h16v-7M10 20v-6h4v6M3 10q1 5 4.5 1Q10 14 12 11Q14 14 16.5 11Q20 15 21 10M8 5l-1 5M16 5l1 5M12 5v5"/></svg>,
+  "系统": <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>,
+};
+
+interface MorningHints {
+  wake: string;
+  money: string;
+}
+
+function commandHint(code: number, values: MorningHints) {
+  switch (code) {
+    case 100: return "结束晨间准备，进入日常行动";
+    case 102: return <>起床时间 <b>{values.wake}</b></>;
+    case 120: return "选定新居前可返回";
+    case 103: return <>所持 ￥<b>{values.money}</b> · 购买才扣款</>;
+    case 160: return "确认后清空委托";
+    case 161: return "确认后重置服装";
+    case 300: return "选择存档或读档";
+    case 410: return "按季节和地点查阅";
+    case 500: return "查看可用立绘包";
+  }
+}
+
+function CommandButton({ command, hints }: { command: MenuCommand; hints?: MorningHints }) {
+  const hint = hints && commandHint(command.code, hints);
   const disabled = command.disabled || !command.onClick;
   return (
     <button
@@ -183,8 +212,14 @@ function CommandButton({ command }: { command: MenuCommand }) {
       onClick={command.onClick}
     >
       <span className="morning-menu__command-code">[{command.code}]</span>
-      <span className="morning-menu__command-dash">－</span>
-      <span className="morning-menu__command-label">{command.label}</span>
+      {!hints && <span className="morning-menu__command-dash">－</span>}
+      <span className="morning-menu__command-label">
+        {command.label}
+        {hints && (disabled || command.code === 160 || command.code === 161) &&
+          <small>{disabled ? (command.code === 100 ? "请稍候" : "未启用") : "需确认"}</small>}
+      </span>
+      {hint && <span className="spring-hint">{hint}</span>}
+      {hints && command.code === 100 && <span aria-hidden="true" className="spring-arrow">⟶</span>}
     </button>
   );
 }
@@ -192,7 +227,9 @@ function CommandButton({ command }: { command: MenuCommand }) {
 function CommandSection({
   title,
   commands,
+  hints,
 }: {
+  hints?: MorningHints;
   title: string;
   commands: MenuCommand[];
 }) {
@@ -202,10 +239,10 @@ function CommandSection({
   if (visible.length === 0) return null;
   return (
     <section className="morning-menu__section">
-      <h2>【{title}】</h2>
+      <h2>{hints ? <>{sectionIcons[title]}{title}</> : `【${title}】`}</h2>
       <div className="morning-menu__commands">
         {visible.map((command) => (
-          <CommandButton key={command.code} command={command} />
+          <CommandButton key={command.code} command={command} hints={hints} />
         ))}
       </div>
     </section>
@@ -1476,6 +1513,7 @@ export default function MorningMenuScreen({
   onReadTutorialTopic,
   onTriggerManualNarrative,
 }: Props) {
+  const view = useSpringView();
   const [panel, setPanel] = useState<PanelKind | null>(() => (initialPanel ?? null));
   const [saveMessage, setSaveMessage] = useState("");
   // 睁眼等待门 — while the background agent-night sidecar (character
@@ -1584,53 +1622,92 @@ export default function MorningMenuScreen({
     },
   ];
 
+  const hints = view.enabled ? { wake: minuteText(masterWakeMinute(state)), money: state.money.toLocaleString() } : undefined;
+  const commands = menuSections.map(section => (
+    <CommandSection key={section.title} title={section.title} commands={section.commands} hints={hints} />
+  ));
+  const nightStatus = nightRunning && (
+    <NightCycleStatusBlock
+      entries={nightCycleStatus!.entries}
+      onSkip={() => {
+        abandonNightCycleAction();
+        onOpenEyes();
+      }}
+    />
+  );
+  const meters = (
+    <div className="morning-menu__bars">
+      {["体力", "気力", "TSP", "精力"].map((label) => (
+        <StatMeter key={label} label={label} {...getNamedStat(state.master.state, label)} cells={view.enabled ? 16 : 28} />
+      ))}
+    </div>
+  );
+
   return (
-    <section className="morning-menu" data-testid="screen-morning-menu" style={weatherStyle}>
+    <section className="morning-menu" data-testid="screen-morning-menu" style={weatherStyle}
+      data-spring={view.enabled ? (view.soft ? "soft" : "light") : undefined}
+      data-corners={view.enabled && view.corners || undefined}>
       <div className="morning-menu__panel">
-        <div className="morning-menu__rule" />
-        <div className="morning-menu__topline">
-          <span>
-            第{day}日（{weekday}）　{dateLabel}　{timeText(state)} {tz ? `(${tz})` : ""}
-          </span>
-          <span>所持金：￥{state.money.toLocaleString()}</span>
-        </div>
-        <div className="morning-menu__rule" />
+        {hints ? (
+          <>
+            {nightStatus}
+            <div className="spring-board">
+              <aside className="spring-status">
+                <MorningPlace location={formatLocation(state.master.location)} />
+                <div className="spring-profile">
+                  <div className="spring-date">{dateLabel}　{weekday}<span>第 {day} 日</span></div>
+                  <div className="spring-clock">
+                    <time>{timeText(state)}</time>{tz}
+                    <span>{formatTemperature(getCurrentTemperature(state))}</span>
+                  </div>
+                  <div className="spring-weather">
+                    {formatRegionWeather(regionWeather)}（{regionWeather.regionName}） · {formatRegionWind(regionWeather)} · {formatRegionRainbow(regionWeather)}
+                  </div>
+                  {meters}
+                  <dl>
+                    <div><dt>自宅位置</dt><dd>{state.homeLocation ? formatLocation(state.homeLocation) : "未设置"}</dd></div>
+                    <div><dt>当前位置</dt><dd>{formatLocation(state.master.location)}</dd></div>
+                    <div><dt>起床时间</dt><dd><b>{hints.wake}</b></dd></div>
+                    {cleanliness && <div><dt>清洁度</dt><dd>{cleanliness}</dd></div>}
+                  </dl>
+                  <div className="spring-money">所持金<span>￥<b>{hints.money}</b></span></div>
+                </div>
+              </aside>
+              <MorningActions blocked={panel !== null}>{commands}</MorningActions>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="morning-menu__topline">
+              <span>
+                第{day}日（{weekday}）　{dateLabel}　{timeText(state)} {tz ? `(${tz})` : ""}
+              </span>
+              <span>所持金：￥{state.money.toLocaleString()}</span>
+            </div>
+            <div className="morning-menu__rule" />
 
-        {nightRunning && (
-          <NightCycleStatusBlock
-            entries={nightCycleStatus!.entries}
-            onSkip={() => {
-              abandonNightCycleAction();
-              onOpenEyes();
-            }}
-          />
+            {nightStatus}
+
+            {meters}
+
+            <div className="morning-menu__home">
+              <div>［住址］：{state.homeLocation ? formatLocation(state.homeLocation) : "未设置"}</div>
+              <div>［当前位置］：{formatLocation(state.master.location)}</div>
+              <div>［起床时间］：{minuteText(masterWakeMinute(state))}</div>
+              <div>
+                ［天气］：{formatRegionWeather(regionWeather)}（{regionWeather.regionName}）
+                风:{formatRegionWind(regionWeather)}　天象:{formatRegionRainbow(regionWeather)}
+                {formatTemperature(getCurrentTemperature(state))}
+              </div>
+              {cleanliness && <div>［清洁度］：{cleanliness}</div>}
+            </div>
+
+            <p className="morning-menu__tip">
+              温馨提示：有些素材不在特定季节或特定地点就无法采集到。
+            </p>
+            {commands}
+          </>
         )}
-
-        <div className="morning-menu__bars">
-          {["体力", "気力", "TSP", "精力"].map((label) => (
-            <StatMeter key={label} label={label} {...getNamedStat(state.master.state, label)} cells={28} />
-          ))}
-        </div>
-
-        <div className="morning-menu__home">
-          <div>［住址］：{state.homeLocation ? formatLocation(state.homeLocation) : "未设置"}</div>
-          <div>［当前位置］：{formatLocation(state.master.location)}</div>
-          <div>［起床时间］：{minuteText(masterWakeMinute(state))}</div>
-          <div>
-            ［天气］：{formatRegionWeather(regionWeather)}（{regionWeather.regionName}）
-            风:{formatRegionWind(regionWeather)}　天象:{formatRegionRainbow(regionWeather)}
-            {formatTemperature(getCurrentTemperature(state))}
-          </div>
-          {cleanliness && <div>［清洁度］：{cleanliness}</div>}
-        </div>
-
-        <p className="morning-menu__tip">
-          温馨提示：有些素材不在特定季节或特定地点就无法采集到。
-        </p>
-
-        {menuSections.map((section) => (
-          <CommandSection key={section.title} title={section.title} commands={section.commands} />
-        ))}
         {saveMessage && (
           <p className="morning-menu__save-message" data-testid="morning-save-message">
             {saveMessage}{savedText ? `（上次保存：${savedText}）` : ""}

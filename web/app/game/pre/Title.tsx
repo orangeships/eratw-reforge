@@ -122,7 +122,7 @@ export default function Title(props: TitleProps) {
 | |____| | | (_| |        | |      \  /\  /
 |______|_|  \__,_|        |_|       \/  \/
 
-`}<span>- - - 幻 想 乡 - - -</span></pre>
+`}<span>- - - <span className="spring-title-name">幻 想 乡</span> - - -</span></pre>
       <div className="title-actions">
         {!showLoadSlots && <div className="pre-screen__menu pre-screen__menu--title">
           <button type="button" data-testid="title-start" onClick={props.onStart}>[ 开始游戏 ]</button>
